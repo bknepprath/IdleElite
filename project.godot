@@ -23,6 +23,10 @@ config/features=PackedStringArray("4.7")
 boot_splash/bg_color=Color(0.95, 0.92, 0.86, 1)
 boot_splash/show_image=false
 
+[autoload]
+
+Analytics="*res://scripts/analytics/analytics.gd"
+
 [audio]
 
 general/default_playback_type.web=0
@@ -39,7 +43,7 @@ window/handheld/orientation=1
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/admob/plugin.cfg")
+enabled=PackedStringArray("res://addons/admob/plugin.cfg", "res://addons/GameAnalytics/plugin.cfg")
 
 [input_devices]
 

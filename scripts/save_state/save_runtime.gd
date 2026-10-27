@@ -1660,6 +1660,7 @@ func _apply_offline_progress(saved_at_unix_time: int) -> int:
 	# where it left off: free when its timer ran out, working from then on.
 	var jail_wait: float = host._thieving_surface()._resume_jailed_action_freed_while_away(saved_at_unix_time, now)
 	if not host.offline_progress_enabled:
+		preload("res://scripts/analytics/analytics_events.gd").once(host, "first_offline_return", {"seconds": offline, "xp": 0, "completions": 0})
 		host._ad_bonus_runtime().seconds_remaining = maxf(0.0, host._ad_bonus_runtime().seconds_remaining - float(offline))
 		return 0
 	var action_seconds := float(offline)
@@ -1679,6 +1680,7 @@ func _apply_offline_progress(saved_at_unix_time: int) -> int:
 	host._production_runtime().advance_queue(maxf(0.0,float(offline)-host._production_runtime().offline_advanced))
 	host._production_runtime().offline_tracking = false
 	host._ad_bonus_runtime().seconds_remaining = maxf(0.0, host._ad_bonus_runtime().seconds_remaining - float(offline))
+	preload("res://scripts/analytics/analytics_events.gd").once(host, "first_offline_return", {"seconds": offline, "xp": int(active_result.get("xp", 0)), "completions": int(active_result.get("completions", 0)), "mastery": float(active_result.get("mastery", 0.0)), "fish": float(active_result.get("fish", 0.0))})
 	_set_offline_result_text(float(offline), active_result)
 	host._achievement_overlay_surface()._maybe_show_offline_summary(float(offline), active_result)
 	return offline

@@ -187,6 +187,7 @@ func render_page() -> void:
 	xp_reward_label = _reward(rewards, "res://assets/content/ui/infochip-symbol-xp-outlined.png", "+10%")
 	time_reward_label = _reward(rewards, "res://assets/content/ui/infochip-symbol-time-outlined.png", "-10%")
 	_spacer(presentation_page, 24)
+	preload("res://scripts/analytics/analytics_events.gd").event(host, "boost_ad_offered")
 	offer_button = ad_offer_button()
 	offer_button.pressed.connect(Callable(host._ad_bonus_runtime(), "press_shop_ad"))
 	presentation_page.add_child(offer_button)

@@ -215,13 +215,16 @@ func _on_rewarded_ad_failed_to_load(error: LoadAdError) -> void:
 	ad_show_after_load = false
 	if not should_report:
 		return
+	preload("res://scripts/analytics/analytics_events.gd").event(host, "boost_ad_failed", {"stage": "load"})
 	var message := "Ad failed to load: %s" % error.message if error != null and not error.message.is_empty() else "Ad failed to load."
 	host._reward_feedback_surface()._set_result(message)
 
 func _on_rewarded_ad_showed() -> void:
+	preload("res://scripts/analytics/analytics_events.gd").event(host, "boost_ad_watched")
 	ad_showing = true
 
 func _on_rewarded_ad_failed_to_show(error: AdError) -> void:
+	preload("res://scripts/analytics/analytics_events.gd").event(host, "boost_ad_failed", {"stage": "show"})
 	ad_showing = false
 	ad_show_after_load = false
 	var message := "Ad failed to show: %s" % error.message if error != null and not error.message.is_empty() else "Ad failed to show."
@@ -240,6 +243,7 @@ func _on_rewarded_ad_user_earned_reward(_item: RewardedItem) -> void:
 	if not ad_showing or ad_reward_earned_for_show:
 		return
 	ad_reward_earned_for_show = true
+	preload("res://scripts/analytics/analytics_events.gd").event(host, "boost_ad_rewarded")
 	_grant_ad_bonus("Added 2 hours of ad bonus.")
 
 func _grant_ad_bonus(message: String) -> void:
@@ -254,6 +258,7 @@ func _grant_ad_bonus(message: String) -> void:
 	host.save_game()
 
 func press_shop_ad() -> void:
+	preload("res://scripts/analytics/analytics_events.gd").event(host, "boost_ad_requested")
 	if is_itch_browser_build():
 		host._settings_surface().privacy().show_itch_ad_notice()
 		return
@@ -297,6 +302,7 @@ func _on_web_ad_event(args: Array) -> void:
 		return
 	match str(args[1]):
 		"showing":
+			preload("res://scripts/analytics/analytics_events.gd").event(host, "boost_ad_watched")
 			ad_loading = false
 			ad_showing = true
 			web_previous_pause = host.get_tree().paused
@@ -314,6 +320,7 @@ func _on_web_ad_event(args: Array) -> void:
 			ad_loading = false
 			ad_showing = false
 			if not ad_reward_earned_for_show:
+				preload("res://scripts/analytics/analytics_events.gd").event(host, "boost_ad_failed", {"stage": "web"})
 				host._reward_feedback_surface()._set_result("No ad available. Try again later.")
 			host._shop_surface().sync_bonus_display()
 

@@ -249,6 +249,7 @@ func sync_missions() -> bool:
 		if mission.is_empty():
 			break
 		hub_missions.append(mission)
+		preload("res://scripts/analytics/analytics_events.gd").event(host, "mission_rolled", {"skill": str(mission.get("skill_id", "")), "action": str(mission.get("action_id", ""))})
 		changed = true
 	_sync_mission_cooldown_summary()
 	return changed
@@ -380,6 +381,8 @@ func record_mission_action_completion(skill_id: String, action_id: String, recor
 		var remaining := maxi(0, int(mission.get("remaining", 0)) - 1)
 		if remaining <= 0:
 			_migrate_legacy_mission_cooldowns(mission_slot_count())
+			preload("res://scripts/analytics/analytics_events.gd").event(host, "mission_completed", {"skill": skill_id, "action": action_id})
+			preload("res://scripts/analytics/analytics_events.gd").event(host, "mission_timer_reset", {"seconds": mission_cooldown_seconds()})
 			hub_missions.remove_at(i)
 			hub_mission_cooldowns.append(host._unix_now() + mission_cooldown_seconds())
 			_sync_mission_cooldown_summary()

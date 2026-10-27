@@ -96,7 +96,8 @@ func _start_tutorial() -> void:
 	host.save_game()
 
 
-func _finish_tutorial() -> void:
+func _finish_tutorial(skipped := false) -> void:
+	preload("res://scripts/analytics/analytics_events.gd").event(host, "tutorial_skip" if skipped else "tutorial_finish")
 	tutorial_active = false
 	tutorial_target_activity_started = false
 	tutorial_completion_exit_running = false
@@ -114,7 +115,7 @@ func _finish_tutorial() -> void:
 func _skip_tutorial() -> void:
 	if not tutorial_active and onboarding_tutorial_complete:
 		return
-	_finish_tutorial()
+	_finish_tutorial(true)
 	host.save_game()
 
 
@@ -179,6 +180,7 @@ func _tutorial_on_action_succeeded(skill_id: String, action_id: String) -> void:
 
 
 func _complete_tutorial_target_intro() -> void:
+	preload("res://scripts/analytics/analytics_events.gd").event(host, "tutorial_finish")
 	tutorial_active = false
 	tutorial_target_activity_started = false
 	tutorial_completion_exit_running = false
@@ -201,6 +203,7 @@ func _on_tutorial_action_button_pressed() -> void:
 
 func _set_tutorial_step(step: int) -> void:
 	tutorial_step = clampi(step, 0, 4)
+	preload("res://scripts/analytics/analytics_events.gd").event(host, "tutorial_step", {"step": tutorial_step})
 	host._tutorial_overlay_surface()._update_tutorial_overlay()
 	host.save_game()
 

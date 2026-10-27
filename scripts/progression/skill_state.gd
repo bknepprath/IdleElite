@@ -285,6 +285,8 @@ static func recalculate_level(host, skill_id: String, apply_unlocks := true) -> 
 	var old_level := int(state.get("level", 1))
 	var level := skill_level_for_xp(xp_total)
 	state["level"] = level
+	if apply_unlocks:
+		preload("res://scripts/analytics/analytics_events.gd").skill(host, skill_id, level)
 	if level > old_level and apply_unlocks:
 		invalidate_stat_caches(host)
 		var ready_by_skill: Dictionary = host._activity_unlock_runtime()._ready_actions_for_level_gain(skill_id, old_level, level)

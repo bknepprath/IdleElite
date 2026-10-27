@@ -49,6 +49,7 @@ func load_pending_crash_report() -> void:
 		push_warning("Could not read pending crash report.")
 		return
 	pending_crash_report_text = file.get_as_text()
+	preload("res://scripts/analytics/analytics_events.gd").event(host, "previous_crash_report")
 	file.close()
 	delete_pending_crash_report()
 
@@ -232,6 +233,7 @@ func synthesize_unclean_session_crash_report() -> void:
 	var android_events := load_android_diagnostic_events()
 	if not session_marker_requires_report(marker_status, previous_android_lifecycle_was_clean(android_events)):
 		return
+	preload("res://scripts/analytics/analytics_events.gd").event(host, "previous_unclean_session", {"status": marker_status})
 	var previous_lifecycle := previous_android_lifecycle_before_launch(android_events)
 	var report_metadata := previous_session_report_metadata(marker_status, previous_lifecycle)
 	pending_crash_report_text = JSON.stringify({

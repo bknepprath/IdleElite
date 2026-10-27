@@ -1864,6 +1864,7 @@ func _start_action(skill_id: String, action_id: String, select_page = true, resp
 		host.selected_skill_id = skill_id
 	host.running_skill_id = skill_id
 	host.running_action_id = action_id
+	preload("res://scripts/analytics/analytics_events.gd").action(host, action_id)
 	host.action_progress = _consume_canceled_action_progress(skill_id, action_id)
 	action_opportunity_cycle_elapsed = 0.0
 	_reset_emerald_action_opportunity_window()
