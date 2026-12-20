@@ -17,6 +17,7 @@ const ConvergenceRuntime = preload("res://scripts/gameplay/convergence_runtime.g
 const FishCircle = preload("res://scripts/ui/fish_circle.gd")
 const FishingState = preload("res://scripts/fishing/state.gd")
 const GameFormatting = preload("res://scripts/core/formatting.gd")
+const IosConfig = preload("res://scripts/platform/ios_config.gd")
 const MaterialRuntime = preload("res://scripts/materials/runtime.gd")
 const MobileScrollContainer = preload("res://scripts/ui/mobile_scroll_container.gd")
 const ModuleUiRuntime = preload("res://scripts/module_ui/runtime.gd")
@@ -918,13 +919,16 @@ func _position_detail_pull_tip_label(at_top: bool, pull_amount: float) -> void:
 func _next_detail_pull_tip_text() -> String:
 	if DETAIL_PULL_TIP_TEXTS.is_empty():
 		return "tip: keep exploring."
+	var tips: Array = DETAIL_PULL_TIP_TEXTS
+	if IosConfig.is_ios(): # Apple lets no app ask for ratings in its own words.
+		tips = tips.filter(func(tip: String) -> bool: return not tip.contains("five stars"))
 	var candidates: Array = []
-	for raw_tip in DETAIL_PULL_TIP_TEXTS:
+	for raw_tip in tips:
 		var tip := str(raw_tip)
 		if not detail_pull_recent_tip_texts.has(tip):
 			candidates.append(tip)
 	if candidates.is_empty():
-		for raw_tip in DETAIL_PULL_TIP_TEXTS:
+		for raw_tip in tips:
 			candidates.append(str(raw_tip))
 	var tip_index := randi() % candidates.size()
 	return str(candidates[tip_index])
@@ -3771,7 +3775,9 @@ func _build_beta_notice_board(content_width: float) -> Control:
 		plank.add_theme_stylebox_override("panel", _beta_notice_wood_style(Color("#a96d35") if plank_index != 1 else Color("#b87a3d"), 9))
 		root.add_child(plank)
 
-	var title: Label = host._label("THIS GAME IS IN BETA", 60, Color("#24170d"), HORIZONTAL_ALIGNMENT_CENTER)
+	# Apple turns down apps that call themselves a beta.
+	var headline := "EVERYTHING UNLOCKED" if IosConfig.is_ios() else "THIS GAME IS IN BETA"
+	var title: Label = host._label(headline, 60, Color("#24170d"), HORIZONTAL_ALIGNMENT_CENTER)
 	title.position = Vector2(host.ACTION_CARD_POP_GUTTER + 30, 26)
 	title.size = Vector2(board_width - 60, 67.5)
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

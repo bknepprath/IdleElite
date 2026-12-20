@@ -67,7 +67,7 @@ foreach ($line in $excludeLines) {
 Add-Type -AssemblyName System.Drawing
 $expectedDimensions = @{
     "assets/content/ui/berry-mode-borders-1080p.png" = @(1080, 1920)
-    "assets/content/thieving/heists/thieving-trophy-heist-backgrounds-1080p.png" = @(4320, 619)
+    "assets/content/thieving/heists/thieving-trophy-heist-backgrounds-1080p.png" = @(2160, 1238) # 2 x 2 cells: older phones stop at 4096 pixels
     "assets/content/ui/profile-avatar-game-objects-spritesheet-1080p.png" = @(1280, 512)
     "assets/content/ui/profile-avatar-blue-guy-spritesheet-1080p.png" = @(1280, 512)
 }

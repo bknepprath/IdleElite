@@ -7,6 +7,7 @@ const NavigationShell = preload("res://scripts/ui/navigation_shell.gd")
 const ChatState = preload("res://scripts/online/chat_state.gd")
 const MobileScrollContainer = preload("res://scripts/ui/mobile_scroll_container.gd")
 const SkillState = preload("res://scripts/progression/skill_state.gd")
+const IosConfig = preload("res://scripts/platform/ios_config.gd")
 
 const PROFILE_AVATAR_SHEETS := [
 	"res://assets/content/ui/profile-avatar-game-objects-spritesheet-1080p.png",
@@ -485,6 +486,10 @@ func _chat_strip_font() -> Font:
 	return host.app_font if host.app_font != null else ThemeDB.fallback_font
 
 func _build_chat_overlay() -> void:
+	# Hard Reset asks for a new page. The old one would still count as filled, which left the
+	# new one blank and without a Back button.
+	_destroy_chat_overlay_shell()
+	if is_instance_valid(chat_overlay_layer): chat_overlay_layer.queue_free()
 	chat_overlay_layer = CanvasLayer.new()
 	chat_overlay_layer.layer = CHAT_OVERLAY_CANVAS_LAYER
 	host.add_child(chat_overlay_layer)
@@ -1074,6 +1079,8 @@ func _chat_status_title() -> String:
 	if not host._online_runtime().chat_send_status_message.is_empty():
 		if host._online_runtime().chat_send_in_flight or not host._online_runtime().chat_pending_send_after_auth.is_empty():
 			return "Sending..."
+		if host._online_runtime().chat_send_status_message == host._online_runtime().chat_report_status_message:
+			return "Message report"
 		return "Message not sent"
 	if not host._online_runtime()._leaderboard_firebase_enabled():
 		return "Online chat unavailable"
@@ -1170,6 +1177,9 @@ func _collapse_chat_keyboard_lift_after_submit() -> void:
 	_hide_chat_keyboard_preview()
 
 func _chat_keyboard_height_canvas_units(raw_keyboard_height: float) -> float:
+	# On iPhone the game fills only the safe area, so the window's height is not its own.
+	var ios_shell := host.get_tree().get_first_node_in_group(&"ios_shell") as Node
+	if ios_shell != null: return ios_shell.keyboard_overlap(raw_keyboard_height)
 	var viewport_height := maxf(1.0, host.get_viewport_rect().size.y)
 	var window_height := viewport_height
 	if DisplayServer.get_name() != "headless":
@@ -1187,7 +1197,7 @@ func _chat_keyboard_height_canvas_units(raw_keyboard_height: float) -> float:
 func _update_chat_keyboard_preview() -> void:
 	if not is_instance_valid(chat_keyboard_preview): return
 	if not is_instance_valid(chat_keyboard_preview_label): return
-	var should_show: bool = chat_overlay != null and chat_overlay.visible and _chat_mobile_keyboard_platform() and chat_keyboard_preview_keyboard_visible
+	var should_show: bool = chat_overlay != null and chat_overlay.visible and _chat_mobile_keyboard_platform() and chat_keyboard_preview_keyboard_visible and not IosConfig.is_ios()
 	host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(chat_keyboard_preview, should_show)
 	if not should_show: return
 	var preview_text: String = chat_draft_message.strip_edges()
@@ -1232,7 +1242,9 @@ func _process_chat_keyboard_lift(delta: float) -> void:
 			chat_keyboard_lift_hold_seconds = maxf(0.0, chat_keyboard_lift_hold_seconds - delta)
 			keyboard_height = chat_keyboard_lift_last_height * clampf(chat_keyboard_lift_hold_seconds / 0.20, 0.0, 1.0)
 		if keyboard_height > 0.0:
-			chat_keyboard_lift_target_pixels = clampf(keyboard_height - NavigationShell.BOTTOM_NAV_HEIGHT + 128.0, 0.0, viewport_height * 0.72)
+			# iPhone reports the keyboard's exact height, so the message box sits right on it.
+			var clearance := 8.0 if IosConfig.is_ios() else 128.0
+			chat_keyboard_lift_target_pixels = clampf(keyboard_height - NavigationShell.BOTTOM_NAV_HEIGHT + clearance, 0.0, viewport_height * 0.72)
 		else:
 			chat_keyboard_lift_target_pixels = 0.0
 		target = chat_keyboard_lift_target_pixels
@@ -1247,6 +1259,10 @@ func _process_chat_keyboard_lift(delta: float) -> void:
 	if is_instance_valid(chat_keyboard_fill):
 		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(chat_keyboard_fill, chat_keyboard_lift_pixels > 1.0)
 		chat_keyboard_fill.offset_top = -chat_keyboard_lift_pixels - 8.0
+	var chat_home_tab: Button = host._navigation_shell().chat_home_tab
+	if IosConfig.is_ios() and is_instance_valid(chat_home_tab):
+		# The iPhone keyboard is see-through. The tab icons would show behind its keys.
+		(chat_home_tab.get_parent() as Control).visible = chat_keyboard_lift_pixels <= 1.0
 	_update_chat_keyboard_preview()
 	if chat_keyboard_focus_active:
 		_chat_scroll_to_latest()
@@ -1796,7 +1812,7 @@ func _profile_status_text() -> String:
 	if host._online_runtime().legacy_authless_google_transition_required():
 		return "Connect Google to recover this legacy profile." if OS.get_name() == "Android" else "Moving this legacy profile to a secure login..."
 	if host._online_runtime().deleted_auth_google_transition_required():
-		return "Connect Google to recover this deleted online account."
+		return host._online_runtime()._recovery_instruction() if IosConfig.is_ios() else "Connect Google to recover this deleted online account."
 	if host._online_runtime().leaderboard_auth_recovery_required:
 		return "Online account recovery is required."
 	if host._online_runtime().leaderboard_name_claim_in_flight:

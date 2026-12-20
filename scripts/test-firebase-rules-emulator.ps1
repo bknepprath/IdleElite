@@ -782,6 +782,60 @@ try {
     # ---------------------------------------------------------------- informational (documents current rule behavior)
     # A claimed user can reserve additional name keys without a profile (name_claims-only write).
     Assert-Case "info_extra_name_claim_without_profile_allowed" allow (Invoke-Db PUT "$lb/name_claims/mossy_spare" (New-NameClaimPayload $A.Uid "Mossy Spare" "mossy_spare" $newAvatar) $A.Token $silent)
+
+    # ---------------------------------------------------------------- account deletion (iPhone)
+    # account_deletion.gd: find the player's own messages, then PATCH the database root with null for
+    # everything they own. A player can only remove the whole account, never a single record.
+    function Get-OwnMessagesQuery($User) { return "orderBy=%22sender_id%22&equalTo=%22$($User.Uid)%22" }
+    function New-AccountRemoval($User, [string]$NameKey, $MessageIds) {
+        $removal = @{
+            "leaderboards/v1/profiles_by_uid/$($User.Uid)" = $null
+            "leaderboards/v1/player_write_gates/$($User.Uid)" = $null
+            "leaderboards/v1/name_recovery_gates/$($User.Uid)" = $null
+            "global_chat/v1/user_write_gates/$($User.Uid)" = $null
+        }
+        if ($NameKey) { $removal["leaderboards/v1/name_claims/$NameKey"] = $null }
+        foreach ($category in $categories) { $removal["leaderboards/v1/scores/$category/$($User.Uid)"] = $null }
+        foreach ($messageId in $MessageIds) { $removal["global_chat/v1/messages/$messageId"] = $null }
+        return $removal
+    }
+    function Get-OwnMessageIds($User) {
+        $rows = (Invoke-Db GET "$chat/messages" $null $User.Token (Get-OwnMessagesQuery $User)).Body | ConvertFrom-Json
+        if ($null -eq $rows) { return @() }
+        return @($rows.PSObject.Properties | ForEach-Object { $_.Name })
+    }
+    Assert-Case "delete_find_own_messages" allow (Invoke-Db GET "$chat/messages" $null $A.Token (Get-OwnMessagesQuery $A))
+    Assert-Case "delete_find_other_players_messages" deny (Invoke-Db GET "$chat/messages" $null $A.Token (Get-OwnMessagesQuery $B))
+    Assert-Case "delete_find_messages_unauthenticated" deny (Invoke-Db GET "$chat/messages" $null "" (Get-OwnMessagesQuery $A))
+    Set-ChatGate $A.Uid -Stale
+    $aOwn = @(Get-OwnMessageIds $A)
+    if ($aOwn.Count -lt 2) { throw "Expected A's chat messages, found $($aOwn.Count)." }
+    Assert-Case "delete_only_name_claim" deny (Invoke-Db DELETE "$lb/name_claims/$aKey" $null $A.Token $silent)
+    Assert-Case "delete_only_profile" deny (Invoke-Db DELETE "$lb/profiles_by_uid/$($A.Uid)" $null $A.Token $silent)
+    Assert-Case "delete_only_score" deny (Invoke-Db DELETE "$lb/scores/total_level/$($A.Uid)" $null $A.Token $silent)
+    Assert-Case "delete_only_score_gate" deny (Invoke-Db DELETE "$lb/player_write_gates/$($A.Uid)" $null $A.Token $silent)
+    Assert-Case "delete_only_own_message" deny (Invoke-Db DELETE "$chat/messages/$($aOwn[0])" $null $A.Token $silent)
+    Assert-Case "delete_other_players_account" deny (Invoke-Db PATCH "" (New-AccountRemoval $B $bKey @()) $A.Token $silent)
+    Assert-Case "delete_account_taking_other_players_name" deny (Invoke-Db PATCH "" (New-AccountRemoval $A $bKey $aOwn) $A.Token $silent)
+    Assert-Case "delete_account_leaving_name_claimed" deny (Invoke-Db PATCH "" (New-AccountRemoval $A "" $aOwn) $A.Token $silent)
+    Assert-Case "delete_account_unauthenticated" deny (Invoke-Db PATCH "" (New-AccountRemoval $A $aKey $aOwn) "" $silent)
+    Set-ChatGate $D.Uid
+    Assert-Case "delete_fresh_chat_gate_guest" deny (Invoke-Db DELETE "$chat/user_write_gates/$($D.Uid)" $null $D.Token $silent)
+    Assert-Case "client_delete_account_A" allow (Invoke-Db PATCH "" (New-AccountRemoval $A $aKey $aOwn) $A.Token $silent)
+    $left = New-Object System.Collections.Generic.List[string]
+    $paths = @((New-AccountRemoval $A $aKey $aOwn).Keys)
+    foreach ($path in $paths) { if ((Invoke-Admin GET $path).Body.Trim() -ne "null") { $left.Add($path) } }
+    if ($left.Count -gt 0) { throw "Account deletion left data behind: $($left -join ', ')" }
+    if ((Invoke-Admin GET "$chat/$reportPath").Body.Trim() -eq "null") { throw "Account deletion must keep reports for moderators." }
+    if ((Invoke-Admin GET "$lb/scores/total_level/$($B.Uid)").Body.Trim() -eq "null") { throw "Account deletion touched another player." }
+    Assert-Case "client_delete_account_again_is_harmless" allow (Invoke-Db PATCH "" (New-AccountRemoval $A "" @()) $A.Token $silent)
+    Assert-Case "deleted_username_can_be_claimed" allow (Invoke-Db PATCH $lb @{
+        "name_claims/$aKey" = (New-NameClaimPayload $E.Uid $aName $aKey 1)
+        "profiles_by_uid/$($E.Uid)" = (New-ProfilePayload $E.Uid $aName $aKey 1)
+    } $E.Token $silent)
+    Set-ChatGate $D.Uid -Stale
+    Assert-Case "client_delete_account_guest_D" allow (Invoke-Db PATCH "" (New-AccountRemoval $D "" @(Get-OwnMessageIds $D)) $D.Token $silent)
+    if (@(Get-OwnMessageIds $D).Count -ne 0) { throw "Guest account deletion left chat messages behind." }
 } catch {
     Write-Host "RUNNER ERROR: $($_.Exception.Message)"
     Write-Host $_.ScriptStackTrace

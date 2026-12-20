@@ -1,6 +1,7 @@
 extends RefCounted
 
 const UiLayout = preload("res://scripts/ui/ui_layout.gd")
+const IosConfig = preload("res://scripts/platform/ios_config.gd")
 const MobileScrollContainer = preload("res://scripts/ui/mobile_scroll_container.gd")
 const PrivacySurface = preload("res://scripts/ui/privacy_surface.gd")
 const RegenCircle = preload("res://scripts/ui/regen_circle.gd")
@@ -115,6 +116,7 @@ func _close_settings() -> void:
 
 func _route_onboarding_settings_nav_input(event: InputEvent) -> bool:
 	if not host._onboarding_runtime().tutorial_active: return false
+	if host._profile_chat_overlay_surface()._profile_overlay_visible(): return false
 	if host.settings_tab == null or not is_instance_valid(host.settings_tab) or not host.settings_tab.is_visible_in_tree():
 		return false
 	var is_press := false
@@ -227,11 +229,12 @@ func render_page() -> void:
 	var profile_button := settings_page_button("Account", "", PAGE_WIDTH, 64, 88)
 	profile_button.pressed.connect(host._profile_chat_overlay_surface().open_profile_overlay)
 	stack.add_child(profile_button)
-	var nav: NavigationShell = host._navigation_shell()
-	nav.shop_tab = settings_page_button("Ad Bonus", host.SHOP_ICON_TEXTURE, PAGE_WIDTH, 72, 88)
-	nav.shop_tab.pressed.connect(nav._show_shop.bind(nav.shop_tab))
-	stack.add_child(nav.shop_tab)
-	nav._sync_shop_nav_button(true)
+	if IosConfig.ad_bonus_offered():
+		var nav: NavigationShell = host._navigation_shell()
+		nav.shop_tab = settings_page_button("Ad Bonus", host.SHOP_ICON_TEXTURE, PAGE_WIDTH, 72, 88)
+		nav.shop_tab.pressed.connect(nav._show_shop.bind(nav.shop_tab))
+		stack.add_child(nav.shop_tab)
+		nav._sync_shop_nav_button(true)
 	var audio_top_spacer := Control.new()
 	audio_top_spacer.custom_minimum_size = Vector2(0, 4)
 	stack.add_child(audio_top_spacer)
@@ -241,7 +244,8 @@ func render_page() -> void:
 	stack.add_child(auto_unlock_lockpad_toggle_button(PAGE_WIDTH, 66))
 	stack.add_child(_auto_equip_toggle_row(PAGE_WIDTH, 66))
 	stack.add_child(stamina_decimal_toggle_button(PAGE_WIDTH, 66))
-	stack.add_child(offline_progress_cap_notification_toggle_button(PAGE_WIDTH, 66))
+	if not IosConfig.is_ios(): # Asks for Android's notification permission only.
+		stack.add_child(offline_progress_cap_notification_toggle_button(PAGE_WIDTH, 66))
 	stack.add_child(dark_mode_toggle_button(PAGE_WIDTH, 66))
 	var privacy_button := settings_page_button("Privacy & chat", "", PAGE_WIDTH, 64, 88)
 	privacy_button.pressed.connect(privacy().show_settings)

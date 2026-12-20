@@ -11,6 +11,7 @@ const SaveStateNormalizers = preload("res://scripts/save_state/normalizers.gd")
 const SkillState = preload("res://scripts/progression/skill_state.gd")
 const WebGoogleBridge = preload("res://scripts/online/web_google_bridge.gd")
 const AccountSession = preload("res://scripts/online/account_session.gd")
+const IosConfig = preload("res://scripts/platform/ios_config.gd")
 const FIREBASE_URL_SCHEME := "https://"
 const FIREBASE_US_HOST_SUFFIX := ".firebaseio.com"
 const FIREBASE_REGIONAL_HOST_SUFFIX := ".firebasedatabase.app"
@@ -176,6 +177,7 @@ var chat_rows := []
 var chat_blocked_players: Dictionary = {}
 var chat_rules_version := 0
 var chat_report_in_flight := false
+var chat_pending_report_after_auth := []
 
 func visible_chat_rows() -> Array:
 	if chat_blocked_players.is_empty(): return chat_rows
@@ -238,6 +240,13 @@ func fetch_public_player_stats(uid: String, completed: Callable) -> void:
 func report_chat_message(message_id: String, reason: String) -> void:
 	if chat_report_in_flight: return
 	if not _leaderboard_auth_ready():
+		if IosConfig.is_ios():
+			# Someone who only reads chat has no login yet. Get one, then send the report.
+			leaderboard_auth_retry_after_unix = 0
+			_leaderboard_ensure_auth()
+			if leaderboard_auth_in_flight: chat_pending_report_after_auth = [message_id, reason]
+			_chat_report_status("Sending report..." if leaderboard_auth_in_flight else "Report not sent. Check your connection and retry.")
+			return
 		_chat_report_status("Connect your account before reporting.")
 		return
 	if not reason in ["Harassment or hate", "Sexual content", "Threats or private information", "Spam or scam", "Other"]: return
@@ -264,12 +273,14 @@ func report_chat_message(message_id: String, reason: String) -> void:
 
 func _chat_report_status(message: String) -> void:
 	chat_send_status_message = message
+	chat_report_status_message = message
 	app._profile_chat_overlay_surface()._render_chat_if_visible()
 	app._reward_feedback_surface()._set_result(message)
 var chat_last_send_unix := 0
 var chat_status_message := ""
 var chat_pending_send_after_auth := ""
 var chat_send_status_message := ""
+var chat_report_status_message := ""
 var chat_pending_send_message_id := ""
 var chat_pending_send_text := ""
 var chat_pending_send_payload := {}
@@ -773,6 +784,11 @@ func _anonymous_sign_up_mode() -> String:
 	return ""
 
 
+# The iPhone app has no Google sign-in to offer.
+func _recovery_instruction() -> String:
+	return "Contact the dev to recover this account." if IosConfig.is_ios() else "Sign in with Google to recover this account."
+
+
 func _set_auth_recovery_required(reason: String, definitive_failure_code := "") -> void:
 	leaderboard_auth_id_token = ""
 	leaderboard_auth_expires_unix = 0
@@ -787,7 +803,7 @@ func _set_auth_recovery_required(reason: String, definitive_failure_code := "") 
 		leaderboard_auth_last_transition_outcome = "recovery_required"
 	if leaderboard_auth_recovery_reason.is_empty():
 		leaderboard_auth_recovery_reason = "Online identity needs recovery."
-	app.leaderboard_state.status_message = "%s Sign in with Google to recover this account." % leaderboard_auth_recovery_reason
+	app.leaderboard_state.status_message = "%s %s" % [leaderboard_auth_recovery_reason, _recovery_instruction()]
 	google_auth_status_message = app.leaderboard_state.status_message
 	if leaderboard_name_claim_in_flight and not leaderboard_name_claim_request_started:
 		leaderboard_name_claim_in_flight = false
@@ -1108,6 +1124,11 @@ func _leaderboard_note_auth_failure(message: String, definitive_identity_failure
 	leaderboard_state.status_message = "%s Trying again in %s." % [message, GameFormatting.duration(float(LEADERBOARD_AUTH_RETRY_INTERVAL_SECONDS))]
 	leaderboard_auth_retry_after_unix = app._unix_now() + LEADERBOARD_AUTH_RETRY_INTERVAL_SECONDS
 	_chat_fail_queued_send("Chat login failed. Press Send to retry.")
+	if leaderboard_name_claim_in_flight and not leaderboard_name_claim_request_started:
+		leaderboard_name_claim_in_flight = false
+		leaderboard_name_claim_pending_name = ""
+		leaderboard_name_claim_pending_key = ""
+		app._profile_chat_overlay_surface()._set_profile_status_text("Username check failed. Try again.")
 	app.leaderboard_presentation.update_sync_status()
 	if _save_restore_complete():
 		app._mark_save_dirty("leaderboard auth retry")
@@ -1168,7 +1189,7 @@ func _leaderboard_ensure_auth() -> bool:
 				_fetch_profile_recovery_record()
 			return false
 		if not _recovery_refresh_allowed():
-			app.leaderboard_state.status_message = "%s Sign in with Google to recover this account." % leaderboard_auth_recovery_reason
+			app.leaderboard_state.status_message = "%s %s" % [leaderboard_auth_recovery_reason, _recovery_instruction()]
 			return false
 	if not is_instance_valid(leaderboard_auth_request):
 		app.leaderboard_state.status_message = "Online login is still starting."
@@ -1691,7 +1712,7 @@ func _cloud_save_status_text() -> String:
 	if not _leaderboard_firebase_enabled():
 		return "Cloud save is offline until Firebase is configured."
 	if leaderboard_auth_recovery_required:
-		return "Sign in with Google to recover cloud saves for this account."
+		return _recovery_instruction() if IosConfig.is_ios() else "Sign in with Google to recover cloud saves for this account."
 	if leaderboard_name_transfer_required:
 		return "Cloud save is paused until the username transfer is approved."
 	if leaderboard_deleted_auth_transition_pending:
@@ -2649,6 +2670,10 @@ func _on_leaderboard_auth_completed(result: int, response_code: int, _headers: P
 		return
 	_fetch_profile_recovery_record()
 	app._profile_chat_overlay_surface()._rebuild_profile_overlay_if_visible()
+	if chat_pending_report_after_auth.size() == 2:
+		var queued_report := chat_pending_report_after_auth
+		chat_pending_report_after_auth = []
+		report_chat_message(queued_report[0], queued_report[1])
 	if profile_recovery_blocks_username_edit(): return
 	if app.current_screen == "leaderboard":
 		_leaderboard_fetch_category(app.leaderboard_state.category_id)
@@ -2671,7 +2696,7 @@ func _claim_leaderboard_name(display_name: String) -> void:
 		app._profile_chat_overlay_surface()._set_profile_status_text("Complete the approved username transfer first.")
 		return
 	if legacy_authless_google_transition_required() or deleted_auth_google_transition_required():
-		app._profile_chat_overlay_surface()._set_profile_status_text("Connect Google to recover this profile.")
+		app._profile_chat_overlay_surface()._set_profile_status_text(_recovery_instruction() if IosConfig.is_ios() else "Connect Google to recover this profile.")
 		return
 	if profile_recovery_blocks_username_edit():
 		app._profile_chat_overlay_surface()._set_profile_status_text("Checking the saved username for this account...")
@@ -2686,16 +2711,19 @@ func _claim_leaderboard_name(display_name: String) -> void:
 	if not _leaderboard_firebase_enabled():
 		app._profile_chat_overlay_surface()._set_profile_status_text("Online services are not connected yet.")
 		return
+	# Pressing the button again should not wait for the next automatic login.
+	leaderboard_auth_retry_after_unix = 0
+	var login_ready := _leaderboard_write_ready()
 	leaderboard_name_claim_pending_name = clean_name
 	leaderboard_name_claim_pending_key = name_key
 	leaderboard_name_claim_in_flight = true
 	leaderboard_name_claim_request_started = false
-	if not _leaderboard_write_ready():
+	if not login_ready:
 		if leaderboard_auth_recovery_required:
 			leaderboard_name_claim_in_flight = false
 			leaderboard_name_claim_pending_name = ""
 			leaderboard_name_claim_pending_key = ""
-			app._profile_chat_overlay_surface()._set_profile_status_text("Sign in with Google to recover this account.")
+			app._profile_chat_overlay_surface()._set_profile_status_text(_recovery_instruction())
 		else:
 			app._profile_chat_overlay_surface()._set_profile_status_text("Connecting leaderboard login...")
 		return
@@ -3813,6 +3841,9 @@ func _chat_note_send_rejected(message: String) -> void:
 	app._mark_save_dirty("chat send rejected")
 
 func _chat_fail_queued_send(message: String) -> void:
+	if not chat_pending_report_after_auth.is_empty():
+		chat_pending_report_after_auth = []
+		_chat_report_status("Report not sent. Check your connection and retry.")
 	if chat_pending_send_after_auth.is_empty(): return
 	chat_pending_send_after_auth = ""
 	_chat_note_send_rejected(message)

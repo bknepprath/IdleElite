@@ -1,6 +1,7 @@
 extends RefCounted
 
 const AdBonus = preload("res://scripts/monetization/ad_bonus.gd")
+const IosConfig = preload("res://scripts/platform/ios_config.gd")
 const MobileScrollContainer = preload("res://scripts/ui/mobile_scroll_container.gd")
 const NavigationShell = preload("res://scripts/ui/navigation_shell.gd")
 
@@ -242,7 +243,7 @@ func render_page() -> void:
 	message.name = "AdBonusDeveloperMessage"
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	footer.add_child(message)
-	if not rate_prompt_dismissed:
+	if not rate_prompt_dismissed and not (IosConfig.is_ios() and IosConfig.rating_url().is_empty()):
 		rate_button = host._menu_button("Rate Idle Elite")
 		rate_button.name = "AdBonusRateButton"
 		rate_button.custom_minimum_size = Vector2(480, 90)
@@ -254,6 +255,10 @@ func render_page() -> void:
 		rate_button.add_theme_stylebox_override("pressed", host._paper_button_style(Color("#38c45a"), 21, 32, true))
 		rate_button.pressed.connect(rate_pressed)
 		footer.add_child(rate_button)
+	elif IosConfig.is_ios(): # Keeps the note above the book in the background.
+		var button_space := Control.new()
+		button_space.custom_minimum_size.y = 90
+		footer.add_child(button_space)
 	presentation_root.resized.connect(_layout_presentation)
 	_layout_presentation()
 	host.call_deferred("_update_ui", 0.0, false)
@@ -356,19 +361,21 @@ func _sync_bonus_rewards() -> void:
 	time_reward_label.text = "-%d%%" % percent
 
 func rate_pressed() -> void:
-	var url: String = PLAY_STORE_RATING_ANDROID_URL if OS.get_name() == "Android" else PLAY_STORE_RATING_URL
+	var store := "App Store" if IosConfig.is_ios() else "Play Store"
+	var web_url := IosConfig.rating_url() if IosConfig.is_ios() else PLAY_STORE_RATING_URL
+	var url: String = PLAY_STORE_RATING_ANDROID_URL if OS.get_name() == "Android" else web_url
 	var err: Error = OS.shell_open(url)
 	var opened := err == OK
-	if not opened and url != PLAY_STORE_RATING_URL:
-		opened = OS.shell_open(PLAY_STORE_RATING_URL) == OK
+	if not opened and url != web_url:
+		opened = OS.shell_open(web_url) == OK
 	if opened:
 		rate_prompt_dismissed = true
-		host._reward_feedback_surface()._set_result("Opening Play Store.")
+		host._reward_feedback_surface()._set_result("Opening %s." % store)
 		host.save_game()
 		if host.current_screen == "shop":
 			host._navigation_shell()._render_screen()
 	else:
-		host._reward_feedback_surface()._set_result("Couldn't open Play Store.")
+		host._reward_feedback_surface()._set_result("Couldn't open %s." % store)
 
 func sync_bonus_display() -> void:
 	if not is_instance_valid(bonus_timer): return

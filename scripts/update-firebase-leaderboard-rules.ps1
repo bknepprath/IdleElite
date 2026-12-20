@@ -66,6 +66,18 @@ $chatCreateRule = "newData.exists() && !data.exists() && $chatSenderRule && ($ch
 $chatOwnerRefreshRule = "data.exists() && newData.exists() && data.child('sender_id').val() == newData.child('sender_id').val() && auth != null && data.child('sender_id').val() == auth.uid && $chatClaimedNameRule && newData.child('sender_id').val() == data.child('sender_id').val() && newData.child('text').val() == data.child('text').val() && newData.child('created_at').val() == data.child('created_at').val() && newData.child('created_at_unix').val() == data.child('created_at_unix').val() && newData.child('deleted').val() == data.child('deleted').val() && newData.child('deleted_at').val() == data.child('deleted_at').val() && newData.child('deleted_by').val() == data.child('deleted_by').val()"
 $chatModerationRule = "data.exists() && newData.exists() && auth != null && auth.token.moderator == true && newData.child('sender_id').val() == data.child('sender_id').val() && newData.child('name').val() == data.child('name').val() && newData.child('name_key').val() == data.child('name_key').val() && newData.child('total_level').val() == data.child('total_level').val() && newData.child('avatar_index').val() == data.child('avatar_index').val() && newData.child('text').val() == data.child('text').val() && newData.child('created_at').val() == data.child('created_at').val() && newData.child('created_at_unix').val() == data.child('created_at_unix').val() && newData.child('deleted').val() == true && newData.child('deleted_at').val() == now && newData.child('deleted_by').val() == auth.uid"
 
+# Account deletion. A player may remove their own records, but only as a whole account:
+# the same write has to leave no profile behind. Rate-limit gates never open early this way.
+$nameClaimDeleteRule = "auth != null && !newData.exists() && (!data.exists() || data.child('uid').val() == auth.uid) && !newData.parent().parent().child('profiles_by_uid').child(auth.uid).exists()"
+$profileDeleteRule = "auth != null && auth.uid == `$uid && !newData.exists() && (!data.exists() || newData.parent().parent().child('name_claims').child(data.child('name_key').val()).child('uid').val() != auth.uid)"
+$scoreDeleteRule = "auth != null && auth.uid == `$playerId && !newData.exists() && !newData.parent().parent().parent().child('profiles_by_uid').child(auth.uid).exists()"
+$scoreGateDeleteRule = "auth != null && auth.uid == `$playerId && !newData.exists() && !newData.parent().parent().child('profiles_by_uid').child(auth.uid).exists()"
+$recoveryGateDeleteRule = "auth != null && auth.uid == `$uid && !newData.exists() && !newData.parent().parent().child('profiles_by_uid').child(auth.uid).exists()"
+$chatMessageDeleteRule = "auth != null && !newData.exists() && data.child('sender_id').val() == auth.uid && !newData.parent().parent().parent().parent().child('leaderboards').child('v1').child('profiles_by_uid').child(auth.uid).exists()"
+$chatGateDeleteRule = "auth != null && auth.uid == `$playerId && !newData.exists() && (!data.exists() || now - data.child('updated_at').val() >= 2000)"
+# Lets a player find every message they sent, so all of them can be deleted.
+$chatOwnMessagesReadRule = "auth != null && query.orderByChild == 'sender_id' && query.equalTo == auth.uid"
+
 $rulesObject = [ordered]@{
     rules = [ordered]@{
         ".read" = $false
@@ -77,7 +89,7 @@ $rulesObject = [ordered]@{
                 name_claims = [ordered]@{
                     '$nameKey' = [ordered]@{
                         ".read" = $false
-                        ".write" = "newData.exists() && `$nameKey.length > 0 && `$nameKey.length <= 16 && newData.child('name_key').val() == `$nameKey && $nameClaimWriterRule"
+                        ".write" = "(newData.exists() && `$nameKey.length > 0 && `$nameKey.length <= 16 && newData.child('name_key').val() == `$nameKey && $nameClaimWriterRule) || ($nameClaimDeleteRule)"
                         ".validate" = "newData.hasChildren(['uid', 'name', 'name_key', 'avatar_index', 'created_at', 'updated_at', 'submitted_at_unix'])"
                         uid = [ordered]@{
                             ".validate" = "newData.isString() && newData.val().length >= 8 && newData.val().length <= 48 && (!data.exists() || newData.val() == data.val() || (auth != null && newData.val() == auth.uid && ($nameRecoveryTicketRule) && ($nameRecoveryUidGateRule)))"
@@ -108,7 +120,7 @@ $rulesObject = [ordered]@{
                 profiles_by_uid = [ordered]@{
                     '$uid' = [ordered]@{
                         ".read" = $profileReadRule
-                        ".write" = "auth != null && auth.uid == `$uid && newData.exists() && newData.child('uid').val() == auth.uid && ($profileExistingNameRule) && $profileNameClaimRule"
+                        ".write" = "(auth != null && auth.uid == `$uid && newData.exists() && newData.child('uid').val() == auth.uid && ($profileExistingNameRule) && $profileNameClaimRule) || ($profileDeleteRule)"
                         ".validate" = "newData.hasChildren(['uid', 'display_name', 'name_key', 'avatar_index', 'profile_claimed', 'name_claim_verified', 'auth_provider', 'updated_at', 'updated_at_unix'])"
                         uid = [ordered]@{
                             ".validate" = "newData.isString() && newData.val() == auth.uid"
@@ -151,7 +163,7 @@ $rulesObject = [ordered]@{
                 name_recovery_gates = [ordered]@{
                     '$uid' = [ordered]@{
                         ".read" = $false
-                        ".write" = "auth != null && auth.uid == `$uid && newData.exists() && newData.child('target_uid').val() == auth.uid && ($legacyRecoveryGateTicketRule) && ($legacyRecoveryGateOldClaimRule)"
+                        ".write" = "(auth != null && auth.uid == `$uid && newData.exists() && newData.child('target_uid').val() == auth.uid && ($legacyRecoveryGateTicketRule) && ($legacyRecoveryGateOldClaimRule)) || ($recoveryGateDeleteRule)"
                         ".validate" = "newData.hasChildren(['name_key', 'old_uid', 'target_uid', 'updated_at'])"
                         name_key = [ordered]@{
                             ".validate" = "newData.isString() && newData.val().matches(/^[a-z0-9_]{1,16}$/)"
@@ -176,7 +188,7 @@ $rulesObject = [ordered]@{
                         ".indexOn" = @("score")
                         '$playerId' = [ordered]@{
                             ".read" = "$categoryExpression && `$playerId.length >= 8 && `$playerId.length <= 48"
-                            ".write" = "newData.exists() && $leaderboardWriterRule && $categoryExpression && `$playerId.length >= 8 && `$playerId.length <= 48 && $leaderboardNameClaimRule && (($leaderboardFreshGateRule) || ($leaderboardLegacyRowCooldownRule) || (data.exists() && newData.child('score').val() == data.child('score').val() && newData.child('updated_at').val() >= now - 10000 && newData.child('updated_at').val() <= now + 60000))"
+                            ".write" = "(newData.exists() && $leaderboardWriterRule && $categoryExpression && `$playerId.length >= 8 && `$playerId.length <= 48 && $leaderboardNameClaimRule && (($leaderboardFreshGateRule) || ($leaderboardLegacyRowCooldownRule) || (data.exists() && newData.child('score').val() == data.child('score').val() && newData.child('updated_at').val() >= now - 10000 && newData.child('updated_at').val() <= now + 60000))) || ($scoreDeleteRule)"
                             ".validate" = "newData.hasChildren(['name', 'name_key', 'avatar_index', 'score', 'updated_at', 'submitted_at_unix'])"
                             name = [ordered]@{
                                 ".validate" = "newData.isString() && newData.val().length > 0 && newData.val().length <= 16"
@@ -211,7 +223,7 @@ $rulesObject = [ordered]@{
                 player_write_gates = [ordered]@{
                     '$playerId' = [ordered]@{
                         ".read" = $false
-                        ".write" = "newData.exists() && $leaderboardWriterRule && `$playerId.length >= 8 && `$playerId.length <= 48 && (!data.exists() || now - data.child('updated_at').val() >= 900000)"
+                        ".write" = "(newData.exists() && $leaderboardWriterRule && `$playerId.length >= 8 && `$playerId.length <= 48 && (!data.exists() || now - data.child('updated_at').val() >= 900000)) || ($scoreGateDeleteRule)"
                         ".validate" = "newData.hasChildren(['updated_at', 'submitted_at_unix'])"
                         updated_at = [ordered]@{
                             ".validate" = $freshClientTimestampRule
@@ -324,10 +336,10 @@ $rulesObject = [ordered]@{
                 ".read" = $false
                 ".write" = $false
                 messages = [ordered]@{
-                    ".read" = "query.orderByChild == 'created_at' && query.limitToLast != null && query.limitToLast > 0 && query.limitToLast <= 25"
-                    ".indexOn" = @("created_at")
+                    ".read" = "(query.orderByChild == 'created_at' && query.limitToLast != null && query.limitToLast > 0 && query.limitToLast <= 25) || ($chatOwnMessagesReadRule)"
+                    ".indexOn" = @("created_at", "sender_id")
                     '$messageId' = [ordered]@{
-                        ".write" = "(($chatCreateRule) || ($chatOwnerRefreshRule) || ($chatModerationRule))"
+                        ".write" = "(($chatCreateRule) || ($chatOwnerRefreshRule) || ($chatModerationRule) || ($chatMessageDeleteRule))"
                         ".validate" = "newData.hasChildren(['sender_id', 'name', 'avatar_index', 'text', 'created_at', 'created_at_unix', 'deleted'])"
                         sender_id = [ordered]@{
                             ".validate" = "newData.isString() && newData.val().length >= 8 && newData.val().length <= 48"
@@ -370,7 +382,7 @@ $rulesObject = [ordered]@{
                 user_write_gates = [ordered]@{
                     '$playerId' = [ordered]@{
                         ".read" = $false
-                        ".write" = "newData.exists() && auth != null && auth.uid == `$playerId && `$playerId.length >= 8 && `$playerId.length <= 48 && (!data.exists() || now - data.child('updated_at').val() >= 2000)"
+                        ".write" = "(newData.exists() && auth != null && auth.uid == `$playerId && `$playerId.length >= 8 && `$playerId.length <= 48 && (!data.exists() || now - data.child('updated_at').val() >= 2000)) || ($chatGateDeleteRule)"
                         ".validate" = "newData.hasChildren(['updated_at', 'submitted_at_unix'])"
                         updated_at = [ordered]@{
                             ".validate" = $freshClientTimestampRule

@@ -134,8 +134,16 @@ func _configure_image(image: TextureRect, texture: Texture2D, minimum_size: Vect
 	return image
 
 
+# Frames run left to right, then on to the next row. Keep every sheet within 4096
+# pixels a side: the iPhone 6s and older Android phones draw anything larger black.
+static func sheet_region(sheet: Texture2D, index: int, cell_size: Vector2) -> Rect2:
+	var columns := maxi(1, int(sheet.get_width() / cell_size.x)) if sheet != null else 1
+	return Rect2(Vector2(index % columns, index / columns) * cell_size, cell_size)
+
+
 func _spritesheet_texture(path: String, index: int, cell_size: Vector2, fishing_ablation_enabled := Callable()) -> Texture2D:
-	return _atlas_texture(path, Rect2(Vector2(maxi(0, index) * cell_size.x, 0), cell_size), false, fishing_ablation_enabled)
+	var sheet := _texture(_res_path(path), fishing_ablation_enabled) if _can_create_image_textures() else null
+	return _atlas_texture(path, sheet_region(sheet, maxi(0, index), cell_size), true, fishing_ablation_enabled)
 
 
 func _spritesheet_or_visual_fallback(path: String, index: int, cell_size: Vector2, fishing_ablation_enabled := Callable()) -> Texture2D:

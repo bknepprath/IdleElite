@@ -13,6 +13,7 @@ const XP = preload("res://assets/content/ui/infochip-symbol-xp-outlined.png")
 const STAMINA = preload("res://assets/content/ui/infochip-symbol-stamina-outlined.png")
 const GameFormatting = preload("res://scripts/core/formatting.gd")
 const Geometry = preload("res://scripts/gameplay/grove_geometry.gd")
+const VisualTextureCache = preload("res://scripts/core/visual_texture_cache.gd")
 const FLOOR = preload("res://assets/content/fight/prototype/arena-floor.png")
 const SHRUB_BORDER = preload("res://assets/content/woodcutting/groves/shrub-border.png")
 const AXE_BADGE_SHADOW = preload("res://assets/content/woodcutting/groves/axe-badge-shadow.tres")
@@ -403,7 +404,7 @@ func draw_worker(state: Dictionary,id: String) -> void:
 	draw_set_transform_matrix(actor_transform*frame_transform*AxeAppearance.worker_attachment(chopping,frame,resting))
 	AxeAppearance.draw(self,r.upgrades,Rect2(0,0,512,512),Color(1,1,1,alpha))
 	draw_set_transform_matrix(actor_transform)
-	draw_texture_rect_region(texture,Rect2(-HERO_GROUND*pixels_per_unit,Vector2.ONE*HERO_SIDE),Rect2(frame*HERO_FRAME_SIZE,0,HERO_FRAME_SIZE,HERO_FRAME_SIZE),Color(1,1,1,alpha))
+	draw_texture_rect_region(texture,Rect2(-HERO_GROUND*pixels_per_unit,Vector2.ONE*HERO_SIDE),VisualTextureCache.sheet_region(texture,frame,Vector2.ONE*HERO_FRAME_SIZE),Color(1,1,1,alpha))
 	draw_set_transform(Vector2.ZERO)
 
 func draw_tree(tree: Dictionary,index: int,worker: Dictionary) -> void:

@@ -50,7 +50,46 @@ Scope Out A Heist, Empty The Bank's Backup Bank, Fight Armored Catfish and the j
 
 Build Town Notice Board, Permit Mega Structure and Forge A Receipt For The Moon have new artwork with intact paper and signs. The easel and both mechanical arms on the neighboring Build Builder Building card fit inside their tiles.
 
+## iPhone
+
+The iPhone app uses this version of the game. [The release guide](../app-store/README.md) covers the setup, the build and the App Store pages. It is not released, and nothing has been sent to Apple.
+
+The game fills the space between the camera cutout and the home bar. Settings has no Google sign-in, cloud save or reminder option. Players delete their online account under Privacy & chat, without an email. Chat and usernames mask offensive words. Ads are never personalized. The Ad Bonus page and "Rate Idle Elite" stay hidden until their IDs are filled in. The end-of-skill sign says "EVERYTHING UNLOCKED" instead of calling the game a beta, and no tip asks for a rating.
+
+Eight changes also reach Android and the browser:
+
+- Three sheets of animation frames are at most 4096 pixels wide, so older phones can show them: Gather Sand, the heist backgrounds and walking in the groves.
+- A sent chat report is titled "Message report" instead of "Message not sent".
+- The Leaderboard card for players without a username says "Save a name to join." The longer text ran over its border.
+- Setting a username while the login is unreachable says "Username check failed. Try again." and the next press tries at once. The dialog used to stay on "Connecting leaderboard login..." for up to 15 minutes.
+- Settings works before the first activity, so a new player can sign in first. The tutorial used to take every tap on that page. The wide desktop layout still shows its menu, with Settings, after the first round.
+- Chat works after a Hard Reset. If it had been opened before the reset, it came back as a blank page without a Back button.
+- The database rules let players delete their own records.
+- The web pages describe the iPhone app, and the chat rules explain how to report a message.
+
+Publish the database rules and web pages before the iPhone release. The next Android release check also compares the live rules with this version.
+
 ## Validation
+
+### December 20, iPhone app
+
+These checks ran on a Mac with Godot 4.7.1 and Xcode 27.0, next to an untouched copy of commit `a8f6567e`. They used the iPhone simulator, because no iPhone or Apple account was available.
+
+The unsigned App Store build passed the checks in `scripts/ios/build.sh`. It is version 0.8.1 for iOS 15 or later and takes 423 MB once installed. Test builds ran on the iPhone SE, iPhone 18 Pro, iPhone 18 Pro Max and 13-inch iPad simulators. A new player got the fifth bronze medal after eight and a half minutes, and Ad Bonus opened. In a separate run, a Google test ad played and gave the bonus.
+
+Chat, reports, usernames and account deletion ran against a stand-in server on the same Mac, never the live project. With the login switched off, a report and a username each showed an error. Both went through on the next press once it was back. The database rules passed 179 of 182 emulator cases. The other three, `profile_avatar_index_above_22`, `client_transfer_with_ticket` and `client_score_after_transfer`, fail without the iPhone changes too.
+
+All 161 logic tests ended the same way with and without the iPhone changes. 123 passed on both copies and 20 failed on both with the same messages. The other 18 need the game drawn in a window, so the headless runs stopped them at the time limit. The 143 tests that can finish were repeated with the final code. Two ended differently, and both change from run to run on a busy Mac. `fishing_tool_entry.gd` then passed six times out of six on each copy. `test-tutorial-live-guidance.ps1` passed one of three runs on the untouched copy and one of four with the changes. Of the 13 static project checks, 8 passed on both copies. The other 5 need private files or a Windows library that this Mac does not have.
+
+Settings before the first activity has its own test, `settings_before_playing.gd`, which fails on the untouched copy. A browser build was also clicked through against stand-ins for Google and Firebase. In the upright layout a new player cancelled, signed in with a new account and played on. Another loaded an existing account before playing. In the wide layout an existing account loaded after the first round.
+
+A real iPhone, a real Android phone, Google's own sign-in window, the live database rules, signing and the upload are untested.
+
+Three small glitches were there before and are still there:
+
+- When a new player leaves chat or Settings before the first activity, an empty header strip stays above Push-Ups until they tap it.
+- If a browser window becomes wide while Settings is open before the first activity, the button that closes Settings is missing until the window is upright again.
+- After signing in to another account in the browser, Settings offers "Copy Crash Report" although nothing crashed.
 
 ### December 16, Shiny+, event dates and code cleanup
 

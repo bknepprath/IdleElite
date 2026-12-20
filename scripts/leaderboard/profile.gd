@@ -1,3 +1,6 @@
+const IosConfig = preload("res://scripts/platform/ios_config.gd")
+const IosTextFilter = preload("res://scripts/platform/ios_text_filter.gd")
+
 var display_name := ""
 var name_key := ""
 var avatar_index := 0
@@ -38,7 +41,7 @@ static func sanitize_display_name(raw_name: String, max_chars: int) -> String:
 		clean = clean.replace("  ", " ")
 	if clean.length() > max_chars:
 		clean = clean.substr(0, max_chars).strip_edges()
-	return clean
+	return IosTextFilter.masked(clean) if IosConfig.is_ios() else clean
 
 
 static func make_name_key(display_name: String, display_max_chars: int, key_max_chars: int) -> String:

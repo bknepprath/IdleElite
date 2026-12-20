@@ -1,3 +1,6 @@
+const VisualTextureCache = preload("res://scripts/core/visual_texture_cache.gd")
+
+
 class ActionArtTextureRect:
 	extends TextureRect
 
@@ -283,7 +286,7 @@ class ActionArtAnimationRect:
 		for frame_index in range(frame_count):
 			var frame := AtlasTexture.new()
 			frame.atlas = atlas_texture
-			frame.region = Rect2(Vector2(float(frame_index) * cell_size.x, 0.0), cell_size)
+			frame.region = VisualTextureCache.sheet_region(atlas_texture, frame_index, cell_size)
 			frame.filter_clip = true
 			frame_textures.append(frame)
 		for raw_index in sequence:

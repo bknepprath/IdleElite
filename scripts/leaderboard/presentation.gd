@@ -655,7 +655,7 @@ static func submit_status_detail(
 	if not firebase_enabled:
 		return ""
 	if not profile_claim_valid:
-		return "Save a name to join rankings."
+		return "Save a name to join." # Two lines. A third would leave the card.
 	if bool(sync_info.get("recovery_required", false)):
 		return "Open profile to sign in."
 	var wait_seconds := maxi(retry_wait, int(sync_info.get("retry_wait", 0)))

@@ -1,0 +1,18 @@
+; Built from ios/native/idle_elite_consent.mm by scripts/ios/build-native-plugin.sh.
+[config]
+
+name="IdleEliteConsent"
+binary="idle-elite-consent/idle-elite-consent.xcframework"
+initialization="idle_elite_consent_init"
+deinitialization="idle_elite_consent_deinit"
+
+[dependencies]
+
+linked=[]
+embedded=[]
+system=[]
+capabilities=[]
+files=[]
+linker_flags=["-ObjC"]
+
+[plist]

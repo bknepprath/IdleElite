@@ -1,3 +1,6 @@
+const IosConfig = preload("res://scripts/platform/ios_config.gd")
+const IosTextFilter = preload("res://scripts/platform/ios_text_filter.gd")
+
 static func retry_unix_for_save(retry_unix: int, now_unix: int, retry_interval_seconds: int) -> int:
 	return mini(maxi(0, int(retry_unix)), now_unix + retry_interval_seconds)
 
@@ -65,6 +68,7 @@ static func sanitize_message(raw_text: String, max_chars: int, censored_words: A
 
 
 static func censored_message(raw_text: String, censored_words: Array) -> String:
+	if IosConfig.is_ios(): raw_text = IosTextFilter.masked(raw_text)
 	var output := ""
 	var token := ""
 	for i in range(raw_text.length()):

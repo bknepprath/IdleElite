@@ -61,7 +61,7 @@ The four reviewed 1080p derivatives are:
 
 | Runtime image | Source dimensions | Reviewed maximum display | AAB format | Mipmaps | Decision |
 |---|---:|---:|---|---|---|
-| `assets/content/thieving/heists/thieving-trophy-heist-backgrounds-1080p.png` | 4320 x 619 | 1080 x 440 per atlas cell | ASTC | disabled | reviewed atlas |
+| `assets/content/thieving/heists/thieving-trophy-heist-backgrounds-1080p.png` | 2160 x 1238 | 1080 x 440 per atlas cell | ASTC | disabled | reviewed atlas |
 | `assets/content/ui/berry-mode-borders-1080p.png` | 1080 x 1920 | 1080 x 1920 | ASTC | disabled | reviewed full-viewport derivative |
 | `assets/content/ui/profile-avatar-blue-guy-spritesheet-1080p.png` | 1280 x 512 | 155 x 155 per atlas cell | ASTC | disabled | reviewed atlas |
 | `assets/content/ui/profile-avatar-game-objects-spritesheet-1080p.png` | 1280 x 512 | 155 x 155 per atlas cell | ASTC | disabled | reviewed atlas |

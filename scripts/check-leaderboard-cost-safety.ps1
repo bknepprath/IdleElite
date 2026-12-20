@@ -348,7 +348,7 @@ Assert-True ($null -ne $gatePlayer) "Rules must define leaderboards/v1/player_wr
 Assert-True ((Get-JsonProp $gatePlayer ".read") -eq $false) "Write gates must not be readable."
 Assert-True ((Get-JsonProp $gatePlayer ".write") -match [regex]::Escape('auth.uid == $playerId')) "Write gates must allow the authenticated anonymous UID path."
 Assert-True ((Get-JsonProp $gatePlayer ".write") -notmatch "auth == null") "Write gates must reject unauthenticated saved-player-id writes."
-Assert-True ((Get-JsonProp $gatePlayer ".write") -match "newData.exists\(\)") "Write gates must reject client deletes."
+Assert-True ((Get-JsonProp $gatePlayer ".write") -match "^\(newData\.exists\(\)") "Write gates must reject client deletes outside account deletion."
 Assert-True ((Get-JsonProp $gatePlayer ".write") -match "900000") "Firebase rules must enforce at least 15 minutes between player writes."
 Assert-True ((Get-JsonProp $gatePlayer ".validate") -match "newData.hasChildren") "Write gates must require the expected child fields."
 Assert-True ($null -ne (Get-JsonProp $gatePlayer '$other')) "Write gates must reject unexpected fields."
@@ -357,7 +357,12 @@ Assert-True ((Get-JsonProp (Get-JsonProp $gatePlayer "updated_at") ".validate") 
 Assert-True ($null -ne $chatMessages) "Rules must define global_chat/v1/messages."
 Assert-True ((Get-JsonProp $chatMessages ".read") -match "query.orderByChild == 'created_at'") "Chat reads must require created_at ordering."
 Assert-True ((Get-JsonProp $chatMessages ".read") -match "query.limitToLast != null && query.limitToLast > 0 && query.limitToLast <= 25") "Chat reads must require an explicit 1..25 limitToLast bound."
-Assert-True ((Get-JsonProp $chatMessages ".read") -notmatch "auth != null") "Chat reads must remain public so viewing messages never depends on Firebase Auth."
+Assert-True ((Get-JsonProp $chatMessages ".read") -match "^\(query\.orderByChild == 'created_at'[^)]*<= 25\) \|\| ") "Chat reads must remain public so viewing messages never depends on Firebase Auth."
+# Account deletion. The full behavior is covered by test-firebase-rules-emulator.ps1.
+Assert-True (@(Get-JsonProp $chatMessages ".indexOn") -contains "sender_id") "Chat messages must be indexed by sender_id so account deletion can find a player's own messages."
+foreach ($deleteRule in @($nameClaimWriteRule, $profileWriteRule, $categoryWriteRule, (Get-JsonProp $gatePlayer ".write"), (Get-JsonProp $chatMessage ".write"))) {
+    Assert-True ($deleteRule -match [regex]::Escape("!newData.exists()")) "Players must be able to delete their own online account."
+}
 Assert-True (@(Get-JsonProp $chatMessages ".indexOn") -contains "created_at") "Chat messages must be indexed by created_at."
 Assert-True ((Get-JsonProp $chatMessage ".write") -match "sender_id") "Chat message creates must be bound to a saved sender/player id."
 Assert-True ((Get-JsonProp $chatMessage ".write") -notmatch "auth == null") "Chat message creates must require Firebase Auth."

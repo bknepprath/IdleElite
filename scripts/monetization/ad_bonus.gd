@@ -3,6 +3,7 @@ extends RefCounted
 const GameFormatting = preload("res://scripts/core/formatting.gd")
 const SaveStateNormalizers = preload("res://scripts/save_state/normalizers.gd")
 const WebRewardedBridge = preload("res://scripts/monetization/web_rewarded_bridge.gd")
+const IosConfig = preload("res://scripts/platform/ios_config.gd")
 
 const AD_BONUS_SECONDS := 2 * 60 * 60
 const AD_BONUS_WARN_THRESHOLD_SECONDS := 4 * 60 * 60
@@ -135,13 +136,16 @@ func _ensure_ads_initialized() -> bool:
 	if ads_initialized: return true
 	if not _ads_supported() or _rewarded_ad_unit_id().is_empty(): return false
 	MobileAds.initialize()
+	# Android stops the game under an ad by itself. The iPhone has to be told to.
+	MobileAds.set_ios_app_pause_on_background(true)
 	ads_initialized = true
 	return true
 
 func _ads_supported() -> bool:
-	return OS.get_name() == "Android" and Engine.has_singleton("PoingGodotAdMob") and Engine.has_singleton("PoingGodotAdMobRewardedAd")
+	return (OS.get_name() == "Android" or (IosConfig.is_ios() and IosConfig.ad_bonus_offered())) and Engine.has_singleton("PoingGodotAdMob") and Engine.has_singleton("PoingGodotAdMobRewardedAd")
 
 func _rewarded_ad_unit_id() -> String:
+	if IosConfig.is_ios(): return IosConfig.rewarded_ad_unit_id()
 	if OS.get_name() != "Android": return ""
 	return AD_TEST_UNIT_ANDROID_REWARDED if OS.is_debug_build() else AD_LIVE_UNIT_ANDROID_REWARDED
 
@@ -151,7 +155,7 @@ func _load_rewarded_ad(show_when_loaded: bool) -> void:
 		host._reward_feedback_surface()._set_result("Ad Not Configured")
 		return
 	if not _ads_supported():
-		host._reward_feedback_surface()._set_result("Ads need an Android build.")
+		host._reward_feedback_surface()._set_result("Ads unavailable." if IosConfig.is_ios() else "Ads need an Android build.")
 		return
 	if not _ensure_ads_initialized():
 		if show_when_loaded:

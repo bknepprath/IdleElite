@@ -159,6 +159,7 @@ func _route_tutorial_panel_input(event: InputEvent) -> bool:
 	else:
 		return false
 	if host._settings_surface()._route_onboarding_settings_nav_input(event): return true
+	if _settings_page_takes_taps(): return false
 	# The release that ends a skill swipe always belongs to the swipe, even if a tip
 	# appeared mid-drag; eating it left the page parked halfway and then snapped back.
 	if is_release and host._skill_swipe_activity_surface().skill_swipe_tracking: return false
@@ -171,6 +172,12 @@ func _route_tutorial_panel_input(event: InputEvent) -> bool:
 		host._onboarding_runtime()._activate_tutorial_target()
 		return true
 	return is_press or is_release
+
+
+# A new player can open Settings before the first activity, to sign in or delete an account.
+# The tutorial would take every tap on that page.
+func _settings_page_takes_taps() -> bool:
+	return host.current_screen == "settings" and not blocking_tip_active
 
 
 func _on_tutorial_overlay_gui_input(event: InputEvent) -> void:
@@ -204,6 +211,8 @@ func _update_tutorial_overlay() -> void:
 
 
 func _sync_tutorial_target_indicator() -> void:
+	if is_instance_valid(tutorial_overlay):
+		tutorial_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE if _settings_page_takes_taps() else Control.MOUSE_FILTER_STOP
 	if tutorial_arrow_exit_tween != null and tutorial_arrow_exit_tween.is_valid(): return
 	if tutorial_target_ring != null:
 		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(tutorial_target_ring, false)

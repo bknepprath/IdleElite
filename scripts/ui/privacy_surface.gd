@@ -1,6 +1,8 @@
 extends RefCounted
 
 const SkillState = preload("res://scripts/progression/skill_state.gd")
+const IosConfig = preload("res://scripts/platform/ios_config.gd")
+const AccountDeletion = preload("res://scripts/online/account_deletion.gd")
 const PROFILE_DIALOG_LAYER := 134 # Above chat (132) and account profile (133).
 const WEBSITE := "https://idle-elite.web.app"
 const CHAT_RULES_VERSION := 1
@@ -81,21 +83,73 @@ func show_settings() -> void:
 	var stack := _panel("Privacy & chat")
 	_button(stack, "Privacy policy", func(): OS.shell_open(WEBSITE + "/privacy.html"))
 	_button(stack, "Delete account / data", show_deletion)
-	if OS.get_name() == "Android" and host._ad_bonus_runtime().privacy_options_required:
+	if (OS.get_name() == "Android" or IosConfig.is_ios()) and host._ad_bonus_runtime().privacy_options_required:
 		_button(stack, "Ad privacy choices", func(): host._ad_bonus_runtime().show_privacy_options())
 	_button(stack, "Blocked players", show_blocked)
 	_button(stack, "Chat rules", func(): OS.shell_open(WEBSITE + "/community-rules.html"))
 	_button(stack, "Close", close)
 
 func show_deletion() -> void:
+	if IosConfig.is_ios():
+		show_account_deletion()
+		return
 	var stack := _panel("Delete account / data")
 	_text(stack, "Request deletion of your account, cloud saves, profile, scores and chat messages. Hard Reset only resets this device.")
-	_button(stack, "Request deletion", func():
-		var subject := "Idle Elite account deletion"
-		var body := "Please delete my Idle Elite account and associated data.\nPlayer ID: %s\nPlayer name: %s\n" % [host.leaderboard_profile.player_id, host.leaderboard_profile.display_name]
-		OS.shell_open("mailto:weskillnow@gmail.com?subject=" + subject.uri_encode() + "&body=" + body.uri_encode()))
+	_button(stack, "Request deletion", _email_deletion_request)
 	_button(stack, "Deletion instructions", func(): OS.shell_open(WEBSITE + "/delete-account.html"))
 	_button(stack, "Back", show_settings)
+
+func _email_deletion_request() -> void:
+	var subject := "Idle Elite account deletion"
+	var body := "Please delete my Idle Elite account and associated data.\nPlayer ID: %s\nPlayer name: %s\n" % [host.leaderboard_profile.player_id, host.leaderboard_profile.display_name]
+	OS.shell_open("mailto:weskillnow@gmail.com?subject=" + subject.uri_encode() + "&body=" + body.uri_encode())
+
+# iPhone. The account is deleted here, without an email or a wait.
+func _account_deletion() -> AccountDeletion:
+	var online: Node = host._online_runtime()
+	var deletion := online.get_node_or_null("AccountDeletion") as AccountDeletion
+	if deletion == null:
+		deletion = AccountDeletion.new()
+		deletion.name = "AccountDeletion"
+		deletion.setup(online)
+		online.add_child(deletion)
+	return deletion
+
+func show_account_deletion(problem := "") -> void:
+	var stack := _panel("Delete account / data")
+	if not _account_deletion().account_exists():
+		_text(stack, "You have no online account. Your game is saved only on this iPhone. To erase it, use Hard Reset in Settings.")
+	else:
+		_text(stack, problem if not problem.is_empty() else "This deletes your username, scores, chat messages and online login. You can't undo it.\n\nYour game stays on this iPhone. To erase it too, use Hard Reset in Settings.")
+		var delete_button := _button(stack, "Try again" if not problem.is_empty() else "Delete my account", _confirm_account_deletion if problem.is_empty() else _delete_account)
+		_paint_red(delete_button)
+		if not problem.is_empty():
+			_button(stack, "Email us", _email_deletion_request)
+	_button(stack, "Back", show_settings)
+
+func _confirm_account_deletion() -> void:
+	var stack := _panel("Are you sure?")
+	_text(stack, "Your username, scores and chat messages will be gone for good.")
+	_paint_red(_button(stack, "Delete my account", _delete_account))
+	_button(stack, "Cancel", close)
+
+func _delete_account() -> void:
+	var stack := _panel("Deleting account")
+	_text(stack, "This takes a few seconds.")
+	var progress := overlay
+	var problem: String = await _account_deletion().run()
+	if overlay != progress or not visible(): return
+	if not problem.is_empty():
+		show_account_deletion(problem)
+		return
+	stack = _panel("Account deleted")
+	_text(stack, "Your username, scores, chat messages and online login are gone.")
+	_button(stack, "Close", close)
+
+func _paint_red(button: Button) -> void:
+	for state in ["normal", "hover"]:
+		button.add_theme_stylebox_override(state, host._paper_button_style(Color("#ff6b6b"), 24))
+	button.add_theme_stylebox_override("pressed", host._paper_button_style(Color("#ef5656"), 24, 36, true))
 
 func show_chat_rules() -> void:
 	var stack := _panel("Chat rules")
