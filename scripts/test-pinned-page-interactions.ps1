@@ -84,6 +84,10 @@ func _run() -> void:
 	await _check_pinned_page_stop_leaves_blank_active_shelf(scene)
 	await _check_pinned_page_opportunity_feedback_targets_visible_card(scene)
 	await _check_pinned_page_thieving_jail_bars_reduce_time(scene)
+	await _check_pinned_build_feedback(scene)
+	await scene._app_lifecycle_runtime().shutdown()
+	scene.queue_free()
+	await process_frame
 
 	if failures.is_empty():
 		print("pinned-page-interactions-ok")
@@ -293,7 +297,7 @@ func _check_pinned_page_start_animates_visible_card(scene: Node) -> void:
 		await process_frame
 	if str(scene.get("running_skill_id")) != str(parts[0]) or str(scene.get("running_action_id")) != str(parts[1]):
 		_record("pinned-page action did not start from real card press. inside=%s press_key_after_down=%s press_stat_after_down=%s final_press_key=%s" % [inside_viewport, press_key_after_down, press_stat_after_down, str(scene.call("_skill_detail_surface").get("action_card_press_key"))])
-	if not card.has("depth_press_tween") and not (scene.get("action_pop_tweens") as Dictionary).has(card_key):
+	if not card.has("depth_press_tween") and not (scene.get("activity_card_feedback").get("action_pop_tweens") as Dictionary).has(card_key):
 		_record("pinned-page action start did not animate the visible pinned-page card")
 	scene.call("_test_state_runtime")._clear_running_activity_for_test_mode()
 	var button_local_press_position := button.get_global_transform().affine_inverse() * press_position
@@ -306,6 +310,35 @@ func _check_pinned_page_start_animates_visible_card(scene: Node) -> void:
 		_record("pinned-page action did not start from visible card button gui_input")
 	for _i in range(2):
 		await process_frame
+
+
+func _check_pinned_build_feedback(scene: Node) -> void:
+	var key := "fight:duel-fence-post"
+	var module_key := "action:" + key
+	scene._test_state_runtime()._clear_running_activity_for_test_mode()
+	scene.built_modules.erase(key)
+	scene.material_runtime.set_amount("scrapwood", 0)
+	_set_module_ui_pinned_order(scene, [module_key])
+	scene.set("current_screen", "pinned")
+	scene.set("_last_rendered_screen_key", "")
+	await scene._navigation_shell()._render_screen(false, -1, false)
+	for frame in range(6): await process_frame
+	var visual_key: String = scene._navigation_shell()._pinned_page_card_key(module_key)
+	var card: Dictionary = scene.action_cards.get(visual_key, {})
+	if not is_instance_valid(card.get("build_button_panel")):
+		_record("Pinned Duel Fence Post was missing the Build button")
+		return
+	var runtime = scene._action_runtime()
+	runtime._start_action_from_card_tap("fight", "duel-fence-post", visual_key)
+	if not is_instance_valid(card.get("build_shortage")) or card.build_shortage.text != "Need 3 Scrapwood":
+		_record("Missing materials were not shown on the pinned Build button")
+	scene.material_runtime.set_amount("scrapwood", 3)
+	runtime._start_action_from_card_tap("fight", "duel-fence-post", visual_key)
+	if not is_instance_valid(card.get("build_overlay")) or not card.build_overlay.has_meta("build_complete_animation_tween"):
+		_record("Building a pinned activity did not lift its boards")
+	runtime._start_action_from_card_tap("fight", "duel-fence-post", visual_key)
+	if not scene.built_modules.get(key, false) or scene.built_modules.has(visual_key) or scene.running_action_id != "":
+		_record("Repeated pinned Build taps must save one canonical build and never start training")
 
 
 func _check_pinned_page_material_reward_action_stays_compact(scene: Node) -> void:
@@ -365,7 +398,9 @@ func _check_pinned_page_material_reward_entry_stays_compact(scene: Node, reward_
 		_record("pinned-page material reward card was not registered: %s:%s key=%s keys=%s" % [skill_id, action_id, card_key, str(action_cards.keys())])
 		return
 	var card := action_cards.get(card_key, {}) as Dictionary
-	if not bool(card.get("page_copy_suppresses_collection_modules", false)):
+	var action: Dictionary = scene._action_data(skill_id, action_id)
+	var uses_boxes: bool = scene._material_collection_surface().has_item_boxes(skill_id, action)
+	if uses_boxes and not bool(card.get("page_copy_suppresses_collection_modules", false)):
 		_record("pinned-page material reward card did not suppress page-copy collection modules for %s:%s" % [skill_id, action_id])
 	var collection := card.get("mat_collection", {}) as Dictionary
 	if not collection.is_empty() and bool(collection.get("visible", false)):
@@ -571,6 +606,19 @@ func _check_pinned_page_opportunity_feedback_targets_visible_card(scene: Node) -
 		_record("pinned-page canonical action feedback did not create XP/mastery reward floats. before=%s after=%s" % [reward_float_count_before, reward_float_count_after])
 
 
+func _check_level_notice_bounds(scene: Node, bar: Control) -> void:
+	var heading := bar.get_parent().get_child(0) as Control
+	for item in scene.get_tree().get_nodes_in_group("skill_reward_float"):
+		if item.is_queued_for_deletion() or not item is Control: continue
+		if _count_text_descendants(item, "LEVEL UP!") == 0: continue
+		var rect := (item as Control).get_global_rect()
+		var top := 90.0 if scene.get("current_screen") == "pinned" else 0.0
+		if rect.position.y < top or rect.end.y > heading.global_position.y:
+			_record("Level notice must fit above the skill heading: %s" % rect)
+		if absf(rect.get_center().x - bar.get_global_rect().get_center().x) > 2.0:
+			_record("Level notice must be centered over its XP bar: %s" % rect)
+
+
 func _check_regular_skill_detail_level_up_float(scene: Node) -> void:
 	var skill_id := "woodcutting"
 	await _clear_skill_reward_floats(scene)
@@ -595,6 +643,7 @@ func _check_regular_skill_detail_level_up_float(scene: Node) -> void:
 	for _i in range(5):
 		scene.call("_update_ui", 0.016, false)
 		await process_frame
+	_check_level_notice_bounds(scene, xp_bar)
 	var level_up_text_count_after := _count_text_descendants(scene, "LEVEL UP!")
 	if level_up_text_count_after <= level_up_text_count_before:
 		_record("regular skill detail level-up did not create visible LEVEL UP! text. before=%s after=%s" % [level_up_text_count_before, level_up_text_count_after])
@@ -641,6 +690,7 @@ func _check_pinned_page_level_up_float(scene: Node) -> void:
 	for _i in range(5):
 		scene.call("_update_ui", 0.016, false)
 		await process_frame
+	_check_level_notice_bounds(scene, xp_bar)
 	var level_up_text_count_after := _count_text_descendants(scene, "LEVEL UP!")
 	if level_up_text_count_after <= level_up_text_count_before:
 		_record("pinned-page level-up did not create visible LEVEL UP! text. before=%s after=%s" % [level_up_text_count_before, level_up_text_count_after])
@@ -664,7 +714,7 @@ func _find_action_body_press_position(scene: Node, card: Dictionary, source_rect
 				continue
 			if not str(scene.call("_skill_detail_surface").call("_activity_stat_kind_from_positions", card, points)).is_empty():
 				continue
-			if scene.call("_skill_swipe_activity_surface").call("_action_card_medal_hit_from_positions", card, points) == true:
+			if scene.get("activity_card_feedback").call("_action_card_medal_hit_from_positions", card, points) == true:
 				continue
 			return point
 	return Vector2.INF

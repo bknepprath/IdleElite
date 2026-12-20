@@ -18,13 +18,21 @@ var status_elapsed := 0.0
 var ingredient_signature := ""
 var inventory_material := ""
 var regular_layout := false
+var original_margin: Control
+var wheel: Control
 var compact_inventory_icon: TextureRect
 
-static func attach(owner, record: Dictionary, body: Dictionary) -> void:
+static func attach(owner, record: Dictionary, body: Dictionary, converter_script: Script) -> void:
 	var presentation: Dictionary = record.action.get("presentation", {})
 	if presentation.is_empty() or is_instance_valid(record.get("blue_guy_chicken_stage")): return
+	if str(presentation.get("stage","")) == "street":
+		preload("res://scripts/thieving/street_stage.gd").attach(owner, record, body)
+		return
 	if str(presentation.get("stage","")) == "rockslide":
 		preload("res://scripts/ui/rockslide_stage.gd").attach(owner,record,body)
+		return
+	if str(presentation.get("stage","")) == "orchard":
+		preload("res://scripts/production/orchard_stage.gd").attach(owner,record)
 		return
 	if str(presentation.get("stage","")) == "tree-grove":
 		preload("res://scripts/ui/grove_stage.gd").attach(owner,record,body)
@@ -32,7 +40,7 @@ static func attach(owner, record: Dictionary, body: Dictionary) -> void:
 	if str(presentation.get("stage","")) == "slingshot-range":
 		preload("res://scripts/ui/slingshot_range_stage.gd").attach(owner,record,body)
 		return
-	var stage = load("res://scripts/production/converter_stage.gd" if str(presentation.get("layout", "")) == "activity" else "res://scripts/production/stage.gd").new()
+	var stage = converter_script.new() if str(presentation.get("layout", "")) == "activity" else load("res://scripts/production/stage.gd").new()
 	stage.host = owner
 	stage.card = record
 	stage.variant = str(presentation.get("stage", "workbench"))
@@ -43,6 +51,7 @@ static func attach(owner, record: Dictionary, body: Dictionary) -> void:
 	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if str(presentation.get("layout",""))=="compact":
 		stage.regular_layout = true
+		stage.original_margin = body.margin
 		stage.setup_controls()
 		record["production_stage"] = stage
 		return
@@ -67,7 +76,7 @@ static func attach(owner, record: Dictionary, body: Dictionary) -> void:
 		for sibling in record.pop.get_parent().get_children():
 			if sibling.name in ["NormalActivityCardBackFace","NormalActivityCardPrismConnectors"]: sibling.visible=false
 		for child in record.pop.get_children():
-			if child.get_script() == preload("res://scripts/ui/activity_card_border.gd"): child.visible=false
+			if child.get_script() == preload("res://scripts/ui/activity_card_border.gd"): child.visible = stage.variant == "christmas"
 		if is_instance_valid(record.shade): record.shade.visible=false
 	(body.margin as Control).visible = false
 	var copy: VBoxContainer = body.copy
@@ -103,6 +112,36 @@ static func attach(owner, record: Dictionary, body: Dictionary) -> void:
 		record.medal.z_index = 270
 	# Keep the portrait's square outline under its hidden original parent;
 	# the open stage uses a compact mastery arc beside its medal instead.
+	if stage.variant == "christmas":
+		stage.regular_layout = true
+		stage.set_process(false)
+		stage.z_index = 175
+		stage.offset_top = 0
+		stage.offset_bottom = 940
+		record.title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		record.title.add_theme_font_size_override("font_size", 68)
+		record.title.get_parent().offset_top = 10
+		record.title.get_parent().offset_bottom = 116
+		copy.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		copy.offset_left = 26
+		copy.offset_right = -34
+		copy.offset_top = 792
+		copy.offset_bottom = 872
+		record.bg.show()
+		record.bg.offset_bottom = -18
+		if record.bg is RoundedTextureRect:
+			record.bg.aspect_mode = RoundedTextureRect.ASPECT_HORIZONTAL_SLICE
+			record.bg.corner_mask_mode = 0
+			record.bg.crop_left = 0
+			record.bg.crop_right = 0
+		for sibling in record.pop.get_parent().get_children():
+			if sibling.name in ["NormalActivityCardBackFace", "NormalActivityCardPrismConnectors"]: sibling.show()
+		record.progress.show()
+		var workshop := preload("res://scripts/seasonal/christmas_board.gd").new()
+		stage.add_child(workshop)
+		workshop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		workshop.setup(owner, record.action, copy)
+		return
 	if variant_for_action(record.action) in ["action","illustrated"] and is_instance_valid(record.art):
 		record.art.reparent(stage)
 		record.art.visible = true
@@ -198,20 +237,13 @@ func setup_controls() -> void:
 	if id == "loot-beehive":
 		button("Store",func(): production.state.bottling = not bool(production.state.bottling),controls)
 		button("Use",func(): production.open_honey(),controls)
-	elif id == "assemble-spyglass":
+	elif id in ["assemble-spyglass", "mix-fishing-bait"]:
 		button("Scout",func(): scout_next(),controls)
-		button("Bait",func(): toggle_scout_bait(),controls)
-	elif id == "mix-fishing-bait":
-		button("Scout",func(): scout_next(),controls)
-		button("Bait",func(): toggle_scout_bait(),controls)
+		button("Hooks",func(): toggle_scout_bait(),controls)
 	elif id == "weave-selective-net":
 		button("Select",func(): production.state.selective_net = not bool(production.state.selective_net),controls)
 	elif not production.recipe(card.action).is_empty() and id != "explore-dark-passage":
 		button("+1",func(): production.enqueue(id),controls)
-	elif id == "repair-waterwheel":
-		button("Clear",func(): await open_activity("fight","fight-the-current"),controls)
-		button("Glass",func(): production.enqueue("melt-sand"),controls)
-		button("Bottle",func(): production.enqueue("shape-bottles"),controls)
 	refresh_controls()
 	layout_controls()
 
@@ -219,12 +251,13 @@ func _notification(what: int) -> void:
 	if what==NOTIFICATION_RESIZED: layout_controls()
 
 func layout_controls() -> void:
+	if is_instance_valid(wheel): return
 	if regular_layout:
 		if is_instance_valid(ingredient_row): ingredient_row.position = Vector2(32, 294)
 		if is_instance_valid(controls): controls.position = Vector2(32, 356)
 		if is_instance_valid(count_label):
-			count_label.visible = str(card.action_id) in ["loot-beehive","repair-waterwheel","fight-the-current"]
-			count_label.position = Vector2(592,356) if str(card.action_id)!="fight-the-current" else Vector2(32,294)
+			count_label.visible = str(card.action_id) in ["loot-beehive","repair-waterwheel"]
+			count_label.position = Vector2(592,356)
 		if is_instance_valid(compact_inventory_icon):
 			compact_inventory_icon.position=Vector2(520,356)
 			compact_inventory_icon.visible=not inventory_material.is_empty() and str(card.action_id)=="loot-beehive"
@@ -242,7 +275,9 @@ func scout_action() -> String:
 func scout_next() -> void:
 	var production = host._production_runtime()
 	if host.material_runtime.amount("spyglass") < 1: return
-	production.state.scout_index = int(production.state.scout_index) + 1
+	var locations: int = production.rules.get("scouting", {}).size()
+	if locations == 0: return
+	production.state.scout_index = (int(production.state.scout_index) + 1) % locations
 	host._mark_save_dirty("scouting target")
 	# The resource and location are shown together before choosing bait.
 	refresh_controls()
@@ -269,16 +304,37 @@ func add_ingredient(id: String, amount: float, output := false) -> void:
 	if not output and host.material_runtime.amount(id) < amount: count.modulate = Color("#ffb29c")
 	ingredient_row.add_child(count)
 
+func _show_wheel() -> void:
+	if is_instance_valid(wheel): return
+	original_margin.hide()
+	controls.hide()
+	ingredient_row.hide()
+	count_label.hide()
+	card.title.text = "Waterwheel"
+	card.title.add_theme_font_size_override("font_size", 60)
+	card["wheel_ready"] = true
+	# If the last repair happened on this screen, grow the existing slot.
+	# A newly mounted or prewarmed card already has the built height.
+	if is_instance_valid(card.get("entry")) and card.root.custom_minimum_size.y < float(card.action.presentation.built_height):
+		host._skill_detail_surface()._set_activity_card_expanded(card, card.root, false, true)
+	wheel = preload("res://scripts/production/waterwheel_stage.gd").new()
+	add_child(wheel)
+	wheel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	wheel.setup(self)
+	buttons.append(wheel.order)
+
 func refresh_controls() -> void:
 	if not is_instance_valid(count_label): return
 	var production = host._production_runtime()
 	var mats = host.material_runtime
 	var id := str(card.action_id)
 	var definition: Dictionary = production.recipe(card.action)
-	if id=="repair-waterwheel": definition={"inputs":production.rules.waterwheel.cost} if not production.state.wheel_built else {}
+	if id == "repair-waterwheel":
+		if production.state.wheel_built:
+			_show_wheel()
+			return
+		definition = {"inputs":production.rules.waterwheel.cost}
 	var signature := str(definition)
-	if id=="repair-waterwheel":
-		for job in production.state.queue: signature+=str(job.key)
 	if id=="loot-beehive": signature+=str(mats.amount("empty-bottle"))+str(production.state.partial_honey)
 	if id in ["assemble-spyglass","mix-fishing-bait"]: signature+=str(production.state.scout_index)+str(mats.amount("spyglass")>=1)
 	for material in definition.get("inputs", {}): signature += str(mats.amount(str(material)) >= float(definition.inputs[material]))
@@ -287,10 +343,7 @@ func refresh_controls() -> void:
 		for child in ingredient_row.get_children():
 			ingredient_row.remove_child(child)
 			child.queue_free()
-		if id=="repair-waterwheel" and production.state.wheel_built:
-			for job in production.state.queue.slice(0,3):
-				for material in production.rules.recipes[job.id].get("outputs",{}): add_ingredient(str(material),production.rules.recipes[job.id].outputs[material],true)
-		elif id=="loot-beehive":
+		if id=="loot-beehive":
 			add_ingredient("empty-bottle",mats.amount("empty-bottle"),true)
 			add_ingredient("honey",int(production.state.partial_honey),true)
 			ingredient_row.add_child(label("/ 6"))
@@ -315,13 +368,8 @@ func refresh_controls() -> void:
 		inventory_material="spyglass" if id=="assemble-spyglass" else "bait"
 		count_label.text=str(int(mats.amount(inventory_material)))
 		if buttons.size()>1: buttons[1].modulate = Color("#91e593") if production.state.bait_locations.get(target,false) else Color.WHITE
-	elif id in ["fight-the-current","repair-waterwheel"]:
-		count_label.text = "%s / 8" % int(production.state.wheel_clearance if id=="fight-the-current" else production.state.wheel_progress)
-		if id=="repair-waterwheel" and production.state.wheel_built: count_label.text = "%s / 12" % production.state.queue.size()
-		if id=="repair-waterwheel":
-			buttons[0].visible=not production.state.wheel_built and int(production.state.wheel_clearance)<8
-			buttons[1].visible=production.state.wheel_built
-			buttons[2].visible=production.state.wheel_built
+	elif id == "repair-waterwheel":
+		count_label.text = "%s / 8" % int(production.state.wheel_progress)
 	elif id == "weave-selective-net" and mats.amount("precision-net")>=1:
 		buttons[0].modulate = Color("#91e593") if production.state.selective_net else Color.WHITE
 	elif not definition.is_empty():
@@ -344,6 +392,20 @@ func refresh_controls() -> void:
 func open_activity(skill: String, id: String) -> void:
 	host._production_runtime().navigate_to_action(skill,id)
 
+func queue_batch(recipe_id: String) -> String:
+	var production = host._production_runtime()
+	if not production.can_queue(recipe_id):
+		production.navigate_to_action("build", recipe_id)
+		return ""
+	if production.queue_full(): return ""
+	var inputs: Dictionary = production.rules.recipes[recipe_id].inputs
+	for key in inputs:
+		if host.material_runtime.amount(key) + 0.0001 < float(inputs[key]):
+			open_material_source(key)
+			return ""
+	if not production.enqueue(recipe_id): return ""
+	return str(production.state.queue.back().key)
+
 func open_material_source(material: String) -> void:
 	var best := {}
 	var best_rate := -1.0
@@ -361,12 +423,10 @@ func open_material_source(material: String) -> void:
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree() or not get_global_rect().intersects(get_viewport_rect()): return
+	if is_instance_valid(wheel): return
 	clock_seconds += delta
 	running = host.running_skill_id == str(card.skill_id) and host.running_action_id == str(card.action_id)
 	phase = float(host.action_progress) if running else 0.0
-	if variant=="wheel" and host._production_runtime().state.wheel_built and not host._production_runtime().state.queue.is_empty():
-		var job: Dictionary=host._production_runtime().state.queue[0]
-		phase=float(job.elapsed)/maxf(1,float(host._action_data("build",str(job.id)).seconds))
 	if is_instance_valid(actor):
 		var ground: float=float(card.action.presentation.get("ground_anchor",[.5,.95])[1])*320.0
 		actor.position=Vector2((size.x-550)*.5+(sin(phase*TAU)*18 if running else 0),size.y+40-ground+(sin(phase*TAU*2)*-6 if running else 0))

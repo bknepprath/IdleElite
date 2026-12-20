@@ -85,6 +85,9 @@ func _run() -> void:
 	await _check_event_insertion_transition(scene)
 	await _check_unlock_preview_insertion_transition(scene)
 	await _check_unlock_preview_insertion_transition(scene, true)
+	await scene._app_lifecycle_runtime().shutdown()
+	scene.queue_free()
+	await process_frame
 
 	if failures.is_empty():
 		print("module-list-transitions-ok")
@@ -2267,7 +2270,7 @@ func _check_pinned_page_chrome(scene: Node) -> void:
 		elif active_shelf != null and is_instance_valid(active_shelf):
 			var label_center_y := empty_label.get_global_rect().get_center().y
 			var active_bottom_y := active_shelf.get_global_rect().end.y
-			var bottom_limit_y := 1920.0 - 210.0 - 130.0 - 172.0 - 14.0
+			var bottom_limit_y: float = scene.BASE_CANVAS.y - scene._navigation_shell()._bottom_ui_reserved_height_for_current_screen()
 			var expected_center_y := active_bottom_y + (bottom_limit_y - active_bottom_y) * 0.5
 			if absf(label_center_y - expected_center_y) > 65.0:
 				_record("pinned page empty state advice is not centered in the usable frame. expected_y=%s actual_y=%s" % [expected_center_y, label_center_y])
@@ -2408,7 +2411,7 @@ func _check_pinned_page_return_restores_skill_scroll(scene: Node, skill_id: Stri
 	if pinned_button == null or not is_instance_valid(pinned_button):
 		_record("pinned utility tab was not available before opening the pinned page")
 		return
-	var activity_surface = scene.call("_skill_swipe_activity_surface")
+	var activity_surface = scene.get("activity_card_feedback")
 	pinned_button.emit_signal("pressed")
 	await process_frame
 	var transition_cover := scene.get("skill_swipe_handoff_cover") as Control
@@ -3316,7 +3319,7 @@ func _fail(message: String) -> void:
         exit $LASTEXITCODE
     }
     Assert-True (($output -join "`n") -match "module-list-transitions-ok") "Module list transition smoke did not report success."
-    Assert-NoUnexpectedGodotErrors $output "module list transition smoke"
+    Assert-NoUnexpectedGodotErrors $output "module list transition smoke" -RequireCleanShutdown
 
     $newHeadless = @(Get-HeadlessGodotProcesses | Where-Object { -not $baselineHeadlessProcessIds.ContainsKey([int]$_.ProcessId) })
     if ($newHeadless.Count -gt 0) {

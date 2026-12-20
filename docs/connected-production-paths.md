@@ -4,6 +4,8 @@ Date: October 24, 2026
 
 Status: implemented locally for review; not exported or published
 
+October 26 owner revision: the wax, candle, lantern and Dark Passage branch is hidden. Its descriptions below record the earlier proposal and prototype, not currently playable features. Glass source links now lead to Melt Sand. Removed prototype progress and unfinished work do not need preservation or refund migrations.
+
 Reference supplied by Brian: https://www.youtube.com/watch?v=ZreD-sazElE
 
 ## Advertisement review

@@ -11,20 +11,16 @@ func begin_runtime_scope() -> void:
 
 
 func finish_runtime_scope() -> void:
-	if runtime_scope_generation <= 0:
-		return
+	if runtime_scope_generation <= 0: return
 	for raw_key in texture_cache.keys().duplicate():
 		var key := str(raw_key)
-		if key.begins_with("__"):
-			continue
-		if int(texture_scope_generation.get(key, -1)) == runtime_scope_generation:
-			continue
+		if key.begins_with("__"): continue
+		if int(texture_scope_generation.get(key, -1)) == runtime_scope_generation: continue
 		texture_cache.erase(key)
 		texture_scope_generation.erase(key)
 	for raw_key in atlas_texture_cache.keys().duplicate():
 		var key := str(raw_key)
-		if int(atlas_scope_generation.get(key, -1)) == runtime_scope_generation:
-			continue
+		if int(atlas_scope_generation.get(key, -1)) == runtime_scope_generation: continue
 		atlas_texture_cache.erase(key)
 		atlas_scope_generation.erase(key)
 
@@ -55,22 +51,19 @@ func _touch_atlas_scope(key: String) -> void:
 
 
 func _res_path(path: String) -> String:
-	if path.is_empty() or path.begins_with("res://"):
-		return path
+	if path.is_empty() or path.begins_with("res://"): return path
 	return "res://%s" % path
 
 
 func _uncached_texture_paths(paths: Array) -> Array:
-	var pending := []
+	var pending := {}
 	for raw_path in paths:
 		var path := str(raw_path)
-		if path.is_empty():
-			continue
+		if path.is_empty(): continue
 		var normalized := _res_path(path)
-		if texture_cache.has(normalized):
-			continue
-		pending.append(path)
-	return pending
+		# Keep the queue and in-flight requests keyed by the same resource path.
+		if not texture_cache.has(normalized): pending[normalized] = true
+	return pending.keys()
 
 
 func _can_create_image_textures() -> bool:
@@ -78,8 +71,7 @@ func _can_create_image_textures() -> bool:
 
 
 func _create_image_texture(image: Image) -> Texture2D:
-	if image == null or image.is_empty():
-		return null
+	if image == null or image.is_empty(): return null
 	if DisplayServer.get_name() == "headless":
 		return _placeholder_texture(Vector2i(image.get_width(), image.get_height()))
 	if not image.has_mipmaps() and image.get_width() > 1 and image.get_height() > 1:
@@ -167,8 +159,7 @@ func _visual_fallback_texture() -> Texture2D:
 
 
 func _fill_headless_null_textures(node: Node) -> void:
-	if node == null or not is_instance_valid(node):
-		return
+	if not is_instance_valid(node): return
 	var fallback := _visual_fallback_texture()
 	if node is TextureRect:
 		var texture_rect := node as TextureRect
@@ -206,8 +197,7 @@ func _first_texture_or_visual_fallback(paths: Array, fishing_ablation_enabled :=
 	for raw_path in paths:
 		var path := str(raw_path)
 		var loaded_texture: Texture2D = _texture(path, fishing_ablation_enabled)
-		if loaded_texture != null:
-			return loaded_texture
+		if loaded_texture != null: return loaded_texture
 	return _visual_fallback_texture()
 
 
@@ -217,8 +207,7 @@ func _image_from_texture(texture: Texture2D, minimum_size: Vector2, texture_path
 
 
 func _texture(path: String, fishing_ablation_enabled := Callable()) -> Texture2D:
-	if path.is_empty():
-		return null
+	if path.is_empty(): return null
 	var normalized := _res_path(path)
 	_touch_texture_scope(normalized)
 	var active_fishing_ablation_enabled := fishing_ablation_enabled if fishing_ablation_enabled.is_valid() else self.fishing_ablation_enabled

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const UiLayout = preload("res://scripts/ui/ui_layout.gd")
 const MobileScrollContainer = preload("res://scripts/ui/mobile_scroll_container.gd")
 const PrivacySurface = preload("res://scripts/ui/privacy_surface.gd")
 const RegenCircle = preload("res://scripts/ui/regen_circle.gd")
@@ -27,13 +28,12 @@ var reset_data_buttons := []
 var music_volume_sliders := []
 var music_volume_labels := []
 var music_mute_toggles := []
-var music_mute_labels := []
 var sfx_volume_sliders := []
 var sfx_volume_labels := []
 var sfx_mute_toggles := []
-var sfx_mute_labels := []
 var offline_progress_toggles := []
 var auto_unlock_lockpad_toggles := []
+var auto_equip_toggles := []
 var stamina_decimal_toggles := []
 var offline_progress_cap_notification_toggles := []
 var dark_mode_toggles := []
@@ -56,8 +56,7 @@ func _init(host_ref) -> void:
 
 
 func _show_settings() -> void:
-	if not host._navigation_shell()._top_level_nav_allowed("settings"):
-		return
+	if not host._navigation_shell()._top_level_nav_allowed("settings"): return
 	_remember_settings_return_context()
 	_disarm_reset_data_confirmation()
 	host._skill_swipe_activity_surface()._clear_queued_skill_swipe_navigation()
@@ -69,8 +68,7 @@ func _show_settings() -> void:
 
 
 func _remember_settings_return_context() -> void:
-	if host.current_screen == "settings":
-		return
+	if host.current_screen == "settings": return
 	settings_return_screen = host.current_screen
 	settings_return_skill_id = host.selected_skill_id if SkillState.has_skill_id(host.skill_defs, host.selected_skill_id) else ""
 	settings_return_detail_scroll = -1
@@ -94,7 +92,7 @@ func _return_from_settings_page() -> void:
 		host._navigation_shell()._clear_top_level_nav_lock()
 		host._navigation_shell()._show_home()
 		return
-	if not ["skill", "menu", "pinned", "leaderboard", "hub", "shop", "achievements"].has(target_screen):
+	if not ["skill", "menu", "pinned", "leaderboard", "hub", "shop", "inventory", "achievements"].has(target_screen):
 		target_screen = "skill"
 	if target_screen == "skill" and not SkillState.has_skill_id(host.skill_defs, host.selected_skill_id):
 		host.selected_skill_id = host._save_runtime()._default_skill_id_for_save()
@@ -116,8 +114,7 @@ func _close_settings() -> void:
 
 
 func _route_onboarding_settings_nav_input(event: InputEvent) -> bool:
-	if not host._onboarding_runtime().tutorial_active:
-		return false
+	if not host._onboarding_runtime().tutorial_active: return false
 	if host.settings_tab == null or not is_instance_valid(host.settings_tab) or not host.settings_tab.is_visible_in_tree():
 		return false
 	var is_press := false
@@ -128,12 +125,10 @@ func _route_onboarding_settings_nav_input(event: InputEvent) -> bool:
 	elif event is InputEventScreenTouch:
 		is_press = (event as InputEventScreenTouch).pressed
 		event_position = event.position
-	if not is_press:
-		return false
+	if not is_press: return false
 	var settings_rect: Rect2 = host.settings_tab.get_global_rect().grow(24.0)
 	var hit_settings: bool = settings_rect.has_point(event_position)
-	if not hit_settings:
-		return false
+	if not hit_settings: return false
 	if host.current_screen == "settings":
 		host._navigation_shell()._clear_top_level_nav_lock()
 		if host._navigation_shell()._bottom_nav_open_close_returns_to_skill("settings", host.settings_tab):
@@ -190,8 +185,7 @@ func _refresh_god_mode_controls() -> void:
 	var live := []
 	for raw_control in god_mode_controls:
 		var control := raw_control as Control
-		if control == null or not is_instance_valid(control):
-			continue
+		if not is_instance_valid(control): continue
 		var kind := str(control.get_meta("god_mode_kind", ""))
 		if kind == "toggle" and control is Button:
 			var button := control as Button
@@ -226,23 +220,30 @@ func render_page() -> void:
 	stack.add_theme_constant_override("separation", 9)
 	host.content_scroll.add_child(stack)
 	var top_spacer := Control.new()
-	top_spacer.custom_minimum_size = Vector2(0, 16)
+	top_spacer.custom_minimum_size = Vector2(0, 6)
 	stack.add_child(top_spacer)
 	stack.add_child(host._label("Settings", 62, host.COLOR_INK, HORIZONTAL_ALIGNMENT_CENTER))
-	var profile_button := settings_page_button("Account", "", 660, 64, 88)
+	const PAGE_WIDTH := 780
+	var profile_button := settings_page_button("Account", "", PAGE_WIDTH, 64, 88)
 	profile_button.pressed.connect(host._profile_chat_overlay_surface().open_profile_overlay)
 	stack.add_child(profile_button)
+	var nav: NavigationShell = host._navigation_shell()
+	nav.shop_tab = settings_page_button("Ad Bonus", host.SHOP_ICON_TEXTURE, PAGE_WIDTH, 72, 88)
+	nav.shop_tab.pressed.connect(nav._show_shop.bind(nav.shop_tab))
+	stack.add_child(nav.shop_tab)
+	nav._sync_shop_nav_button(true)
 	var audio_top_spacer := Control.new()
 	audio_top_spacer.custom_minimum_size = Vector2(0, 4)
 	stack.add_child(audio_top_spacer)
-	stack.add_child(audio_volume_control("Music", true, 700))
-	stack.add_child(audio_volume_control("SFX", false, 700))
-	stack.add_child(offline_progress_toggle_button(660, 66))
-	stack.add_child(auto_unlock_lockpad_toggle_button(660, 66))
-	stack.add_child(stamina_decimal_toggle_button(660, 66))
-	stack.add_child(offline_progress_cap_notification_toggle_button(660, 66))
-	stack.add_child(dark_mode_toggle_button(660, 66))
-	var privacy_button := settings_page_button("Privacy & chat", "", 660, 64, 88)
+	stack.add_child(audio_volume_control("Music", true, PAGE_WIDTH))
+	stack.add_child(audio_volume_control("SFX", false, PAGE_WIDTH))
+	stack.add_child(offline_progress_toggle_button(PAGE_WIDTH, 66))
+	stack.add_child(auto_unlock_lockpad_toggle_button(PAGE_WIDTH, 66))
+	stack.add_child(_auto_equip_toggle_row(PAGE_WIDTH, 66))
+	stack.add_child(stamina_decimal_toggle_button(PAGE_WIDTH, 66))
+	stack.add_child(offline_progress_cap_notification_toggle_button(PAGE_WIDTH, 66))
+	stack.add_child(dark_mode_toggle_button(PAGE_WIDTH, 66))
+	var privacy_button := settings_page_button("Privacy & chat", "", PAGE_WIDTH, 64, 88)
 	privacy_button.pressed.connect(privacy().show_settings)
 	stack.add_child(privacy_button)
 	var fill_spacer := Control.new()
@@ -250,17 +251,17 @@ func render_page() -> void:
 	fill_spacer.custom_minimum_size = Vector2(0, 6)
 	stack.add_child(fill_spacer)
 	var action_stack := VBoxContainer.new()
-	action_stack.custom_minimum_size = Vector2(660, 212)
+	action_stack.custom_minimum_size = Vector2(PAGE_WIDTH, 120)
 	action_stack.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	action_stack.alignment = BoxContainer.ALIGNMENT_CENTER
 	action_stack.add_theme_constant_override("separation", 14)
-	var discord := settings_page_button("Contact the dev", DISCORD_LOGO_ICON_TEXTURE, 660, 85, 110)
+	var discord := settings_page_button("Contact the dev", DISCORD_LOGO_ICON_TEXTURE, PAGE_WIDTH, 85, 110)
 	discord.add_theme_stylebox_override("normal", host._paper_button_style(host.COLOR_BLUE, 27))
 	discord.add_theme_stylebox_override("hover", host._paper_button_style(host.COLOR_BLUE, 27))
 	discord.add_theme_stylebox_override("pressed", host._paper_button_style(host.COLOR_BLUE.darkened(0.10), 27, 36, true))
 	discord.pressed.connect(_settings_discord_pressed)
 	if host._crash_report_runtime().pending_report_exists():
-		var crash_report := settings_page_button("Copy Crash Report", "", 660, 64, 66)
+		var crash_report := settings_page_button("Copy Crash Report", "", PAGE_WIDTH, 64, 66)
 		crash_report.tooltip_text = ""
 		crash_report.add_theme_stylebox_override("normal", host._paper_button_style(Color("#ffd94d"), 24))
 		crash_report.add_theme_stylebox_override("hover", host._paper_button_style(Color("#ffd94d"), 24))
@@ -273,12 +274,12 @@ func render_page() -> void:
 	reset.add_theme_stylebox_override("pressed", host._paper_button_style(Color("#ef5656"), 24, 36, true))
 	_register_reset_button(reset, "Hard Reset")
 	if OS.has_feature("web"):
-		var backups_button := settings_page_button("Save backups", "", 660, 64, 88)
+		var backups_button := settings_page_button("Save backups", "", PAGE_WIDTH, 64, 88)
 		backups_button.pressed.connect(_show_save_backups)
 		action_stack.add_child(backups_button)
 	action_stack.add_child(reset)
 	var contact_gap := Control.new()
-	contact_gap.custom_minimum_size.y = 64
+	contact_gap.custom_minimum_size.y = 12
 	stack.add_child(contact_gap)
 	stack.move_child(contact_gap, fill_spacer.get_index())
 	stack.add_child(discord)
@@ -288,7 +289,7 @@ func render_page() -> void:
 	# writes it into the build's own project settings.
 	var version_text := str(ProjectSettings.get_setting("application/config/version", "")) + str(ProjectSettings.get_setting("application/config/version_suffix", ""))
 	if not version_text.is_empty():
-		var version_label: Label = host._label("Version %s" % version_text, 36, host.COLOR_MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+		var version_label: Label = host._label("Version %s" % version_text, 48, host.COLOR_MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 		version_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		stack.add_child(version_label)
 	var bottom_spacer := Control.new()
@@ -337,10 +338,9 @@ func audio_volume_control(title: String, music: bool, min_width := 560, bottom_p
 	mute_toggle.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	host.button_press_runtime.attach_button_depress_animation(mute_toggle, 0.92)
 	control_row.add_child(mute_toggle)
-	var mute_mark: Label = host._label("", 52, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	mute_mark.set_anchors_preset(Control.PRESET_FULL_RECT)
-	mute_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mute_toggle.add_child(mute_mark)
+	mute_toggle.name = title + "Mute"
+	mute_toggle.accessibility_name = "Mute " + title
+	mute_toggle.draw.connect(_draw_speaker.bind(mute_toggle))
 	var slider := HSlider.new()
 	slider.custom_minimum_size = Vector2(maxi(160, min_width - mute_size - control_gap), 64)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -358,14 +358,12 @@ func audio_volume_control(title: String, music: bool, min_width := 560, bottom_p
 		stack.add_child(spacer)
 	if music:
 		music_mute_toggles.append(mute_toggle)
-		music_mute_labels.append(mute_mark)
 		music_volume_sliders.append(slider)
 		music_volume_labels.append(value_label)
 		mute_toggle.toggled.connect(Callable(self, "_set_music_muted_from_toggle"))
 		slider.value_changed.connect(Callable(self, "_set_music_volume_from_slider"))
 	else:
 		sfx_mute_toggles.append(mute_toggle)
-		sfx_mute_labels.append(mute_mark)
 		sfx_volume_sliders.append(slider)
 		sfx_volume_labels.append(value_label)
 		mute_toggle.toggled.connect(Callable(self, "_set_sfx_muted_from_toggle"))
@@ -391,6 +389,27 @@ func style_audio_slider(slider: HSlider) -> void:
 	track.content_margin_bottom = 4.5
 	slider.add_theme_stylebox_override("slider", track)
 
+func _draw_speaker(button: Button) -> void:
+	var muted := button.button_pressed
+	var center := button.size * 0.5 - Vector2(0, 1 if muted else 4)
+	var cone := PackedVector2Array([
+		center + Vector2(-20, -8), center + Vector2(-12, -8), center + Vector2(-2, -17),
+		center + Vector2(-2, 17), center + Vector2(-12, 8), center + Vector2(-20, 8)
+	])
+	button.draw_colored_polygon(cone, Color.WHITE)
+	cone.append(cone[0])
+	button.draw_polyline(cone, Color("#171615"), 3.0, true)
+	for ink in [true, false]:
+		var color := Color("#171615") if ink else Color.WHITE
+		var width := 8.0 if ink else 4.0
+		if muted:
+			for sign_y in [-1, 1]:
+				button.draw_line(center + Vector2(5, 8 * sign_y), center + Vector2(20, -8 * sign_y), color, width, true)
+		else:
+			for radius in [10, 20]:
+				button.draw_arc(center, radius, -0.78, 0.78, 16, color, width, true)
+
+
 func audio_mute_toggle_style(pressed: bool, _hovered: bool) -> StyleBoxTexture:
 	var fill = Color("#e54845") if pressed else host.COLOR_BLUE
 	return host._paper_button_style(fill, 18, 0, pressed)
@@ -414,7 +433,7 @@ func _set_sfx_volume_from_slider(value: float) -> void:
 # each time made the slider stutter. While a slider is held the change is only
 # marked; the save is written once, when the drag ends.
 func _save_audio_volume_change() -> void:
-	if active_audio_slider != null and is_instance_valid(active_audio_slider):
+	if is_instance_valid(active_audio_slider):
 		audio_volume_save_pending = true
 		host._mark_save_dirty("volume changed")
 		return
@@ -455,6 +474,7 @@ func apply_offline_progress_toggle_style(button: Button) -> void:
 
 
 func _toggle_offline_progress_enabled() -> void:
+	host._save_runtime().settle_launch_absence()
 	host.offline_progress_enabled = not host.offline_progress_enabled
 	var now: int = host._unix_now()
 	host._save_runtime().last_save_unix_time = now
@@ -475,7 +495,10 @@ func auto_unlock_lockpad_toggle_text() -> String:
 	return "ON" if host.auto_unlock_lockpads_enabled else "OFF"
 
 func apply_auto_unlock_lockpad_toggle_style(button: Button) -> void:
-	var fill = Color("#48dd6c") if host.auto_unlock_lockpads_enabled else host.COLOR_BLUE
+	_apply_switch_style(button, host.auto_unlock_lockpads_enabled)
+
+func _apply_switch_style(button: Button, enabled: bool) -> void:
+	var fill = Color("#48dd6c") if enabled else host.COLOR_BLUE
 	var pressed_fill = fill.darkened(0.10)
 	button.add_theme_stylebox_override("normal", host._paper_button_style(fill, 24, 24))
 	button.add_theme_stylebox_override("hover", host._paper_button_style(fill, 24, 24))
@@ -488,6 +511,23 @@ func toggle_auto_unlock_lockpads_enabled() -> void:
 	if host.auto_unlock_lockpads_enabled:
 		host._activity_unlock_runtime()._auto_unlock_retroactive_lockpads()
 		host._activity_unlock_runtime()._auto_unlock_pending_lockpads()
+	host.save_game()
+
+func _auto_equip_toggle_row(min_width: int, min_height: int) -> Control:
+	var gear = host._fighting_runtime().gear
+	var row := settings_labeled_toggle_row("Auto Equip", gear.mode_name(), min_width, min_height)
+	var button := row.get_meta("toggle_button") as Button
+	button.name = "AutoEquipNewDrops"
+	button.custom_minimum_size.x = 377
+	_apply_switch_style(button, gear.auto_equip_new_drops)
+	auto_equip_toggles.append(button)
+	button.pressed.connect(_toggle_auto_equip)
+	return row
+
+func _toggle_auto_equip() -> void:
+	var gear = host._fighting_runtime().gear
+	gear.cycle_auto_equip_mode()
+	_refresh_auto_equip_controls()
 	host.save_game()
 
 func stamina_decimal_toggle_button(min_width := 560, min_height := 90) -> Control:
@@ -545,8 +585,7 @@ func _toggle_offline_progress_cap_notifications_enabled() -> void:
 
 
 func request_notification_permission_if_available() -> void:
-	if not OS.has_feature("android"):
-		return
+	if not OS.has_feature("android"): return
 	if OS.has_method("request_permissions"):
 		OS.request_permissions()
 
@@ -591,8 +630,7 @@ func rebuild_visible_ui_after_dark_mode_changed() -> void:
 	ActivityCardStyles.clear_cache()
 	host._skill_swipe_activity_surface()._clear_light_preview_style_cache()
 	host.summary_style_cache = null
-	if not host.startup_initialized:
-		return
+	if not host.startup_initialized: return
 	if host.current_screen == "home":
 		if host.home_page != null and is_instance_valid(host.home_page):
 			host._clear(host.home_page)
@@ -613,7 +651,7 @@ func settings_labeled_toggle_row(label_text: String, button_text: String, min_wi
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(label)
 	var button: Button = host._menu_button(button_text)
-	button.custom_minimum_size = Vector2(125, min_height)
+	button.custom_minimum_size = Vector2(154 if min_width >= 780 else 125, min_height)
 	button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	button.tooltip_text = ""
 	button.add_theme_font_size_override("font_size", 48)
@@ -626,8 +664,7 @@ func audio_slider_grabber(highlighted := false) -> Texture2D:
 		return audio_slider_grabber_highlight_texture
 	if not highlighted and audio_slider_grabber_texture != null:
 		return audio_slider_grabber_texture
-	if not host.visual_texture_cache._can_create_image_textures():
-		return null
+	if not host.visual_texture_cache._can_create_image_textures(): return null
 	var diameter := 53 if highlighted else 48
 	var radius := float(diameter) * 0.5
 	var border := 7.0
@@ -648,8 +685,7 @@ func audio_slider_grabber(highlighted := false) -> Texture2D:
 	return texture
 
 func _on_audio_slider_gui_input(event: InputEvent, slider: HSlider, music: bool) -> void:
-	if slider == null or not is_instance_valid(slider):
-		return
+	if not is_instance_valid(slider): return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		active_audio_slider = slider if event.pressed else active_audio_slider
 		active_audio_slider_is_music = music
@@ -677,7 +713,7 @@ func _on_audio_slider_gui_input(event: InputEvent, slider: HSlider, music: bool)
 
 
 func _route_audio_slider_input(event: InputEvent) -> bool:
-	if active_audio_slider == null or not is_instance_valid(active_audio_slider):
+	if not is_instance_valid(active_audio_slider):
 		_clear_active_audio_slider()
 		return false
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -700,11 +736,9 @@ func _route_audio_slider_input(event: InputEvent) -> bool:
 
 
 func _update_active_audio_slider(global_point: Vector2) -> void:
-	if active_audio_slider == null or not is_instance_valid(active_audio_slider):
-		return
+	if not is_instance_valid(active_audio_slider): return
 	var rect := active_audio_slider.get_global_rect()
-	if rect.size.x <= 1.0:
-		return
+	if rect.size.x <= 1.0: return
 	var pct := clampf((global_point.x - rect.position.x) / rect.size.x, 0.0, 1.0)
 	var next_value: float = round(lerpf(float(active_audio_slider.min_value), float(active_audio_slider.max_value), pct))
 	active_audio_slider.set_value_no_signal(next_value)
@@ -729,13 +763,12 @@ func _clear_settings_page_control_refs() -> void:
 	music_volume_sliders.clear()
 	music_volume_labels.clear()
 	music_mute_toggles.clear()
-	music_mute_labels.clear()
 	sfx_volume_sliders.clear()
 	sfx_volume_labels.clear()
 	sfx_mute_toggles.clear()
-	sfx_mute_labels.clear()
 	offline_progress_toggles.clear()
 	auto_unlock_lockpad_toggles.clear()
+	auto_equip_toggles.clear()
 	stamina_decimal_toggles.clear()
 	offline_progress_cap_notification_toggles.clear()
 	dark_mode_toggles.clear()
@@ -751,6 +784,7 @@ func _refresh_audio_volume_controls() -> void:
 		host._audio_director().sfx_muted,
 		host.offline_progress_enabled,
 		host.auto_unlock_lockpads_enabled,
+		host._fighting_runtime().gear.auto_equip_mode,
 		host.show_stamina_decimal,
 		host.offline_progress_cap_notifications_enabled,
 		host.dark_mode_enabled,
@@ -760,18 +794,16 @@ func _refresh_audio_volume_controls() -> void:
 		_control_array_ids(sfx_volume_labels),
 		_control_array_ids(music_mute_toggles),
 		_control_array_ids(sfx_mute_toggles),
-		_control_array_ids(music_mute_labels),
-		_control_array_ids(sfx_mute_labels),
 		_control_array_ids(offline_progress_toggles),
 		_control_array_ids(auto_unlock_lockpad_toggles),
+		_control_array_ids(auto_equip_toggles),
 		_control_array_ids(stamina_decimal_toggles),
 		_control_array_ids(offline_progress_cap_notification_toggles),
 		_control_array_ids(dark_mode_toggles),
 		_control_array_ids(god_mode_controls),
 	]
 	var sync_key := ":".join(sync_key_parts.map(func(part): return str(part)))
-	if audio_controls_sync_key == sync_key:
-		return
+	if audio_controls_sync_key == sync_key: return
 	audio_controls_sync_key = sync_key
 	music_volume_sliders = _sync_volume_sliders(music_volume_sliders, host._audio_director().music_volume)
 	sfx_volume_sliders = _sync_volume_sliders(sfx_volume_sliders, host._audio_director().sfx_volume)
@@ -779,10 +811,9 @@ func _refresh_audio_volume_controls() -> void:
 	sfx_volume_labels = _sync_volume_labels(sfx_volume_labels, host._audio_director().sfx_volume)
 	music_mute_toggles = _sync_mute_toggles(music_mute_toggles, host._audio_director().music_muted)
 	sfx_mute_toggles = _sync_mute_toggles(sfx_mute_toggles, host._audio_director().sfx_muted)
-	music_mute_labels = _sync_mute_labels(music_mute_labels, host._audio_director().music_muted)
-	sfx_mute_labels = _sync_mute_labels(sfx_mute_labels, host._audio_director().sfx_muted)
 	_refresh_offline_progress_controls()
 	_refresh_auto_unlock_lockpad_controls()
+	_refresh_auto_equip_controls()
 	_refresh_stamina_decimal_controls()
 	_refresh_offline_progress_cap_notification_controls()
 	_refresh_dark_mode_controls()
@@ -792,11 +823,11 @@ func _refresh_audio_volume_controls() -> void:
 func _control_array_ids(controls: Array) -> String:
 	var ids := PackedStringArray()
 	for raw_control in controls:
-		if raw_control == null or not is_instance_valid(raw_control):
+		if not is_instance_valid(raw_control):
 			ids.append("x")
 			continue
 		var control := raw_control as Control
-		if control == null or not is_instance_valid(control):
+		if not is_instance_valid(control):
 			ids.append("x")
 		else:
 			ids.append(str(control.get_instance_id()))
@@ -806,11 +837,9 @@ func _control_array_ids(controls: Array) -> String:
 func _refresh_offline_progress_controls() -> void:
 	var live := []
 	for raw_toggle in offline_progress_toggles:
-		if raw_toggle == null or not is_instance_valid(raw_toggle):
-			continue
+		if not is_instance_valid(raw_toggle): continue
 		var toggle := raw_toggle as Button
-		if toggle == null or not is_instance_valid(toggle):
-			continue
+		if not is_instance_valid(toggle): continue
 		host._app_lifecycle_runtime().set_button_text_if_changed(toggle, offline_progress_toggle_text())
 		apply_offline_progress_toggle_style(toggle)
 		live.append(toggle)
@@ -820,25 +849,29 @@ func _refresh_offline_progress_controls() -> void:
 func _refresh_auto_unlock_lockpad_controls() -> void:
 	var live := []
 	for raw_toggle in auto_unlock_lockpad_toggles:
-		if raw_toggle == null or not is_instance_valid(raw_toggle):
-			continue
+		if not is_instance_valid(raw_toggle): continue
 		var toggle := raw_toggle as Button
-		if toggle == null or not is_instance_valid(toggle):
-			continue
+		if not is_instance_valid(toggle): continue
 		host._app_lifecycle_runtime().set_button_text_if_changed(toggle, auto_unlock_lockpad_toggle_text())
 		apply_auto_unlock_lockpad_toggle_style(toggle)
 		live.append(toggle)
 	auto_unlock_lockpad_toggles = live
 
 
+func _refresh_auto_equip_controls() -> void:
+	var gear = host._fighting_runtime().gear
+	auto_equip_toggles = auto_equip_toggles.filter(is_instance_valid)
+	for button: Button in auto_equip_toggles:
+		host._app_lifecycle_runtime().set_button_text_if_changed(button, gear.mode_name())
+		_apply_switch_style(button, gear.auto_equip_new_drops)
+
+
 func _refresh_stamina_decimal_controls() -> void:
 	var live := []
 	for raw_toggle in stamina_decimal_toggles:
-		if raw_toggle == null or not is_instance_valid(raw_toggle):
-			continue
+		if not is_instance_valid(raw_toggle): continue
 		var toggle := raw_toggle as Button
-		if toggle == null or not is_instance_valid(toggle):
-			continue
+		if not is_instance_valid(toggle): continue
 		host._app_lifecycle_runtime().set_button_text_if_changed(toggle, stamina_decimal_toggle_text())
 		apply_stamina_decimal_toggle_style(toggle)
 		live.append(toggle)
@@ -853,18 +886,15 @@ func _sync_stamina_decimal_gauge_preference() -> void:
 	for raw_gauge in navigation_shell.pinned_active_shelf_stamina_gauges.values():
 		_apply_stamina_decimal_preference_to_circle(raw_gauge as RegenCircle, seen)
 	for raw_card in host.skill_cards.values():
-		if typeof(raw_card) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_card) != TYPE_DICTIONARY: continue
 		var card := raw_card as Dictionary
 		_apply_stamina_decimal_preference_to_circle(card.get("stamina") as RegenCircle, seen)
 
 
 func _apply_stamina_decimal_preference_to_circle(circle: RegenCircle, seen: Dictionary) -> void:
-	if circle == null or not is_instance_valid(circle):
-		return
+	if not is_instance_valid(circle): return
 	var instance_id := circle.get_instance_id()
-	if seen.has(instance_id):
-		return
+	if seen.has(instance_id): return
 	seen[instance_id] = true
 	circle.set_show_decimal(host.show_stamina_decimal)
 
@@ -872,11 +902,9 @@ func _apply_stamina_decimal_preference_to_circle(circle: RegenCircle, seen: Dict
 func _refresh_offline_progress_cap_notification_controls() -> void:
 	var live := []
 	for raw_toggle in offline_progress_cap_notification_toggles:
-		if raw_toggle == null or not is_instance_valid(raw_toggle):
-			continue
+		if not is_instance_valid(raw_toggle): continue
 		var toggle := raw_toggle as Button
-		if toggle == null or not is_instance_valid(toggle):
-			continue
+		if not is_instance_valid(toggle): continue
 		host._app_lifecycle_runtime().set_button_text_if_changed(toggle, offline_progress_cap_notification_toggle_text())
 		apply_offline_progress_cap_notification_toggle_style(toggle)
 		live.append(toggle)
@@ -886,11 +914,9 @@ func _refresh_offline_progress_cap_notification_controls() -> void:
 func _refresh_dark_mode_controls() -> void:
 	var live := []
 	for raw_toggle in dark_mode_toggles:
-		if raw_toggle == null or not is_instance_valid(raw_toggle):
-			continue
+		if not is_instance_valid(raw_toggle): continue
 		var toggle := raw_toggle as Button
-		if toggle == null or not is_instance_valid(toggle):
-			continue
+		if not is_instance_valid(toggle): continue
 		host._app_lifecycle_runtime().set_button_text_if_changed(toggle, dark_mode_toggle_text())
 		apply_dark_mode_toggle_style(toggle)
 		live.append(toggle)
@@ -905,18 +931,15 @@ func _sync_stamina_gauge_dark_mode() -> void:
 	for raw_gauge in navigation_shell.pinned_active_shelf_stamina_gauges.values():
 		_apply_stamina_gauge_dark_mode_to_circle(raw_gauge as RegenCircle, seen)
 	for raw_card in host.skill_cards.values():
-		if typeof(raw_card) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_card) != TYPE_DICTIONARY: continue
 		var card := raw_card as Dictionary
 		_apply_stamina_gauge_dark_mode_to_circle(card.get("stamina") as RegenCircle, seen)
 
 
 func _apply_stamina_gauge_dark_mode_to_circle(circle: RegenCircle, seen: Dictionary) -> void:
-	if circle == null or not is_instance_valid(circle):
-		return
+	if not is_instance_valid(circle): return
 	var instance_id := circle.get_instance_id()
-	if seen.has(instance_id):
-		return
+	if seen.has(instance_id): return
 	seen[instance_id] = true
 	circle.set_dark_mode(host.dark_mode_enabled)
 
@@ -924,11 +947,9 @@ func _apply_stamina_gauge_dark_mode_to_circle(circle: RegenCircle, seen: Diction
 func _sync_volume_sliders(sliders: Array, volume: float) -> Array:
 	var live := []
 	for raw_slider in sliders:
-		if raw_slider == null or not is_instance_valid(raw_slider):
-			continue
+		if not is_instance_valid(raw_slider): continue
 		var slider := raw_slider as HSlider
-		if slider == null or not is_instance_valid(slider):
-			continue
+		if not is_instance_valid(slider): continue
 		var next_value: float = round(clampf(volume, 0.0, 1.0) * 100.0)
 		if absf(float(slider.value) - next_value) > 0.001:
 			slider.set_value_no_signal(next_value)
@@ -936,27 +957,12 @@ func _sync_volume_sliders(sliders: Array, volume: float) -> Array:
 	return live
 
 
-func _sync_mute_labels(labels: Array, muted: bool) -> Array:
-	var live := []
-	for raw_label in labels:
-		if raw_label == null or not is_instance_valid(raw_label):
-			continue
-		var label := raw_label as Label
-		if label == null or not is_instance_valid(label):
-			continue
-		host._app_lifecycle_runtime().set_label_text_if_changed(label, "X" if muted else "")
-		live.append(label)
-	return live
-
-
 func _sync_volume_labels(labels: Array, volume: float) -> Array:
 	var live := []
 	for raw_label in labels:
-		if raw_label == null or not is_instance_valid(raw_label):
-			continue
+		if not is_instance_valid(raw_label): continue
 		var label := raw_label as Label
-		if label == null or not is_instance_valid(label):
-			continue
+		if not is_instance_valid(label): continue
 		host._app_lifecycle_runtime().set_label_text_if_changed(label, "%s%%" % int(round(clampf(volume, 0.0, 1.0) * 100.0)))
 		live.append(label)
 	return live
@@ -965,22 +971,19 @@ func _sync_volume_labels(labels: Array, volume: float) -> Array:
 func _sync_mute_toggles(toggles: Array, muted: bool) -> Array:
 	var live := []
 	for raw_toggle in toggles:
-		if raw_toggle == null or not is_instance_valid(raw_toggle):
-			continue
+		if not is_instance_valid(raw_toggle): continue
 		var toggle := raw_toggle as Button
-		if toggle == null or not is_instance_valid(toggle):
-			continue
+		if not is_instance_valid(toggle): continue
 		toggle.set_pressed_no_signal(muted)
 		live.append(toggle)
 	return live
 
 
 func _show_notification_settings_notice() -> void:
-	if not host.is_inside_tree():
-		return
+	if not host.is_inside_tree(): return
 	host._app_lifecycle_runtime()._kill_tween_value(notification_permission_notice_tween)
 	notification_permission_notice_tween = null
-	if notification_permission_notice != null and is_instance_valid(notification_permission_notice):
+	if is_instance_valid(notification_permission_notice):
 		notification_permission_notice.queue_free()
 
 	var canvas_size: Vector2 = host._current_canvas_size()
@@ -1044,7 +1047,7 @@ func _on_notification_settings_notice_gui_input(event: InputEvent) -> void:
 
 func _dismiss_notification_settings_notice() -> void:
 	var banner := notification_permission_notice
-	if banner == null or not is_instance_valid(banner):
+	if not is_instance_valid(banner):
 		notification_permission_notice = null
 		notification_permission_notice_tween = null
 		return
@@ -1055,7 +1058,7 @@ func _dismiss_notification_settings_notice() -> void:
 
 
 func _finish_notification_settings_notice() -> void:
-	if notification_permission_notice != null and is_instance_valid(notification_permission_notice):
+	if is_instance_valid(notification_permission_notice):
 		notification_permission_notice.queue_free()
 	notification_permission_notice = null
 	notification_permission_notice_tween = null
@@ -1063,7 +1066,7 @@ func _finish_notification_settings_notice() -> void:
 
 func _clear_notification_settings_notice_immediate() -> void:
 	host._app_lifecycle_runtime()._kill_tween_value(notification_permission_notice_tween)
-	if notification_permission_notice != null and is_instance_valid(notification_permission_notice):
+	if is_instance_valid(notification_permission_notice):
 		notification_permission_notice.queue_free()
 	notification_permission_notice = null
 	notification_permission_notice_tween = null
@@ -1081,14 +1084,12 @@ func _register_reset_button(button: Button, default_text: String) -> void:
 
 func _confirm_reset_data_bound(button_id: int) -> void:
 	var button: Button = host._app_lifecycle_runtime().valid_button_ref(instance_from_id(button_id))
-	if button == null:
-		return
+	if button == null: return
 	_confirm_reset_data(button)
 
 
 func _confirm_reset_data(_button: Button) -> void:
-	if _button == null or not is_instance_valid(_button):
-		return
+	if not is_instance_valid(_button): return
 	if not reset_data_buttons.has(_button):
 		reset_data_buttons.append(_button)
 	_kill_reset_data_feedback_tween(_button)
@@ -1096,8 +1097,7 @@ func _confirm_reset_data(_button: Button) -> void:
 	var confirm_until := float(_button.get_meta("reset_confirm_until", 0.0))
 	var confirm_armed_at := float(_button.get_meta("reset_confirm_armed_at", 0.0))
 	if str(_button.text) == RESET_DATA_CONFIRM_TEXT and confirm_until > now:
-		if now - confirm_armed_at < RESET_DATA_CONFIRM_MIN_SECONDS:
-			return
+		if now - confirm_armed_at < RESET_DATA_CONFIRM_MIN_SECONDS: return
 		_clear_reset_button_confirmation(_button)
 		host._save_runtime().reset_data(_button)
 		return
@@ -1118,8 +1118,7 @@ func _disarm_reset_data_confirmation() -> void:
 	reset_data_confirm_armed_at = 0.0
 	reset_data_confirm_button = null
 	for raw_button in reset_data_buttons:
-		if not is_instance_valid(raw_button):
-			continue
+		if not is_instance_valid(raw_button): continue
 		_clear_reset_button_confirmation(raw_button as Button)
 	_refresh_reset_data_buttons()
 
@@ -1129,11 +1128,9 @@ func _clear_reset_data_buttons_for_rebuild() -> void:
 	reset_data_confirm_armed_at = 0.0
 	reset_data_confirm_button = null
 	for raw_button in reset_data_buttons:
-		if raw_button == null or not is_instance_valid(raw_button):
-			continue
+		if not is_instance_valid(raw_button): continue
 		var button := raw_button as Button
-		if button == null:
-			continue
+		if button == null: continue
 		_kill_reset_data_feedback_tween(button)
 		_clear_reset_button_confirmation(button)
 		button.modulate = Color.WHITE
@@ -1151,27 +1148,21 @@ func _disarm_reset_data_confirmation_on_outside_press(event: InputEvent) -> void
 		var touch_event := event as InputEventScreenTouch
 		press_position = host._input_routing_shell()._global_event_position(touch_event.position, touch_event.position)
 		pressed = event.pressed
-	if not pressed:
-		return
+	if not pressed: return
 	var any_armed := false
 	var now := Time.get_ticks_msec() / 1000.0
 	for raw_button in reset_data_buttons:
-		if raw_button == null or not is_instance_valid(raw_button):
-			continue
+		if not is_instance_valid(raw_button): continue
 		var button := raw_button as Button
-		if button == null:
-			continue
+		if button == null: continue
 		if float(button.get_meta("reset_confirm_until", 0.0)) > now:
 			any_armed = true
 			if button.is_visible_in_tree():
 				var button_rect := button.get_global_rect()
-				if button_rect.has_point(press_position):
-					return
+				if button_rect.has_point(press_position): return
 				for candidate in host._input_routing_shell()._activity_input_position_candidates(press_position):
-					if button_rect.has_point(candidate):
-						return
-	if not any_armed:
-		return
+					if button_rect.has_point(candidate): return
+	if not any_armed: return
 	call_deferred("_disarm_reset_data_confirmation")
 
 
@@ -1179,11 +1170,9 @@ func _refresh_reset_data_buttons() -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	var live_buttons := []
 	for raw_button in reset_data_buttons:
-		if raw_button == null or not is_instance_valid(raw_button):
-			continue
+		if not is_instance_valid(raw_button): continue
 		var button := raw_button as Button
-		if button == null:
-			continue
+		if button == null: continue
 		var is_armed_button := float(button.get_meta("reset_confirm_until", 0.0)) > now
 		if is_armed_button:
 			button.text = RESET_DATA_CONFIRM_TEXT
@@ -1204,8 +1193,7 @@ func _expire_reset_data_confirm_if_needed() -> void:
 
 
 func _clear_reset_button_confirmation(button: Button) -> void:
-	if button == null or not is_instance_valid(button):
-		return
+	if not is_instance_valid(button): return
 	button.set_meta("reset_confirm_until", 0.0)
 	button.set_meta("reset_confirm_armed_at", 0.0)
 	button.text = str(button.get_meta("reset_default_text", "Hard Reset"))
@@ -1213,15 +1201,12 @@ func _clear_reset_button_confirmation(button: Button) -> void:
 
 
 func _is_dead_reset_confirm_press(button: BaseButton) -> bool:
-	if button == null or not is_instance_valid(button) or not (button is Button):
-		return false
+	if not is_instance_valid(button) or not (button is Button): return false
 	var reset_button := button as Button
-	if str(reset_button.text) != RESET_DATA_CONFIRM_TEXT:
-		return false
+	if str(reset_button.text) != RESET_DATA_CONFIRM_TEXT: return false
 	var now := Time.get_ticks_msec() / 1000.0
 	var confirm_until := float(reset_button.get_meta("reset_confirm_until", 0.0))
-	if confirm_until <= now:
-		return false
+	if confirm_until <= now: return false
 	var confirm_armed_at := float(reset_button.get_meta("reset_confirm_armed_at", 0.0))
 	return now - confirm_armed_at < RESET_DATA_CONFIRM_MIN_SECONDS
 
@@ -1233,24 +1218,21 @@ func _play_reset_data_wiped_feedback_by_id(feedback_button_id: int = 0) -> void:
 
 func _play_reset_data_wiped_feedback(feedback_button: Button = null) -> void:
 	var feedback_buttons := []
-	if feedback_button != null and is_instance_valid(feedback_button):
+	if is_instance_valid(feedback_button):
 		feedback_buttons.append(feedback_button)
 	for raw_button in reset_data_buttons:
 		var button := raw_button as Button
-		if button == null or not is_instance_valid(button) or not button.is_visible_in_tree():
-			continue
+		if not is_instance_valid(button) or not button.is_visible_in_tree(): continue
 		if not feedback_buttons.has(button):
 			feedback_buttons.append(button)
 	for raw_button in feedback_buttons:
 		var button := raw_button as Button
-		if button == null or not is_instance_valid(button) or not button.is_visible_in_tree():
-			continue
+		if not is_instance_valid(button) or not button.is_visible_in_tree(): continue
 		host._reward_feedback_surface()._float_reward(host, button, "data wiped!", 52, Color("#ff6b6b"), Vector2(0, -36), Vector2(0, -95), 0.0)
 
 
 func _kill_reset_data_feedback_tween(button: Button) -> void:
-	if button == null or not is_instance_valid(button):
-		return
+	if not is_instance_valid(button): return
 	host._app_lifecycle_runtime()._kill_meta_tween(button, "reset_feedback_tween")
 	if button.has_meta("reset_feedback_active"):
 		button.remove_meta("reset_feedback_active")
@@ -1267,10 +1249,7 @@ func settings_page_button(text: String, icon_path := "", min_width := 450, icon_
 		var content := MarginContainer.new()
 		content.set_anchors_preset(Control.PRESET_FULL_RECT)
 		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		content.add_theme_constant_override("margin_left", 27)
-		content.add_theme_constant_override("margin_right", 34)
-		content.add_theme_constant_override("margin_top", 9)
-		content.add_theme_constant_override("margin_bottom", 9)
+		UiLayout.padding(content, 27, 9, 34, 9)
 		button.add_child(content)
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1299,14 +1278,20 @@ func settings_page_button(text: String, icon_path := "", min_width := 450, icon_
 func _show_save_backups() -> void:
 	var dialog = privacy()
 	var stack: VBoxContainer = dialog._panel("Save backups", true)
-	dialog._button(stack, "Download backup", _settings_export_save_pressed)
+	var download: Button = dialog._button(stack, "Download backup", func(): pass)
+	download.pressed.connect(_settings_export_save_pressed.bind(download))
 	var restore: Button = dialog._button(stack, "Restore backup", func(): pass)
 	restore.pressed.connect(_settings_import_save_pressed.bind(restore))
 	dialog._button(stack, "Close", dialog.close)
 
-func _settings_export_save_pressed() -> void:
-	var text: String = host._save_runtime().export_save_text()
+func _settings_export_save_pressed(button: Button = null) -> void:
+	var exported: Dictionary = host._save_runtime().export_save_result()
+	var text := str(exported.get("text", ""))
 	if text.is_empty():
+		var error := str(exported.get("error", "Could not export save."))
+		if is_instance_valid(button):
+			button.text = error
+		host.last_result = error
 		return
 	host._save_runtime().web_storage_guard.download_text("idle-elite-save-%s.json" % Time.get_date_string_from_system(), text)
 

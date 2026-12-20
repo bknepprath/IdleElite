@@ -162,6 +162,9 @@ func _run() -> void:
 		return
 	print("fresh-tutorial-level-two-stable-ok")
 	print("hard-reset-tutorial-flow-ok %s" % _summary(scene))
+	await scene._app_lifecycle_runtime().shutdown()
+	scene.queue_free()
+	await process_frame
 	quit(0)
 
 
@@ -242,7 +245,7 @@ func _bottom_nav_post_tutorial_controls_ok(scene: Node) -> bool:
 
 
 func _all_nav_buttons_visible(scene: Node) -> bool:
-	for raw_name in ["hero_tab", "hub_tab", "skills_tab", "settings_tab", "shop_tab"]:
+	for raw_name in ["hero_tab", "hub_tab", "skills_tab", "inventory_tab", "settings_tab"]:
 		var button := _bottom_nav_button(scene, raw_name) as Control
 		if button == null or not button.is_visible_in_tree() or _effective_canvas_alpha(button) <= 0.01:
 			return false
@@ -270,19 +273,20 @@ func _skills_nav_button_enabled(scene: Node) -> bool:
 
 
 func _fresh_game_locked_nav_buttons_ok(scene: Node) -> bool:
-	for raw_name in ["hero_tab", "hub_tab", "shop_tab"]:
+	for raw_name in ["hero_tab", "hub_tab", "inventory_tab"]:
 		var button := _bottom_nav_button(scene, raw_name)
 		if button == null or not button.is_visible_in_tree() or _effective_canvas_alpha(button) <= 0.01:
 			return false
 		if button.disabled or button.mouse_filter != Control.MOUSE_FILTER_STOP:
 			return false
-		if not _color_nearly_equal(button.modulate, NavigationShell.HUB_NAV_LOCKED_MODULATE):
+		var expected := Color.WHITE if raw_name == "inventory_tab" else NavigationShell.HUB_NAV_LOCKED_MODULATE
+		if not _color_nearly_equal(button.modulate, expected):
 			return false
 	return true
 
 
 func _non_settings_nav_buttons_locked(scene: Node) -> bool:
-	for raw_name in ["hero_tab", "hub_tab", "shop_tab"]:
+	for raw_name in ["hero_tab", "hub_tab", "inventory_tab"]:
 		var button := _bottom_nav_button(scene, raw_name)
 		if button == null or not button.is_visible_in_tree() or _effective_canvas_alpha(button) <= 0.01:
 			return false
@@ -720,6 +724,7 @@ func _fail(message: String) -> void:
     }
     Assert-True (($output -join "`n") -match "hard-reset-tutorial-flow-ok") "Hard reset tutorial flow test did not report success."
 
+    Assert-NoUnexpectedGodotErrors $output "hard reset tutorial" -RequireCleanShutdown
     $headless = @(Get-HeadlessGodotProcesses)
     if ($headless.Count -gt 0) {
         $headless | Format-Table ProcessId, Name, CommandLine -AutoSize | Out-String | Write-Output

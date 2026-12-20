@@ -56,7 +56,10 @@ func shot_interval() -> float:
 	return shot_interval_at_level(int(upgrades.speed))
 
 func shot_interval_at_level(level: int) -> float:
-	return float(rules().get("shot_seconds",1.4))/(1.0+float(level)*float(rules().get("speed_gain_per_level",.12)))
+	var action: Dictionary = host._action_data("fight", ACTION_ID)
+	var settings: Dictionary = action.get("rockslide", {})
+	var seconds := float(settings.get("shot_seconds", 1.4)) / (1.0 + level * float(settings.get("speed_gain_per_level", 0.12)))
+	return seconds * (1.0 - AchievementState.activity_tier_time_reduction(host, "fight", action))
 
 func release_duration() -> float:
 	return minf(.4,shot_interval()*.4)
@@ -101,8 +104,7 @@ func spawn_encounter() -> void:
 func buy_upgrade(kind: String) -> bool:
 	if not host._activity_unlock_runtime()._is_action_unlocked("fight", host._action_data("fight", ACTION_ID)): return false
 	var cost := upgrade_cost(kind)
-	if cost.is_empty() or host.material_runtime.amount(str(cost.id)) < float(cost.amount): return false
-	host.material_runtime.spend_amount(str(cost.id), float(cost.amount))
+	if cost.is_empty() or not host.material_runtime.spend_amount(str(cost.id), float(cost.amount)): return false
 	upgrades[kind] = int(upgrades[kind]) + 1
 	purchase_seconds[kind] = .75
 	host._mark_save_dirty("slingshot upgrade")

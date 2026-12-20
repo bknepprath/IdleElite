@@ -1,5 +1,6 @@
 extends Node
 
+const UiLayout = preload("res://scripts/ui/ui_layout.gd")
 const ButtonPressState = preload("res://scripts/ui/button_press_state.gd")
 const ActivityCardStyles = preload("res://scripts/ui/activity_card_styles.gd")
 const ModuleUiRuntime = preload("res://scripts/module_ui/runtime.gd")
@@ -22,12 +23,21 @@ const THIEVING_ACTION_JAIL_BASE_SECONDS := ThievingState.ACTION_JAIL_BASE_SECOND
 const THIEVING_ACTION_JAIL_SECONDS_PER_UNLOCK_LEVEL := ThievingState.ACTION_JAIL_SECONDS_PER_UNLOCK_LEVEL
 const THIEVING_ACTION_JAIL_MIN_SECONDS := ThievingState.ACTION_JAIL_MIN_SECONDS
 
+# Keep the trophy and its XP above the bottom bar, but on the moving page.
+class HeistReward:
+	extends Control
+
+	func follow_strip(strip: Control, drag_x: float) -> void:
+		position.x = drag_x
+		strip.item_rect_changed.connect(_follow.bind(strip, strip.position.x - drag_x))
+		strip.tree_exiting.connect(queue_free, CONNECT_ONE_SHOT)
+
+	func _follow(strip: Control, home_x: float) -> void:
+		position.x = strip.position.x - home_x
+
+
 var host: Node
 
-var MODULE_TITLE_OVER_PIN_Z_INDEX: int:
-	get: return host.MODULE_TITLE_OVER_PIN_Z_INDEX
-var COLOR_INK:
-	get: return host.COLOR_INK
 var COLOR_GOLD:
 	get: return host.COLOR_GOLD
 var PASSIVE_BUTTON_TAP_RELEASE_SLOP: float:
@@ -47,6 +57,9 @@ var activity_unlock_heist_preview_after_ceremony_id:
 	get: return host._activity_unlock_ceremony_surface().heist_preview_after_ceremony_id
 	set(value): host._activity_unlock_ceremony_surface().heist_preview_after_ceremony_id = value
 var thieving_heist_feather_shader: Shader
+var _pressed_heist_button: Button
+var _pressed_heist_id := ""
+var _pressed_heist_pointer := -2
 var current_screen:
 	get: return host.current_screen
 var selected_skill_id:
@@ -72,7 +85,6 @@ var running_skill_id:
 	get: return host.running_skill_id
 var running_action_id:
 	get: return host.running_action_id
-var thieving_action_jail_material: ShaderMaterial
 
 func setup(next_host: Node) -> void:
 	host = next_host
@@ -92,7 +104,6 @@ func warmup_texture_paths() -> Array:
 
 func clear_visual_caches() -> void:
 	thieving_heist_feather_shader = null
-	thieving_action_jail_material = null
 
 func _build_thieving_heist_card(heist: Dictionary, content_width: float, preview_only := false, card_key_override := "") -> Control:
 	var heist_id := str(heist.get("id", ""))
@@ -100,19 +111,15 @@ func _build_thieving_heist_card(heist: Dictionary, content_width: float, preview
 	card_root.custom_minimum_size = Vector2(0, THIEVING_HEIST_CARD_HEIGHT)
 	card_root.custom_minimum_size.x = content_width
 	card_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card_root.clip_contents = true
-	detail_action_card_nodes["heist:%s" % heist_id] = card_root
+	# The settled pin sits above the card. Only clip the reveal, exit and jail bars.
+	card_root.clip_contents = false
+	if not preview_only and card_key_override.is_empty():
+		detail_action_card_nodes["heist:%s" % heist_id] = card_root
 
 	var pop_card := Control.new()
-	pop_card.anchor_left = 0.0
-	pop_card.anchor_right = 1.0
-	pop_card.anchor_top = 0.0
-	pop_card.anchor_bottom = 1.0
-	pop_card.offset_left = -THIEVING_HEIST_HORIZONTAL_BLEED
-	pop_card.offset_right = THIEVING_HEIST_HORIZONTAL_BLEED
-	pop_card.offset_top = 0.0
-	pop_card.offset_bottom = 0.0
-	pop_card.clip_contents = true
+	pop_card.set_anchors_preset(Control.PRESET_FULL_RECT, true)
+	UiLayout.offsets(pop_card, -THIEVING_HEIST_HORIZONTAL_BLEED, 0.0, THIEVING_HEIST_HORIZONTAL_BLEED, 0.0)
+	pop_card.clip_contents = false
 	card_root.add_child(pop_card)
 
 	var bg := TextureRect.new()
@@ -133,10 +140,7 @@ func _build_thieving_heist_card(heist: Dictionary, content_width: float, preview
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", int(THIEVING_HEIST_UI_SAFE_INSET))
-	margin.add_theme_constant_override("margin_right", int(THIEVING_HEIST_UI_SAFE_INSET))
-	margin.add_theme_constant_override("margin_top", 59)
-	margin.add_theme_constant_override("margin_bottom", 59)
+	UiLayout.padding(margin, int(THIEVING_HEIST_UI_SAFE_INSET), 59, int(THIEVING_HEIST_UI_SAFE_INSET), 59)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.z_index = 210
 	pop_card.add_child(margin)
@@ -156,14 +160,14 @@ func _build_thieving_heist_card(heist: Dictionary, content_width: float, preview
 	row.add_child(info_column)
 
 	var chance_label := _label("", 56, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	chance_label.add_theme_color_override("font_outline_color", COLOR_INK)
+	chance_label.add_theme_color_override("font_outline_color", host.COLOR_INK)
 	chance_label.add_theme_constant_override("outline_size", 11)
 	chance_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	chance_label.custom_minimum_size = Vector2(180, 125)
 	info_column.add_child(chance_label)
 
 	var punishment_label := _label("Jail\n%s" % GameFormatting.duration(float(heist.get("cooldown_seconds", 0))), 52, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	punishment_label.add_theme_color_override("font_outline_color", COLOR_INK)
+	punishment_label.add_theme_color_override("font_outline_color", host.COLOR_INK)
 	punishment_label.add_theme_constant_override("outline_size", 11)
 	punishment_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	punishment_label.custom_minimum_size = Vector2(180, 105)
@@ -204,6 +208,8 @@ func _build_thieving_heist_card(heist: Dictionary, content_width: float, preview
 	pop_card.add_child(_thieving_heist_feather_band(false))
 
 	var card := {
+		"skill_id": "thieving",
+		"heist_content": margin,
 		"root": card_root,
 		"pop": pop_card,
 		"button": button,
@@ -226,161 +232,190 @@ func _build_thieving_heist_card(heist: Dictionary, content_width: float, preview
 		host._skill_detail_surface()._register_action_card(card_key, card)
 		_stage_thieving_heist_preview_if_pending(card)
 
-	if not preview_only:
-		if stolen:
-			_add_thieving_heist_completed_stamp(pop_card)
-		elif cooldown_remaining > 0:
-			_add_thieving_heist_jail_overlay(card, cooldown_remaining)
+	if not preview_only and stolen:
+		_add_thieving_heist_completed_stamp(pop_card)
 	_update_thieving_heist_card(card, 0.0, true)
 	return card_root
 
 
-
-func _on_thieving_heist_button_input(event: InputEvent, heist_id: String, source: Button) -> void:
-	if source == null or not is_instance_valid(source) or source.disabled:
-		return
-	var event_position: Vector2 = host._input_routing_shell()._passive_button_event_position(event, source)
-	var event_kind := ButtonPressState.event_kind(event)
-	if event_kind == "press":
-		if host._input_routing_shell()._position_inside_bottom_interactive_ui(event_position) or not host._input_routing_shell()._position_inside_detail_actions_viewport(event_position):
-			return
-		ButtonPressState.begin(source, "thieving_heist", event_position)
-		host._skill_swipe_activity_surface()._route_skill_swipe_button_input(event, source)
-		get_viewport().set_input_as_handled()
-		return
-	if event_kind == "drag":
-		if ButtonPressState.active(source, "thieving_heist") or skill_swipe_tracking:
-			ButtonPressState.update_drag(source, "thieving_heist", event_position, -1.0)
-			host._skill_swipe_activity_surface()._route_skill_swipe_button_input(event, source)
-			get_viewport().set_input_as_handled()
-		return
-	if event_kind == "release":
-		var was_active := ButtonPressState.active(source, "thieving_heist")
-		if skill_swipe_tracking:
-			host._skill_swipe_activity_surface()._route_skill_swipe_button_input(event, source)
-		var valid_tap := ButtonPressState.finish(source, "thieving_heist", event_position, PASSIVE_BUTTON_TAP_RELEASE_SLOP)
-		if (
-			was_active
-			and valid_tap
-			and host._input_routing_shell()._position_inside_detail_actions_viewport(event_position)
-			and not host._skill_swipe_activity_surface()._skill_swipe_suppresses_button_action()
-		):
-			_attempt_thieving_heist(heist_id)
-		get_viewport().set_input_as_handled()
+func clear_button_press_state() -> void:
+	if is_instance_valid(_pressed_heist_button):
+		ButtonPressState.clear(_pressed_heist_button, "thieving_heist")
+	_pressed_heist_button = null
+	_pressed_heist_id = ""
+	_pressed_heist_pointer = -2
 
 
+func _thieving_heist_event_pointer_id(event: InputEvent) -> int:
+	if event is InputEventScreenTouch:
+		return (event as InputEventScreenTouch).index
+	if event is InputEventScreenDrag:
+		return (event as InputEventScreenDrag).index
+	return -1
 
-func _route_thieving_heist_button_global_input(event: InputEvent) -> bool:
-	if current_screen != "skill" and current_screen != "pinned":
-		return false
-	if current_screen == "skill" and selected_skill_id != "thieving":
-		return false
-	var event_position := Vector2.ZERO
-	var is_press := false
-	var is_release := false
-	var is_motion := false
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		var mouse_event := event as InputEventMouseButton
-		event_position = mouse_event.global_position
-		is_press = mouse_event.pressed
-		is_release = not mouse_event.pressed
-	elif event is InputEventMouseMotion:
-		event_position = (event as InputEventMouseMotion).global_position
-		is_motion = true
-	elif event is InputEventScreenTouch:
-		var touch_event := event as InputEventScreenTouch
-		event_position = touch_event.position
-		is_press = touch_event.pressed
-		is_release = not touch_event.pressed
-	elif event is InputEventScreenDrag:
-		event_position = (event as InputEventScreenDrag).position
-		is_motion = true
-	else:
-		return false
-	# An unrelated card's release must not be claimed by a visible heist.
-	# An armed heist still owns a drag/release outside its button below.
-	var hit := _thieving_heist_button_hit(event_position, true)
-	if hit.is_empty() and (is_release or is_motion):
-		hit = _active_thieving_heist_button_hit()
-	if hit.is_empty():
-		return false
-	var source := hit.get("button", null) as Button
-	var heist_id := str(hit.get("heist_id", ""))
-	if source == null or not is_instance_valid(source) or heist_id.is_empty():
-		return false
-	if is_press:
-		if not host._input_routing_shell()._position_inside_detail_actions_viewport(event_position):
-			return false
-		ButtonPressState.begin(source, "thieving_heist", event_position)
-		host._skill_swipe_activity_surface()._route_skill_swipe_button_input(event, source)
-		return true
-	if is_motion:
-		if ButtonPressState.active(source, "thieving_heist") or skill_swipe_tracking:
-			ButtonPressState.update_drag(source, "thieving_heist", event_position, -1.0)
-			host._skill_swipe_activity_surface()._route_skill_swipe_button_input(event, source)
-			return true
-		return false
-	if is_release:
-		var was_active := ButtonPressState.active(source, "thieving_heist")
-		if skill_swipe_tracking:
-			host._skill_swipe_activity_surface()._route_skill_swipe_button_input(event, source)
-		var valid_tap := ButtonPressState.finish(source, "thieving_heist", event_position, PASSIVE_BUTTON_TAP_RELEASE_SLOP)
-		if (
-			was_active
-			and valid_tap
-			and host._input_routing_shell()._position_inside_detail_actions_viewport(event_position)
-			and not host._skill_swipe_activity_surface()._skill_swipe_suppresses_button_action()
-		):
-			_attempt_thieving_heist(heist_id)
-		return true
+
+func _thieving_heist_active_scroll() -> MobileScrollContainer:
+	if current_screen == "skill":
+		return _valid_control_ref(detail_actions_scroll) as MobileScrollContainer
+	if current_screen == "pinned":
+		return _valid_control_ref(content_scroll) as MobileScrollContainer
+	return null
+
+
+func _thieving_heist_scroll_suppresses_tap() -> bool:
+	var active_scroll := _thieving_heist_active_scroll()
+	return active_scroll != null and active_scroll.is_child_click_suppressed()
+
+
+func _control_point_within_clipped_ancestors(control: Control, point: Vector2) -> bool:
+	var current := control.get_parent()
+	while current != null:
+		if current is Control:
+			var ancestor := current as Control
+			if ancestor.process_mode == Node.PROCESS_MODE_DISABLED:
+				return false
+			if ancestor.clip_contents and not ancestor.get_global_rect().grow(2.0).has_point(point):
+				return false
+		current = current.get_parent()
 	return true
 
 
-
-func _thieving_heist_button_hit(event_position: Vector2, require_contains_point := true) -> Dictionary:
-	for hit in _thieving_heist_button_hit_candidates():
-		var button := hit.get("button", null) as Button
-		if button == null or not is_instance_valid(button) or button.disabled:
-			continue
-		if button.mouse_filter == Control.MOUSE_FILTER_IGNORE:
-			continue
-		if not button.is_inside_tree() or not button.is_visible_in_tree():
-			continue
-		if require_contains_point and not button.get_global_rect().has_point(event_position):
-			continue
-		return hit
-	return {}
+func _thieving_heist_press_position_allowed(source: Button, event_position: Vector2) -> bool:
+	if not is_instance_valid(source) or source.disabled: return false
+	if not source.is_inside_tree() or not source.is_visible_in_tree(): return false
+	var routing = host._input_routing_shell()
+	if routing._position_inside_bottom_interactive_ui(event_position): return false
+	if not routing._position_inside_detail_actions_viewport(event_position): return false
+	return _control_point_within_clipped_ancestors(source, event_position)
 
 
+func _begin_thieving_heist_button_press(source: Button, heist_id: String, event_position: Vector2, pointer_id: int) -> void:
+	var active_scroll := _thieving_heist_active_scroll()
+	if active_scroll != null:
+		active_scroll.prepare_child_tap()
+	var swipe = host._skill_swipe_activity_surface()
+	if not swipe.skill_swipe_tracking and not swipe.skill_swipe_animating:
+		swipe._clear_skill_swipe_button_suppression()
+	ButtonPressState.begin(source, "thieving_heist", event_position)
+	_pressed_heist_button = source
+	_pressed_heist_id = heist_id
+	_pressed_heist_pointer = pointer_id
 
-func _active_thieving_heist_button_hit() -> Dictionary:
-	for hit in _thieving_heist_button_hit_candidates():
-		var button := hit.get("button", null) as Button
-		if ButtonPressState.active(button, "thieving_heist"):
-			return hit
-	return {}
+
+func _update_thieving_heist_button_drag(source: Button, event: InputEvent, event_position: Vector2, pointer_id: int) -> bool:
+	if event is InputEventMouseMotion and pointer_id < 0 and not ((event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT):
+		clear_button_press_state()
+		return false
+	if _thieving_heist_scroll_suppresses_tap():
+		clear_button_press_state()
+		return false
+	ButtonPressState.update_drag(source, "thieving_heist", event_position, PASSIVE_BUTTON_TAP_RELEASE_SLOP)
+	_handoff_thieving_heist_drag_to_skill_swipe(source, event_position, pointer_id)
+	return true
 
 
+func _handoff_thieving_heist_drag_to_skill_swipe(button: Button, event_position: Vector2, pointer_id: int) -> bool:
+	if current_screen != "skill" or host.desktop_layout.enabled(): return false
+	if not ButtonPressState.active(button, "thieving_heist"): return false
+	var raw_press_position = button.get_meta("thieving_heist_press_position", event_position)
+	if not (raw_press_position is Vector2): return false
+	var press_position := raw_press_position as Vector2
+	var delta := event_position - press_position
+	if delta.length() <= PASSIVE_BUTTON_TAP_RELEASE_SLOP: return false
+	if absf(delta.x) < absf(delta.y) * 1.25: return false
+	clear_button_press_state()
+	var swipe = host._skill_swipe_activity_surface()
+	swipe._begin_skill_swipe_tracking(press_position, pointer_id)
+	if swipe.skill_swipe_tracking:
+		swipe._update_skill_swipe_feedback(event_position)
+	return true
 
-func _thieving_heist_button_hit_candidates() -> Array:
-	var hits: Array = []
+
+func _finish_thieving_heist_button_release(event_position: Vector2) -> void:
+	var source := _pressed_heist_button
+	var heist_id := _pressed_heist_id
+	var valid_tap := ButtonPressState.finish(source, "thieving_heist", event_position, PASSIVE_BUTTON_TAP_RELEASE_SLOP, PASSIVE_BUTTON_TAP_RELEASE_SLOP)
+	_pressed_heist_button = null
+	_pressed_heist_id = ""
+	_pressed_heist_pointer = -2
+	if not valid_tap or not _thieving_heist_press_position_allowed(source, event_position): return
+	_attempt_thieving_heist(heist_id)
+
+
+func _on_thieving_heist_button_input(event: InputEvent, heist_id: String, source: Button) -> void:
+	if not is_instance_valid(source) or source.disabled: return
+	if _route_heist_pointer(event, source, heist_id):
+		source.accept_event()
+		get_viewport().set_input_as_handled()
+
+
+func _route_thieving_heist_button_global_input(event: InputEvent) -> bool:
+	if current_screen != "skill" and current_screen != "pinned": return false
+	if current_screen == "skill" and selected_skill_id != "thieving": return false
+	return _route_heist_pointer(event)
+
+
+func _route_heist_pointer(event: InputEvent, source: Button = null, heist_id := "") -> bool:
+	var kind := ButtonPressState.event_kind(event)
+	if kind.is_empty(): return false
+	var is_press := kind == "press"
+	if not is_press and not is_instance_valid(_pressed_heist_button): return false
+	var point: Vector2 = host._input_routing_shell()._passive_button_event_position(event, source)
+	var scroll := _thieving_heist_active_scroll()
+	if is_instance_valid(_pressed_heist_button):
+		var button := _pressed_heist_button
+		if (
+			button.disabled or not button.is_inside_tree() or not button.is_visible_in_tree()
+			or (scroll != null and (scroll.drag_scrolling or scroll.child_click_suppressed
+				or (source == null and not scroll.is_ancestor_of(button))))
+		):
+			clear_button_press_state()
+		elif source != null and button != source:
+			return false
+	if is_press and source == null:
+		var hit := _thieving_heist_button_hit(point, scroll)
+		source = hit.get("button") as Button
+		heist_id = str(hit.get("heist_id", ""))
+	# Native touch and its emulated mouse event must never roll twice.
+	if event.device == InputEvent.DEVICE_ID_EMULATION:
+		return is_instance_valid(_pressed_heist_button) or (is_press and _thieving_heist_press_position_allowed(source, point))
+	var pointer_id := _thieving_heist_event_pointer_id(event)
+	if is_instance_valid(_pressed_heist_button):
+		if pointer_id != _pressed_heist_pointer:
+			if is_press and scroll != null and scroll.content_scroll_enabled and not scroll.drag_tracking:
+				clear_button_press_state()
+			else:
+				return is_press and source == _pressed_heist_button
+		elif event.is_canceled():
+			clear_button_press_state()
+			return true
+		elif kind == "drag":
+			return _update_thieving_heist_button_drag(_pressed_heist_button, event, point, pointer_id)
+		elif kind == "release":
+			_finish_thieving_heist_button_release(point)
+			return true
+		else:
+			clear_button_press_state()
+	if not is_press or event.is_canceled() or heist_id.is_empty(): return false
+	if not _thieving_heist_press_position_allowed(source, point): return false
+	_begin_thieving_heist_button_press(source, heist_id, point, pointer_id)
+	return true
+
+
+func _thieving_heist_button_hit(point: Vector2, scroll: MobileScrollContainer) -> Dictionary:
 	for raw_card in action_cards.values():
-		if typeof(raw_card) != TYPE_DICTIONARY:
-			continue
-		var card := raw_card as Dictionary
-		var heist_id := str(card.get("heist_id", ""))
-		if heist_id.is_empty():
-			continue
-		var button := card.get("button", null) as Button
-		if button != null:
-			hits.append({"heist_id": heist_id, "button": button})
-	return hits
-
+		if not raw_card is Dictionary or not raw_card.has("heist_id"): continue
+		var button := raw_card.get("button") as Button
+		if not is_instance_valid(button) or button.disabled: continue
+		if button.mouse_filter == Control.MOUSE_FILTER_IGNORE or not button.is_visible_in_tree(): continue
+		if scroll != null and not scroll.is_ancestor_of(button): continue
+		if button.get_global_rect().has_point(point) and _control_point_within_clipped_ancestors(button, point):
+			return raw_card
+	return {}
 
 
 func _thieving_heist_card_key(heist_id: String) -> String:
 	return "thieving_heist:%s" % heist_id
-
 
 
 func _stage_thieving_heist_preview_if_pending(card: Dictionary) -> void:
@@ -408,7 +443,6 @@ func _stage_thieving_heist_preview_if_pending(card: Dictionary) -> void:
 	pop.offset_bottom = target_height + 42.0
 	_set_canvas_item_modulate_if_changed(pop, Color(1, 1, 1, 0))
 	call_deferred("_play_thieving_heist_preview_fade_in", heist_id)
-
 
 
 func _play_thieving_heist_preview_fade_in(heist_id: String) -> void:
@@ -442,22 +476,17 @@ func _play_thieving_heist_preview_fade_in(heist_id: String) -> void:
 	tween.finished.connect(_finish_thieving_heist_preview_fade_in.bind(heist_id, root.get_instance_id(), pop_id, target_height))
 
 
-
 func _set_thieving_heist_reveal_pop_offset(progress: float, pop: Control, target_height: float) -> void:
-	if pop == null or not is_instance_valid(pop) or pop.is_queued_for_deletion():
-		return
+	if not is_instance_valid(pop) or pop.is_queued_for_deletion(): return
 	var offset_y := lerpf(42.0, 0.0, clampf(progress, 0.0, 1.0))
 	pop.offset_top = offset_y
 	pop.offset_bottom = target_height + offset_y
 
 
-
 func _set_thieving_heist_reveal_pop_offset_safe(progress: float, pop_id: int, target_height: float) -> void:
 	var pop := _valid_control_ref(instance_from_id(pop_id))
-	if pop == null or pop.is_queued_for_deletion():
-		return
+	if pop == null or pop.is_queued_for_deletion(): return
 	_set_thieving_heist_reveal_pop_offset(progress, pop, target_height)
-
 
 
 func _finish_thieving_heist_preview_fade_in(heist_id: String, root_id: int, pop_id: int, target_height: float) -> void:
@@ -487,10 +516,8 @@ func _finish_thieving_heist_preview_fade_in(heist_id: String, root_id: int, pop_
 	host._skill_detail_surface()._release_detail_unlock_extra_scroll_space()
 
 
-
 func _thieving_heist_feather_shader() -> Shader:
-	if thieving_heist_feather_shader != null:
-		return thieving_heist_feather_shader
+	if thieving_heist_feather_shader != null: return thieving_heist_feather_shader
 	thieving_heist_feather_shader = Shader.new()
 	thieving_heist_feather_shader.code = """
 shader_type canvas_item;
@@ -504,7 +531,6 @@ void fragment() {
 	return thieving_heist_feather_shader
 
 
-
 func _thieving_heist_feather_band(top: bool) -> ColorRect:
 	var band := ColorRect.new()
 	band.color = _theme_paper_color()
@@ -512,10 +538,7 @@ func _thieving_heist_feather_band(top: bool) -> ColorRect:
 	band.anchor_right = 1.0
 	band.anchor_top = 0.0 if top else 1.0
 	band.anchor_bottom = 0.0 if top else 1.0
-	band.offset_left = 0.0
-	band.offset_right = 0.0
-	band.offset_top = 0.0 if top else -85.0
-	band.offset_bottom = 85.0 if top else 0.0
+	UiLayout.offsets(band, 0.0, 0.0 if top else -85.0, 0.0, 85.0 if top else 0.0)
 	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	band.z_index = 205
 	var shader_material := ShaderMaterial.new()
@@ -525,52 +548,45 @@ func _thieving_heist_feather_band(top: bool) -> ColorRect:
 	return band
 
 
-
 func _add_thieving_heist_completed_stamp(parent: Control) -> void:
 	var stamp := _label("STOLEN", 48, COLOR_GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	stamp.add_theme_color_override("font_outline_color", COLOR_INK)
+	stamp.add_theme_color_override("font_outline_color", host.COLOR_INK)
 	stamp.add_theme_constant_override("outline_size", 13)
-	stamp.anchor_left = 1.0
-	stamp.anchor_right = 1.0
-	stamp.anchor_top = 0.0
-	stamp.anchor_bottom = 0.0
-	stamp.offset_left = -210
-	stamp.offset_right = -30
-	stamp.offset_top = 19
-	stamp.offset_bottom = 66
+	stamp.set_anchors_preset(Control.PRESET_TOP_RIGHT, true)
+	UiLayout.offsets(stamp, -210, 19, -30, 66)
 	stamp.rotation_degrees = 4.0
 	stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stamp.z_index = 260
 	parent.add_child(stamp)
 
 
-
 func _add_thieving_heist_jail_overlay(card: Dictionary, cooldown_remaining: int) -> void:
 	var pop := _valid_control_ref(card.get("pop"))
 	var root := _valid_control_ref(card.get("root"))
-	if pop == null or root == null:
-		return
+	if pop == null or root == null: return
 	var heist_id := str(card.get("heist_id", ""))
+	var shade := ColorRect.new()
+	shade.color = Color(0.05, 0.045, 0.04, 0.36)
+	var on_input := _on_thieving_heist_jail_overlay_input.bind(heist_id, str(card["card_key"]))
+	var overlay := _build_jail_overlay(card, shade, cooldown_remaining, on_input)
+	overlay.z_index = 280
+	UiLayout.offsets(card["jail_bars_shake_body"] as Control, -27.0, -14.0, 27.0, 14.0)
+	root.add_child(overlay)
+
+
+func _build_jail_overlay(card: Dictionary, shade: Control, cooldown_remaining: int, on_input: Callable) -> Control:
 	var overlay := Control.new()
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	overlay.clip_contents = false
-	overlay.z_index = 280
-	overlay.gui_input.connect(_on_thieving_heist_jail_overlay_input.bind(heist_id))
-	root.add_child(overlay)
+	overlay.clip_contents = true
+	overlay.gui_input.connect(on_input)
 
-	var shade := ColorRect.new()
-	shade.color = Color(0.05, 0.045, 0.04, 0.36)
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(shade)
 
 	var bars_shake_body := Control.new()
 	bars_shake_body.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bars_shake_body.offset_left = -27.0
-	bars_shake_body.offset_right = 27.0
-	bars_shake_body.offset_top = -14.0
-	bars_shake_body.offset_bottom = 14.0
 	bars_shake_body.clip_contents = false
 	bars_shake_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bars_shake_body.z_index = 2
@@ -592,10 +608,7 @@ func _add_thieving_heist_jail_overlay(card: Dictionary, cooldown_remaining: int)
 	timer.anchor_right = 1.0
 	timer.anchor_top = 0.5
 	timer.anchor_bottom = 0.5
-	timer.offset_left = 0
-	timer.offset_right = 0
-	timer.offset_top = -52.5
-	timer.offset_bottom = 52.5
+	UiLayout.offsets(timer, 0, -52.5, 0, 52.5)
 	timer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	timer.z_index = 6
 	overlay.add_child(timer)
@@ -603,62 +616,55 @@ func _add_thieving_heist_jail_overlay(card: Dictionary, cooldown_remaining: int)
 	card["jail_overlay"] = overlay
 	card["jail_label"] = timer
 	card["jail_bars_shake_body"] = bars_shake_body
+	return overlay
 
 
-
-func _on_thieving_heist_jail_overlay_input(event: InputEvent, heist_id: String) -> void:
-	if event is InputEventMouseButton:
-		if not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
-			return
-	elif event is InputEventScreenTouch:
-		if not event.pressed:
-			return
-	else:
-		return
-	var key := _thieving_heist_card_key(heist_id)
+func _on_thieving_heist_jail_overlay_input(event: InputEvent, heist_id: String, key: String) -> void:
+	if event.device == InputEvent.DEVICE_ID_EMULATION or event.is_canceled(): return
+	if not ModuleUiRuntime.is_primary_press(event): return
 	var card := action_cards.get(key, {}) as Dictionary
-	if event is InputEventMouseButton:
-		var mouse_event_id := int(event.get_instance_id())
-		if int(card.get("last_jail_mouse_event_id", 0)) == mouse_event_id:
-			get_viewport().set_input_as_handled()
-			return
-		card["last_jail_mouse_event_id"] = mouse_event_id
-	var shake_body := _valid_control_ref(card.get("jail_bars_shake_body"))
-	if shake_body != null:
-		host._fishing_ui_surface()._play_padlock_click_shake(shake_body)
-	var remaining: int = host.thieving_state.heist_cooldown_remaining(heist_id, _unix_now())
-	if remaining > 0:
-		_reduce_thieving_heist_jail_timer(heist_id, card)
-		var updated_remaining: int = host.thieving_state.heist_cooldown_remaining(heist_id, _unix_now())
-		host._reward_feedback_surface()._set_result("Still jailed: %s." % _format_countdown(updated_remaining))
+	if card.is_empty(): return
+	if _claim_jail_mouse_event(event, card):
+		var shake_body := _valid_control_ref(card.get("jail_bars_shake_body"))
+		if shake_body != null:
+			host._fishing_ui_surface()._play_padlock_click_shake(shake_body)
+		var remaining: int = host.thieving_state.heist_cooldown_remaining(heist_id, _unix_now())
+		if remaining > 0:
+			_reduce_thieving_heist_jail_timer(heist_id, card)
+			var updated_remaining: int = host.thieving_state.heist_cooldown_remaining(heist_id, _unix_now())
+			host._reward_feedback_surface()._set_result("Still jailed: %s." % _format_countdown(updated_remaining))
 	get_viewport().set_input_as_handled()
 
 
+func _claim_jail_mouse_event(event: InputEvent, card: Dictionary) -> bool:
+	if not (event is InputEventMouseButton): return true
+	var mouse_event_id := int(event.get_instance_id())
+	if int(card.get("last_jail_mouse_event_id", 0)) == mouse_event_id: return false
+	card["last_jail_mouse_event_id"] = mouse_event_id
+	return true
+
 
 func _reduce_thieving_heist_jail_timer(heist_id: String, card: Dictionary) -> void:
-	if card.is_empty():
-		return
+	if card.is_empty(): return
 	var state: Dictionary = host.thieving_state.ensure_trophy_state(heist_id)
 	var cooldown_until := maxi(0, int(state.get("cooldown_until_unix", 0)))
-	if cooldown_until <= 0:
-		return
+	if cooldown_until <= 0: return
 	state["cooldown_until_unix"] = maxi(_unix_now(), cooldown_until - 1)
 	thieving_trophies[heist_id] = state
 	_float_thieving_jail_timer_reduction(card)
 	_update_thieving_heist_card(card, 0.0, true)
 	if host.thieving_state.heist_cooldown_remaining(heist_id, _unix_now()) <= 0:
 		host.save_game()
-
+	else:
+		host._mark_save_dirty("heist jail timer reduced")
 
 
 func _float_thieving_jail_timer_reduction(card: Dictionary) -> void:
 	host._onboarding_runtime().acknowledge_soft_interaction("jail")
 	var timer := _state_object_ref(card.get("jail_label")) as Label
 	var overlay := _valid_control_ref(card.get("jail_overlay"))
-	if timer == null or overlay == null:
-		return
-	if not overlay.is_inside_tree() or not timer.is_inside_tree():
-		return
+	if timer == null or overlay == null: return
+	if not overlay.is_inside_tree() or not timer.is_inside_tree(): return
 	var reward_size := Vector2(105, 46)
 	var holder := Control.new()
 	holder.name = "JailTimerReduction"
@@ -678,7 +684,7 @@ func _float_thieving_jail_timer_reduction(card: Dictionary) -> void:
 	var label := _label("-1s", 58, Color("#7dff8e"), HORIZONTAL_ALIGNMENT_CENTER)
 	label.size = reward_size
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_color_override("font_outline_color", COLOR_INK)
+	label.add_theme_color_override("font_outline_color", host.COLOR_INK)
 	label.add_theme_constant_override("outline_size", 8)
 	holder.add_child(label)
 
@@ -704,39 +710,36 @@ func _float_thieving_jail_timer_reduction(card: Dictionary) -> void:
 	tween.chain().tween_callback(host._app_lifecycle_runtime()._queue_free_instance_id.bind(holder.get_instance_id()))
 
 
-
 func _thieving_action_jail_remaining(action_id: String) -> int:
-	if action_id.is_empty() or not host.thieving_state.action_jails.has(action_id):
-		return 0
+	if action_id.is_empty() or not host.thieving_state.action_jails.has(action_id): return 0
 	var state := host.thieving_state.action_jails.get(action_id, {}) as Dictionary
 	return maxi(0, int(state.get("cooldown_until_unix", 0)) - _unix_now())
-
 
 
 func _thieving_action_is_jailed(action_id: String) -> bool:
 	return _thieving_action_jail_remaining(action_id) > 0
 
 
-
 func _thieving_action_jail_seconds(action: Dictionary, skill_level := -1) -> int:
-	if action.is_empty():
-		return 0
+	if action.is_empty(): return 0
+	if action.get("id", "") == host.thieving_state.street.ACTION: return 0
 	var level := skill_level
 	if level < 0:
 		level = _skill_level("thieving")
 	var unlock_level := maxi(1, int(action.get("unlock", 1)))
-	if level >= unlock_level + host.thieving_state.action_jail_immunity_levels:
-		return 0
+	if level >= unlock_level + host.thieving_state.action_jail_immunity_levels: return 0
 	var base_seconds := THIEVING_ACTION_JAIL_BASE_SECONDS + unlock_level * THIEVING_ACTION_JAIL_SECONDS_PER_UNLOCK_LEVEL
+	# A miss should cost a few attempts, even at a late-game unlock.
+	var cap: int = host.thieving_state.early_jail_cap
+	if unlock_level > 10:
+		cap = maxi(cap, ceili(float(action.get("seconds", 0)) * host.thieving_state.jail_cap_cycles))
 	var level_reduction := maxi(0, level - unlock_level)
-	var jail_seconds := base_seconds - level_reduction
+	var jail_seconds := mini(base_seconds, cap) - level_reduction
 	return maxi(THIEVING_ACTION_JAIL_MIN_SECONDS, jail_seconds)
 
 
-
 func _jail_thieving_action(action_id: String, resume_when_free := true, jail_seconds := -1) -> void:
-	if action_id.is_empty():
-		return
+	if action_id.is_empty(): return
 	if jail_seconds < 0:
 		jail_seconds = _thieving_action_jail_seconds(_action_data("thieving", action_id))
 	if jail_seconds <= 0:
@@ -756,16 +759,13 @@ func _jail_thieving_action(action_id: String, resume_when_free := true, jail_sec
 	host.save_game()
 
 
-
 func _cancel_thieving_action_jail_resumes_for_started_action(skill_id: String, action_id: String) -> void:
-	if host.thieving_state.action_jails.is_empty():
-		return
+	if host.thieving_state.action_jails.is_empty(): return
 	var changed := false
 	for raw_jailed_action_id in host.thieving_state.action_jails.keys():
 		var jailed_action_id := str(raw_jailed_action_id)
 		var state := host.thieving_state.action_jails.get(jailed_action_id, {}) as Dictionary
-		if skill_id == "thieving" and action_id == jailed_action_id:
-			continue
+		if skill_id == "thieving" and action_id == jailed_action_id: continue
 		if bool(state.get("resume_when_free", false)):
 			state["resume_when_free"] = false
 			host.thieving_state.action_jails[jailed_action_id] = state
@@ -774,26 +774,18 @@ func _cancel_thieving_action_jail_resumes_for_started_action(skill_id: String, a
 		host._mark_save_dirty("jail resume cancelled")
 
 
-
 func _clear_thieving_action_jail(action_id: String, resume_if_free := true) -> void:
-	if action_id.is_empty() or not host.thieving_state.action_jails.has(action_id):
-		return
+	if action_id.is_empty() or not host.thieving_state.action_jails.has(action_id): return
 	var state := host.thieving_state.action_jails.get(action_id, {}) as Dictionary
 	var should_resume := resume_if_free and bool(state.get("resume_when_free", false))
 	host.thieving_state.action_jails.erase(action_id)
 	for card in _thieving_action_cards_for_action(action_id):
 		_release_thieving_action_jail_overlay(card)
-		card["jail_overlay"] = null
-		card["jail_label"] = null
-		card["jail_bars_shake_body"] = null
-		card["jail_bars"] = null
-		_set_thieving_action_card_jailed_visual(card, false)
 	if should_resume and running_skill_id.is_empty() and running_action_id.is_empty():
 		# The timer can run out mid-swipe or mid-scroll. Those tap guards must not
 		# swallow the resume: the jail entry is already gone.
 		host._action_runtime()._start_action("thieving", action_id, false, false)
 	host._mark_save_dirty("jail ended")
-
 
 
 # A jailed action marked to resume whose timer ran out while the game was not
@@ -807,13 +799,11 @@ func _resume_jailed_action_freed_while_away(away_from_unix: int, now: int) -> fl
 	for raw_action_id in host.thieving_state.action_jails.keys():
 		var state := host.thieving_state.action_jails.get(raw_action_id, {}) as Dictionary
 		var cooldown_until := int(state.get("cooldown_until_unix", 0))
-		if not bool(state.get("resume_when_free", false)) or cooldown_until > now:
-			continue
+		if not bool(state.get("resume_when_free", false)) or cooldown_until > now: continue
 		if resume_action_id.is_empty() or cooldown_until < resume_until:
 			resume_action_id = str(raw_action_id)
 			resume_until = cooldown_until
-	if resume_action_id.is_empty():
-		return -1.0
+	if resume_action_id.is_empty(): return -1.0
 	var action := _action_data("thieving", resume_action_id)
 	if action.is_empty() or not host._activity_unlock_runtime()._is_action_unlocked("thieving", action):
 		return -1.0
@@ -827,17 +817,13 @@ func _resume_jailed_action_freed_while_away(away_from_unix: int, now: int) -> fl
 	return float(maxi(0, resume_until - away_from_unix))
 
 
-
 func _process_thieving_action_jails() -> void:
-	if host.thieving_state.action_jails.is_empty():
-		return
+	if host.thieving_state.action_jails.is_empty(): return
 	# Jails that ran out while the game was closed are settled by the offline
 	# pass, which also credits the time since the release.
-	if host._save_runtime().pending_post_load_saved_at >= 0:
-		return
+	if host._save_runtime().pending_post_load_saved_at >= 0: return
 	var now := _unix_now()
-	if now == host.thieving_state.last_action_jail_process_unix:
-		return
+	if now == host.thieving_state.last_action_jail_process_unix: return
 	host.thieving_state.last_action_jail_process_unix = now
 	var expired: Array[String] = []
 	for raw_action_id in host.thieving_state.action_jails.keys():
@@ -848,167 +834,92 @@ func _process_thieving_action_jails() -> void:
 		_clear_thieving_action_jail(action_id, true)
 
 
-
 func _thieving_action_cards_for_action(action_id: String) -> Array:
 	var cards := []
-	if action_id.is_empty():
-		return cards
+	if action_id.is_empty(): return cards
 	for raw_key in action_cards.keys():
 		var key := str(raw_key)
 		var card := action_cards.get(key, {}) as Dictionary
-		if card.is_empty():
-			continue
+		if card.is_empty(): continue
 		if str(card.get("skill_id", "")) != "thieving" or str(card.get("action_id", "")) != action_id:
 			continue
 		var pop := _valid_control_ref(card.get("pop"))
-		if pop == null or not pop.is_inside_tree():
-			continue
+		if pop == null or not pop.is_inside_tree(): continue
 		cards.append(card)
 	return cards
 
 
-
 func _sync_thieving_action_jail_overlay(card: Dictionary, action_id: String) -> void:
-	if card.is_empty() or action_id.is_empty():
-		return
+	if card.is_empty() or action_id.is_empty(): return
 	var remaining := _thieving_action_jail_remaining(action_id)
 	var overlay := card.get("jail_overlay") as Control
 	if remaining <= 0:
-		_release_thieving_action_jail_overlay(card)
-		card["jail_overlay"] = null
-		card["jail_label"] = null
-		card["jail_bars_shake_body"] = null
-		card["jail_bars"] = null
-		_set_thieving_action_card_jailed_visual(card, false)
+		if card.get("jail_overlay") != null:
+			_release_thieving_action_jail_overlay(card)
 		return
-	_set_thieving_action_card_jailed_visual(card, true)
-	if overlay == null or not is_instance_valid(overlay):
+	if not is_instance_valid(overlay):
 		_add_thieving_action_jail_overlay(card, action_id, remaining)
 		return
 	overlay.visible = true
 	var jail_label := card.get("jail_label") as Label
-	if jail_label != null and is_instance_valid(jail_label):
+	if is_instance_valid(jail_label):
 		_set_label_text_if_changed(jail_label, _thieving_heist_jail_text(remaining))
-
 
 
 func _add_thieving_action_jail_overlay(card: Dictionary, action_id: String, cooldown_remaining: int) -> void:
 	var pop := card.get("pop") as Control
-	if pop == null or not is_instance_valid(pop):
-		return
+	if not is_instance_valid(pop): return
 	var existing := card.get("jail_overlay") as Control
-	if existing != null and is_instance_valid(existing):
+	if is_instance_valid(existing):
 		existing.queue_free()
-	var overlay := Control.new()
-	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	overlay.clip_contents = true
-	overlay.z_index = MODULE_TITLE_OVER_PIN_Z_INDEX + 240
-	overlay.gui_input.connect(_on_thieving_action_jail_overlay_input.bind(action_id, str(card.get("card_key", _action_key("thieving", action_id)))))
-	overlay.modulate = Color(1, 1, 1, 0)
-	pop.add_child(overlay)
-
 	var shade := Panel.new()
 	shade.add_theme_stylebox_override("panel", _thieving_action_jail_shade_style())
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shade.z_index = 1
-	overlay.add_child(shade)
-
-	var bars_shake_body := Control.new()
-	bars_shake_body.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bars_shake_body.offset_left = 0.0
-	bars_shake_body.offset_right = 0.0
-	bars_shake_body.offset_top = 0.0
-	bars_shake_body.offset_bottom = 0.0
-	bars_shake_body.clip_contents = false
-	bars_shake_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bars_shake_body.z_index = 2
+	var card_key := str(card.get("card_key", _action_key("thieving", action_id)))
+	var on_input := _on_thieving_action_jail_overlay_input.bind(action_id, card_key)
+	var overlay := _build_jail_overlay(card, shade, cooldown_remaining, on_input)
+	overlay.z_index = host.MODULE_TITLE_OVER_PIN_Z_INDEX + 240
+	overlay.modulate = Color(1, 1, 1, 0)
+	var bars_shake_body := card["jail_bars_shake_body"] as Control
+	UiLayout.offsets(bars_shake_body, 0.0, 0.0, 0.0, 0.0)
 	bars_shake_body.position = Vector2(0, -110)
 	bars_shake_body.scale = Vector2.ONE
 	bars_shake_body.pivot_offset = Vector2.ZERO
-	overlay.add_child(bars_shake_body)
-
-	var bars := TextureRect.new()
-	bars.texture = host.visual_texture_cache._texture_or_visual_fallback(THIEVING_HEIST_JAIL_BARS_TEXTURE)
-	bars.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bars.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bars.stretch_mode = TextureRect.STRETCH_SCALE
-	bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bars_shake_body.add_child(bars)
-
-	var timer := _label(_thieving_heist_jail_text(cooldown_remaining), 52, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	timer.add_theme_color_override("font_outline_color", Color.BLACK)
-	timer.add_theme_constant_override("outline_size", 17)
-	timer.add_theme_constant_override("line_spacing", -8)
-	timer.anchor_left = 0.0
-	timer.anchor_right = 1.0
-	timer.anchor_top = 0.5
-	timer.anchor_bottom = 0.5
-	timer.offset_left = 0
-	timer.offset_right = 0
-	timer.offset_top = -52.5
-	timer.offset_bottom = 52.5
-	timer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	timer.z_index = 6
+	var timer := card["jail_label"] as Label
 	timer.modulate = Color(1, 1, 1, 0)
 	timer.scale = Vector2(0.86, 0.86)
-	overlay.add_child(timer)
-	_add_jail_tap_hint(overlay, timer)
-	card["jail_overlay"] = overlay
-	card["jail_label"] = timer
-	card["jail_bars_shake_body"] = bars_shake_body
-	card["jail_bars"] = bars
+	pop.add_child(overlay)
 	_play_thieving_action_jail_appear(card)
 
 
-
 func _on_thieving_action_jail_overlay_input(event: InputEvent, action_id: String, card_key := "") -> void:
-	if event is InputEventMouseButton:
-		if not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
-			return
-	elif event is InputEventScreenTouch:
-		if not event.pressed:
-			return
-	else:
-		return
+	if not ModuleUiRuntime.is_primary_press(event): return
 	var key := card_key if not card_key.is_empty() else _action_key("thieving", action_id)
 	var card := action_cards.get(key, {}) as Dictionary
-	if event is InputEventMouseButton:
-		var mouse_event_id := int(event.get_instance_id())
-		if int(card.get("last_jail_mouse_event_id", 0)) == mouse_event_id:
-			get_viewport().set_input_as_handled()
-			return
-		card["last_jail_mouse_event_id"] = mouse_event_id
-	_reduce_thieving_action_jail_from_card(action_id, card)
+	if _claim_jail_mouse_event(event, card):
+		_reduce_thieving_action_jail_from_card(action_id, card)
 	get_viewport().set_input_as_handled()
-
 
 
 func _reduce_thieving_action_jail_from_card(action_id: String, card: Dictionary) -> void:
 	var now_msec := Time.get_ticks_msec()
-	if now_msec - int(card.get("last_jail_tap_msec", 0)) < 80:
-		return
+	if now_msec - int(card.get("last_jail_tap_msec", 0)) < 80: return
 	card["last_jail_tap_msec"] = now_msec
 	var shake_body := card.get("jail_bars_shake_body") as Control
-	if shake_body != null and is_instance_valid(shake_body):
+	if is_instance_valid(shake_body):
 		host._fishing_ui_surface()._play_padlock_click_shake(shake_body)
-	if _thieving_action_jail_remaining(action_id) <= 0:
-		return
+	if _thieving_action_jail_remaining(action_id) <= 0: return
 	_reduce_thieving_action_jail_timer(action_id, card)
 	var updated_remaining := _thieving_action_jail_remaining(action_id)
 	if updated_remaining > 0:
 		host._reward_feedback_surface()._set_result("Still jailed: %s." % _format_countdown(updated_remaining))
 
 
-
 func _reduce_thieving_action_jail_timer(action_id: String, card: Dictionary) -> void:
-	if action_id.is_empty() or not host.thieving_state.action_jails.has(action_id):
-		return
+	if action_id.is_empty() or not host.thieving_state.action_jails.has(action_id): return
 	var state := host.thieving_state.action_jails.get(action_id, {}) as Dictionary
 	var cooldown_until := maxi(0, int(state.get("cooldown_until_unix", 0)))
-	if cooldown_until <= 0:
-		return
+	if cooldown_until <= 0: return
 	state["cooldown_until_unix"] = maxi(_unix_now(), cooldown_until - 1)
 	host.thieving_state.action_jails[action_id] = state
 	_float_thieving_jail_timer_reduction(card)
@@ -1020,63 +931,34 @@ func _reduce_thieving_action_jail_timer(action_id: String, card: Dictionary) -> 
 		host._mark_save_dirty("jail timer reduced")
 
 
-
 func _release_thieving_action_jail_overlay(card: Dictionary) -> void:
 	var overlay := card.get("jail_overlay") as Control
-	if overlay == null or not is_instance_valid(overlay):
-		return
-	if bool(overlay.get_meta("jail_releasing", false)):
-		return
-	overlay.set_meta("jail_releasing", true)
-	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bars := card.get("jail_bars_shake_body") as Control
 	var timer := card.get("jail_label") as Control
+	# A new jail may start while the old overlay is still animating out.
+	card["jail_overlay"] = null
+	card["jail_label"] = null
+	card["jail_bars_shake_body"] = null
+	if not is_instance_valid(overlay) or bool(overlay.get_meta("jail_releasing", false)): return
+	overlay.set_meta("jail_releasing", true)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host._app_lifecycle_runtime()._kill_card_tween(card, "jail_appear_tween")
 	var tween := create_tween()
 	tween.set_parallel(true)
 	tween.tween_property(overlay, "modulate:a", 0.0, 0.28).set_delay(0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	if bars != null and is_instance_valid(bars):
+	if is_instance_valid(bars):
 		tween.tween_property(bars, "position:y", -220.0, 0.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-	if timer != null and is_instance_valid(timer):
+	if is_instance_valid(timer):
 		tween.tween_property(timer, "modulate:a", 0.0, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tween.tween_property(timer, "scale", Vector2(0.78, 0.78), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	tween.chain().tween_callback(host._app_lifecycle_runtime()._queue_free_instance_id.bind(overlay.get_instance_id()))
-
-
-
-func _set_thieving_action_card_jailed_visual(card: Dictionary, jailed: bool) -> void:
-	if jailed:
-		return
-	var pop := card.get("pop") as Node
-	if pop == null or not is_instance_valid(pop):
-		return
-	_set_thieving_action_card_grayscale_subtree(pop, false)
-
-
-
-func _set_thieving_action_card_grayscale_subtree(node: Node, grayscale: bool) -> void:
-	if node == null or not is_instance_valid(node):
-		return
-	if node is CanvasItem:
-		var item := node as CanvasItem
-		if grayscale:
-			if not item.has_meta("thieving_jail_original_material"):
-				item.set_meta("thieving_jail_original_material", item.material)
-			item.material = _thieving_action_jail_material()
-		elif item.has_meta("thieving_jail_original_material"):
-			item.material = item.get_meta("thieving_jail_original_material") as Material
-			item.remove_meta("thieving_jail_original_material")
-	for child in node.get_children():
-		_set_thieving_action_card_grayscale_subtree(child, grayscale)
-
 
 
 func _play_thieving_action_jail_appear(card: Dictionary) -> void:
 	var overlay := card.get("jail_overlay") as Control
 	var bars := card.get("jail_bars_shake_body") as Control
 	var timer := card.get("jail_label") as Control
-	if overlay == null or bars == null or timer == null:
-		return
+	if overlay == null or bars == null or timer == null: return
 	if not is_instance_valid(overlay) or not is_instance_valid(bars) or not is_instance_valid(timer):
 		return
 	host._app_lifecycle_runtime()._kill_card_tween(card, "jail_appear_tween")
@@ -1091,7 +973,6 @@ func _play_thieving_action_jail_appear(card: Dictionary) -> void:
 	tween.tween_property(timer, "modulate:a", 1.0, 0.16).set_delay(0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(timer, "scale", Vector2.ONE, 0.20).set_delay(0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.finished.connect(_finish_thieving_action_jail_appear.bind(str(card.get("card_key", "")), jail_overlay_id, jail_bars_id, jail_timer_id))
-
 
 
 func _finish_thieving_action_jail_appear(card_key: String, jail_overlay_id: int, jail_bars_id: int, jail_timer_id: int) -> void:
@@ -1111,10 +992,8 @@ func _finish_thieving_action_jail_appear(card_key: String, jail_overlay_id: int,
 		card.erase("jail_appear_tween")
 
 
-
 func _thieving_heist_jail_text(cooldown_remaining: int) -> String:
 	return "JAILED\n%s" % _format_countdown(cooldown_remaining)
-
 
 
 func _update_thieving_heist_card(card: Dictionary, _delta: float, _instant: bool) -> void:
@@ -1124,21 +1003,26 @@ func _update_thieving_heist_card(card: Dictionary, _delta: float, _instant: bool
 	var stolen := bool(state.get("stolen", false))
 	var cooldown_remaining: int = host.thieving_state.heist_cooldown_remaining(heist_id, _unix_now())
 	var button := card.get("button") as Button
-	if button != null and is_instance_valid(button):
+	if is_instance_valid(button):
 		_set_button_text_if_changed(button, "STOLEN" if stolen else ("JAILED" if cooldown_remaining > 0 else "STEAL"))
 		_set_base_button_disabled_if_changed(button, stolen or cooldown_remaining > 0)
 	var chance_label := card.get("chance_label") as Label
-	if chance_label != null and is_instance_valid(chance_label):
+	if is_instance_valid(chance_label):
 		_set_label_text_if_changed(chance_label, "%s%%\nsuccess" % int(round(_thieving_heist_success_chance(heist))))
-	var jail_label := card.get("jail_label") as Label
-	if jail_label != null and is_instance_valid(jail_label):
-		_set_label_text_if_changed(jail_label, _thieving_heist_jail_text(cooldown_remaining))
+	# A retained skill page can enter jail without rebuilding the card.
+	var jailed := cooldown_remaining > 0 and not stolen
 	var jail_overlay := card.get("jail_overlay") as Control
-	if jail_overlay != null and is_instance_valid(jail_overlay):
-		_set_canvas_item_visible_if_changed(jail_overlay, cooldown_remaining > 0 and not stolen)
+	if is_instance_valid(jail_overlay):
+		_set_canvas_item_visible_if_changed(jail_overlay, jailed)
+		if jailed:
+			_set_label_text_if_changed(card["jail_label"], _thieving_heist_jail_text(cooldown_remaining))
+	elif jailed and not bool(card.get("preview_only", false)):
+		_add_thieving_heist_jail_overlay(card, cooldown_remaining)
+	var content := _valid_control_ref(card.get("heist_content"))
+	if content != null:
+		_set_canvas_item_visible_if_changed(content, not jailed or not is_instance_valid(card.get("jail_overlay")))
 	card["last_stolen"] = stolen
 	card["last_cooldown"] = cooldown_remaining
-
 
 
 func _thieving_heist_success_chance(heist: Dictionary) -> float:
@@ -1148,32 +1032,36 @@ func _thieving_heist_success_chance(heist: Dictionary) -> float:
 	return clampf(base_success + level_bonus, 5.0, THIEVING_HEIST_MAX_SUCCESS)
 
 
+func _heist_display_key(key: String) -> String:
+	# Progress uses a stable key. The pinned page owns a separate copy of the card.
+	if current_screen == "pinned":
+		return host._navigation_shell()._pinned_page_card_key(key)
+	return key
+
 
 func _attempt_thieving_heist(heist_id: String) -> void:
-	if not pending_thieving_trophy_reward_float.is_empty():
-		return
+	if not pending_thieving_trophy_reward_float.is_empty(): return
 	host._settings_surface()._disarm_reset_data_confirmation()
-	if host._skill_swipe_activity_surface()._skill_swipe_suppresses_button_action():
-		return
-	var active_scroll: Control = detail_actions_scroll if current_screen == "skill" else (_valid_control_ref(content_scroll) as MobileScrollContainer if current_screen == "pinned" else null)
-	if active_scroll != null and active_scroll.is_child_click_suppressed():
-		return
+	if host._skill_swipe_activity_surface()._skill_swipe_suppresses_button_action(): return
+	var active_scroll := _thieving_heist_active_scroll()
+	if active_scroll != null and active_scroll.is_child_click_suppressed(): return
 	var heist: Dictionary = host.thieving_state.heist_def(heist_id)
-	if heist.is_empty():
-		return
-	if _skill_level("thieving") < int(heist.get("unlock", 1)):
-		return
+	if heist.is_empty(): return
+	if not host.thieving_state.visible_heists_for_render().has(heist): return
 	var state: Dictionary = host.thieving_state.ensure_trophy_state(heist_id)
 	if bool(state.get("stolen", false)) or host.thieving_state.heist_cooldown_remaining(heist_id, _unix_now()) > 0:
 		return
 	host._audio_director()._unlock_audio_for_gameplay()
 	var key := _thieving_heist_card_key(heist_id)
-	host._skill_swipe_activity_surface()._pop_activity_button(key)
+	var display_key := _heist_display_key(key)
+	host.activity_card_feedback._pop_activity_button(display_key)
 	var success := randf() * 100.0 <= _thieving_heist_success_chance(heist)
 	if success:
 		state["stolen"] = true
 		state["cooldown_until_unix"] = 0
 		thieving_trophies[heist_id] = state
+		if host.module_ui_runtime.pinned_order.has(key):
+			host.module_ui_runtime.unpin_module_key(key, "thieving")
 		var xp_reward := int(heist.get("xp", 1))
 		skills["thieving"]["xp"] = int(skills.get("thieving", {}).get("xp", 0)) + xp_reward
 		var old_level := _skill_level("thieving")
@@ -1193,41 +1081,47 @@ func _attempt_thieving_heist(heist_id: String) -> void:
 		host._action_runtime().reset_activity_completion_streak()
 		host._action_runtime().reset_consecutive_activity_crits()
 		host._reward_feedback_surface()._set_result("%s +%s XP. Try again in %s." % [str(heist.get("failure_text", "Heist failed.")), failure_xp, GameFormatting.duration(float(heist.get("cooldown_seconds", 60)))])
-		host._reward_feedback_surface()._play_action_feedback(key, false, failure_xp, 0.0)
+		host._reward_feedback_surface()._play_action_feedback(display_key, false, failure_xp, 0.0)
 		host._audio_director()._play_failure_sfx()
 		host._audio_director()._record_music_flow_action(false, 0, false, false, false, 0.0)
 	host._onboarding_runtime()._record_activity_start_for_tips()
 	host._onboarding_runtime()._record_activity_completion_for_tips("thieving", heist_id)
 	host.save_game()
-	if not pending_thieving_trophy_reward_float.is_empty():
-		host._update_ui(0.0, true)
-		call_deferred("_play_pending_thieving_trophy_reward_float")
-	else:
-		var thieving_refresh_scroll: int = detail_actions_scroll.scroll_vertical if detail_actions_scroll != null else -1
-		host._navigation_shell()._render_screen(false, thieving_refresh_scroll)
-		host._update_ui(0.0, true)
+	# Keep the current scroll, gestures and feedback alive when entering jail.
+	if action_cards.has(display_key):
+		_update_thieving_heist_card(action_cards[display_key], 0.0, true)
+	host._update_ui(0.0, true)
+	if success:
+		_play_pending_thieving_trophy_reward_float(display_key)
 
 
-
-func _play_pending_thieving_trophy_reward_float() -> void:
-	if pending_thieving_trophy_reward_float.is_empty():
-		return
-	if bool(pending_thieving_trophy_reward_float.get("playing", false)):
-		return
+func _play_pending_thieving_trophy_reward_float(action_key: String) -> void:
+	if pending_thieving_trophy_reward_float.is_empty(): return
+	if bool(pending_thieving_trophy_reward_float.get("playing", false)): return
 	pending_thieving_trophy_reward_float["playing"] = true
-	var reward: Dictionary = pending_thieving_trophy_reward_float.duplicate()
-	await get_tree().process_frame
-	await get_tree().create_timer(0.18).timeout
-	if pending_thieving_trophy_reward_float.is_empty():
-		return
-	_play_thieving_trophy_hub_float(str(reward.get("key", "")), int(reward.get("xp", 0)))
-
-
-
-func _play_thieving_trophy_hub_float(action_key: String, xp_amount: int) -> void:
-	if not action_cards.has(action_key):
+	var card: Dictionary = action_cards.get(action_key, {})
+	var root := _valid_control_ref(card.get("root"))
+	if root == null:
 		_refresh_skill_detail_after_thieving_heist_fade(-1)
 		return
+	var root_id := root.get_instance_id()
+	await get_tree().process_frame
+	await get_tree().create_timer(0.18).timeout
+	if pending_thieving_trophy_reward_float.is_empty(): return
+	if not _heist_reward_card_active(action_key, root_id):
+		_refresh_skill_detail_after_thieving_heist_fade(-1)
+		return
+	_play_thieving_trophy_hub_float(action_key, root_id, int(pending_thieving_trophy_reward_float.get("xp", 0)))
+
+
+func _heist_reward_card_active(action_key: String, root_id: int) -> bool:
+	if current_screen != "pinned" and (current_screen != "skill" or selected_skill_id != "thieving"): return false
+	var card: Dictionary = action_cards.get(action_key, {})
+	var root := _valid_control_ref(card.get("root"))
+	return root != null and root.get_instance_id() == root_id and root.is_inside_tree() and not root.is_queued_for_deletion()
+
+
+func _play_thieving_trophy_hub_float(action_key: String, root_id: int, xp_amount: int) -> void:
 	var card := action_cards[action_key] as Dictionary
 	var trophy := _state_object_ref(card.get("trophy")) as TextureRect
 	var anchor := _valid_control_ref(card.get("art_panel"))
@@ -1241,9 +1135,20 @@ func _play_thieving_trophy_hub_float(action_key: String, xp_amount: int) -> void
 	if source_rect.size.x <= 1.0 or source_rect.size.y <= 1.0:
 		source_rect = anchor.get_global_rect()
 	var to_local: Transform2D = host.get_global_transform_with_canvas().affine_inverse()
-	var start_center: Vector2 = to_local * source_rect.get_center()
+	var reward := HeistReward.new()
+	reward.name = "HeistReward"
+	reward.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	reward.add_to_group(RewardFeedbackSurface.SKILL_REWARD_FLOAT_GROUP)
+	host._fishing_ui_surface()._fishing_collection_canvas().add_child(reward)
+	if current_screen == "skill":
+		var swipe = host._skill_swipe_activity_surface()
+		if is_instance_valid(swipe.skill_swipe_frame):
+			reward.follow_strip(swipe.skill_swipe_frame, swipe.skill_swipe_drag_offset_x)
+	# Navigation can end the animation early. Finish the pending reward in either case.
+	reward.tree_exiting.connect(_finish_thieving_trophy_flight.bind(action_key, root_id), CONNECT_DEFERRED)
+	var start_center: Vector2 = to_local * source_rect.get_center() - reward.position
 	var target_center := Vector2(_current_canvas_size().x * 0.5, _current_canvas_size().y - BOTTOM_NAV_HEIGHT * 0.52)
-	if hub_tab != null and is_instance_valid(hub_tab) and hub_tab.is_inside_tree():
+	if is_instance_valid(hub_tab) and hub_tab.is_inside_tree():
 		target_center = to_local * hub_tab.get_global_rect().get_center()
 	var holder_size := Vector2(maxf(360.0, source_rect.size.x), maxf(330.0, source_rect.size.y))
 	var holder := Control.new()
@@ -1256,18 +1161,15 @@ func _play_thieving_trophy_hub_float(action_key: String, xp_amount: int) -> void
 	holder.z_index = REWARD_FLOAT_Z
 	holder.z_as_relative = false
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	host._fishing_ui_surface()._fishing_collection_canvas().add_child(holder)
-	_float_thieving_heist_xp_reward(start_center, xp_amount)
+	reward.add_child(holder)
+	_float_thieving_heist_xp_reward(reward, start_center, xp_amount)
 
 	var glow := Panel.new()
 	glow.anchor_left = 0.5
 	glow.anchor_right = 0.5
 	glow.anchor_top = 0.5
 	glow.anchor_bottom = 0.5
-	glow.offset_left = -holder_size.x * 0.42
-	glow.offset_right = holder_size.x * 0.42
-	glow.offset_top = -holder_size.y * 0.36
-	glow.offset_bottom = holder_size.y * 0.36
+	UiLayout.offsets(glow, -holder_size.x * 0.42, -holder_size.y * 0.36, holder_size.x * 0.42, holder_size.y * 0.36)
 	glow.add_theme_stylebox_override("panel", _thieving_trophy_soft_glow_style())
 	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	glow.z_index = 0
@@ -1277,14 +1179,8 @@ func _play_thieving_trophy_hub_float(action_key: String, xp_amount: int) -> void
 	if old_parent != null:
 		old_parent.remove_child(trophy)
 	holder.add_child(trophy)
-	trophy.anchor_left = 0.0
-	trophy.anchor_right = 1.0
-	trophy.anchor_top = 0.0
-	trophy.anchor_bottom = 1.0
-	trophy.offset_left = 17
-	trophy.offset_right = -17
-	trophy.offset_top = 36
-	trophy.offset_bottom = -3
+	trophy.set_anchors_preset(Control.PRESET_FULL_RECT, true)
+	UiLayout.offsets(trophy, 17, 36, -17, -3)
 	trophy.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	trophy.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	trophy.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1294,7 +1190,7 @@ func _play_thieving_trophy_hub_float(action_key: String, xp_amount: int) -> void
 	var float_center: Vector2 = start_center + Vector2(randf_range(-50.0, 50.0), -250.0)
 	var control_1: Vector2 = float_center + Vector2(randf_range(-220.0, 220.0), -260.0)
 	var control_2 := target_center + Vector2(randf_range(-160.0, 160.0), -430.0)
-	var tween := create_tween()
+	var tween := reward.create_tween()
 	var holder_id := holder.get_instance_id()
 	tween.set_parallel(true)
 	tween.tween_property(holder, "modulate:a", 1.0, 0.16)
@@ -1316,14 +1212,12 @@ func _play_thieving_trophy_hub_float(action_key: String, xp_amount: int) -> void
 	).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tween.chain()
 	tween.tween_interval(0.20)
-	tween.chain().tween_callback(_finish_thieving_trophy_flight.bind(holder_id, action_key))
-
+	tween.chain().tween_callback(reward.queue_free)
 
 
 func _apply_thieving_trophy_float_frame(progress: float, holder_id: int, start_center: Vector2, float_center: Vector2) -> void:
 	var trophy_holder := _valid_control_ref(instance_from_id(holder_id))
-	if trophy_holder == null:
-		return
+	if trophy_holder == null: return
 	var p := clampf(progress, 0.0, 1.0)
 	var center := start_center.lerp(float_center, 1.0 - pow(1.0 - p, 2.2))
 	trophy_holder.position = center + Vector2(sin(p * TAU * 1.6) * 18.0, 0) - trophy_holder.size * 0.5
@@ -1331,11 +1225,9 @@ func _apply_thieving_trophy_float_frame(progress: float, holder_id: int, start_c
 	trophy_holder.scale = Vector2.ONE * lerpf(0.86, 1.28, sin(p * PI * 0.5))
 
 
-
 func _apply_thieving_trophy_flight_frame(progress: float, holder_id: int, float_center: Vector2, control_1: Vector2, control_2: Vector2, target_center: Vector2) -> void:
 	var trophy_holder := _valid_control_ref(instance_from_id(holder_id))
-	if trophy_holder == null:
-		return
+	if trophy_holder == null: return
 	var p := clampf(progress, 0.0, 1.0)
 	var q := 1.0 - p
 	var center := q * q * q * float_center + 3.0 * q * q * p * control_1 + 3.0 * q * p * p * control_2 + p * p * p * target_center
@@ -1347,14 +1239,13 @@ func _apply_thieving_trophy_flight_frame(progress: float, holder_id: int, float_
 	trophy_holder.modulate.a = 1.0 if p < 0.86 else lerpf(1.0, 0.0, (p - 0.86) / 0.14)
 
 
-
-func _finish_thieving_trophy_flight(holder_id: int, action_key: String) -> void:
-	var trophy_holder := _valid_control_ref(instance_from_id(holder_id))
-	if trophy_holder != null:
-		trophy_holder.queue_free()
-		host.button_press_runtime._pop_nav_button(hub_tab)
+func _finish_thieving_trophy_flight(action_key: String, root_id: int) -> void:
+	if not is_inside_tree() or host.is_queued_for_deletion() or pending_thieving_trophy_reward_float.is_empty(): return
+	if not _heist_reward_card_active(action_key, root_id):
+		_refresh_skill_detail_after_thieving_heist_fade(-1)
+		return
+	host.button_press_runtime._pop_nav_button(hub_tab)
 	_fade_completed_thieving_heist_card(action_key)
-
 
 
 func _thieving_trophy_soft_glow_style() -> StyleBoxFlat:
@@ -1370,10 +1261,8 @@ func _thieving_trophy_soft_glow_style() -> StyleBoxFlat:
 	return style
 
 
-
-func _float_thieving_heist_xp_reward(start_center: Vector2, xp_amount: int) -> void:
-	if xp_amount <= 0:
-		return
+func _float_thieving_heist_xp_reward(reward: Control, start_center: Vector2, xp_amount: int) -> void:
+	if xp_amount <= 0: return
 	var reward_size := Vector2(230, 66)
 	var canvas_size := _current_canvas_size()
 	var reward_center := start_center + Vector2(180.0 + randf_range(-9.0, 13.0), -55.0 + randf_range(-9.0, 8.0))
@@ -1389,7 +1278,7 @@ func _float_thieving_heist_xp_reward(start_center: Vector2, xp_amount: int) -> v
 	holder.z_index = REWARD_FLOAT_Z
 	holder.z_as_relative = false
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	host._fishing_ui_surface()._fishing_collection_canvas().add_child(holder)
+	reward.add_child(holder)
 
 	var shadow := _label("+%s XP!" % xp_amount, 48, Color.BLACK, HORIZONTAL_ALIGNMENT_CENTER)
 	shadow.size = reward_size
@@ -1400,12 +1289,12 @@ func _float_thieving_heist_xp_reward(start_center: Vector2, xp_amount: int) -> v
 
 	var label := _label("+%s XP!" % xp_amount, 48, Color("#2ff06d"), HORIZONTAL_ALIGNMENT_CENTER)
 	label.size = reward_size
-	label.add_theme_color_override("font_outline_color", COLOR_INK)
+	label.add_theme_color_override("font_outline_color", host.COLOR_INK)
 	label.add_theme_constant_override("outline_size", 11)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(label)
 
-	var tween := create_tween()
+	var tween := holder.create_tween()
 	tween.set_parallel(true)
 	tween.tween_property(holder, "position", holder.position + Vector2(randf_range(9.0, 29.0), -125.0), 1.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.tween_property(holder, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -1415,14 +1304,12 @@ func _float_thieving_heist_xp_reward(start_center: Vector2, xp_amount: int) -> v
 	tween.chain().tween_callback(host._app_lifecycle_runtime()._queue_free_instance_id.bind(holder.get_instance_id()))
 
 
-
 func _fade_completed_thieving_heist_card(action_key: String) -> void:
 	var card := action_cards.get(action_key, {}) as Dictionary
 	var root := _valid_control_ref(card.get("root"))
 	if root == null or not root.is_inside_tree():
 		_refresh_skill_detail_after_thieving_heist_fade(-1)
 		return
-	var heist_fade_restore_scroll: int = detail_actions_scroll.scroll_vertical if detail_actions_scroll != null else -1
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.clip_contents = true
 	host._skill_detail_surface()._hold_skill_detail_layout_refresh(1.25)
@@ -1433,31 +1320,37 @@ func _fade_completed_thieving_heist_card(action_key: String) -> void:
 	tween.tween_interval(0.12)
 	tween.tween_property(root, "custom_minimum_size:y", 0.0, 0.48).from(start_height).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_IN_OUT)
 	tween.tween_interval(0.08)
-	tween.chain().tween_callback(_remove_thieving_heist_card_from_detail.bind(action_key, heist_fade_restore_scroll))
+	tween.chain().tween_callback(_finish_heist_card_fade.bind(action_key, root.get_instance_id()))
 
+
+func _finish_heist_card_fade(action_key: String, root_id: int) -> void:
+	# The player may have scrolled, switched skills or focused another column.
+	if not _heist_reward_card_active(action_key, root_id):
+		_refresh_skill_detail_after_thieving_heist_fade(-1)
+		return
+	var restore: int = detail_actions_scroll.scroll_vertical if current_screen == "skill" and is_instance_valid(detail_actions_scroll) else -1
+	_remove_thieving_heist_card_from_detail(action_key, restore)
 
 
 func _cleanup_stale_thieving_heist_cards() -> void:
-	if current_screen != "skill" or selected_skill_id != "thieving":
-		return
+	if current_screen != "skill" or selected_skill_id != "thieving": return
 	var pending_key := str(pending_thieving_trophy_reward_float.get("key", "")) if not pending_thieving_trophy_reward_float.is_empty() else ""
 	var removed := false
 	for raw_key in action_cards.keys():
 		var action_key := str(raw_key)
-		if not action_key.begins_with("thieving_heist:") or action_key == pending_key:
-			continue
+		if not action_key.begins_with("thieving_heist:") or action_key == pending_key: continue
 		var heist_id := action_key.substr("thieving_heist:".length())
-		if not host.thieving_state.trophy_stolen(heist_id):
-			continue
+		if not host.thieving_state.trophy_stolen(heist_id): continue
 		_remove_thieving_heist_card_from_detail(action_key, -1, false)
 		removed = true
 	if removed:
 		call_deferred("_clamp_detail_actions_scroll_to_content_deferred")
 
 
-
 func _remove_thieving_heist_card_from_detail(action_key: String, restore_scroll: int, update_after := true) -> void:
-	if action_key.is_empty():
+	if action_key.is_empty(): return
+	if action_key.begins_with("pinned_page:"):
+		_refresh_skill_detail_after_thieving_heist_fade(-1)
 		return
 	if update_after:
 		host._skill_detail_surface()._hold_skill_detail_layout_refresh(0.9)
@@ -1482,10 +1375,15 @@ func _remove_thieving_heist_card_from_detail(action_key: String, restore_scroll:
 		call_deferred("_refresh_skill_detail_after_thieving_heist_fade", restore_scroll)
 
 
-
 func _refresh_skill_detail_after_thieving_heist_fade(restore_scroll: int) -> void:
 	pending_thieving_trophy_reward_float.clear()
-	if current_screen != "skill" or selected_skill_id != "thieving":
+	if current_screen == "pinned":
+		host._navigation_shell()._refresh_pinned_activities_shelf_after_pin_change()
+		return
+	if current_screen != "skill": return
+	if selected_skill_id != "thieving":
+		if host.desktop_layout.enabled():
+			host.desktop_layout.queue_column_refresh("thieving")
 		return
 	_set_detail_unlock_scroll_spacer_height(0.0)
 	var action_key := ""
@@ -1502,8 +1400,7 @@ func _refresh_skill_detail_after_thieving_heist_fade(restore_scroll: int) -> voi
 	# can suppress the ordinary refresh check while other rows are unmounted.
 	var reconciled := false
 	for attempt in range(30):
-		if current_screen != "skill" or selected_skill_id != "thieving":
-			return
+		if current_screen != "skill" or selected_skill_id != "thieving": return
 		if host._skill_detail_surface()._try_refresh_detail_module_order_in_place():
 			reconciled = true
 			# Reveal the new rows in place before moving the viewport to their end.
@@ -1520,8 +1417,7 @@ func _refresh_skill_detail_after_thieving_heist_fade(restore_scroll: int) -> voi
 			var reveal_wait := maxf(0.0, float(reveal_until - Time.get_ticks_msec()) / 1000.0)
 			if reveal_wait > 0.0:
 				await get_tree().create_timer(reveal_wait).timeout
-			if current_screen != "skill" or selected_skill_id != "thieving":
-				return
+			if current_screen != "skill" or selected_skill_id != "thieving": return
 			for heist in host.thieving_state.visible_heists_for_render():
 				await host._skill_detail_surface()._scroll_to_activity_card("heist:" + str(heist.id), true, true)
 			break
@@ -1531,32 +1427,11 @@ func _refresh_skill_detail_after_thieving_heist_fade(restore_scroll: int) -> voi
 	host._update_ui(0.0, true)
 
 
-
-func _thieving_action_jail_material() -> ShaderMaterial:
-	if thieving_action_jail_material != null:
-		return thieving_action_jail_material
-	var shader := Shader.new()
-	shader.code = """
-shader_type canvas_item;
-void fragment() {
-	vec4 color = texture(TEXTURE, UV) * COLOR;
-	float gray = dot(color.rgb, vec3(0.299, 0.587, 0.114));
-	color.rgb = mix(vec3(gray), vec3(0.46, 0.46, 0.44), 0.38) * 0.78;
-	COLOR = color;
-}
-"""
-	thieving_action_jail_material = ShaderMaterial.new()
-	thieving_action_jail_material.shader = shader
-	return thieving_action_jail_material
-
-
-
 func _thieving_action_jail_shade_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.28, 0.28, 0.27, 0.58)
 	style.set_corner_radius_all(66)
 	return style
-
 
 
 func _label(text: String, font_size: int, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:

@@ -20,8 +20,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if OS.is_debug_build() or Config.GA_GAME_KEY.strip_edges().is_empty() or Config.GA_SECRET_KEY.strip_edges().is_empty():
 		return
-	if not Engine.has_singleton("GameAnalytics"):
-		return
+	if not Engine.has_singleton("GameAnalytics"): return
 	sdk = Engine.get_singleton("GameAnalytics")
 	if sdk == null or not sdk.has_method("init") or not sdk.has_method("addDesignEvent"):
 		return
@@ -34,13 +33,11 @@ func _ready() -> void:
 	once("first_open", {"platform": OS.get_name(), "version": str(ProjectSettings.get_setting("application/config/version", "unknown"))})
 
 func event(name: String, fields: Dictionary = {}) -> void:
-	if not enabled or name.is_empty() or pending.size() >= MAX_PENDING:
-		return
+	if not enabled or name.is_empty() or pending.size() >= MAX_PENDING: return
 	pending.append({"name": name, "fields": fields.duplicate(true)})
 
 func once(name: String, fields: Dictionary = {}) -> void:
-	if not enabled or milestones.has(name) or pending.size() >= MAX_PENDING:
-		return
+	if not enabled or milestones.has(name) or pending.size() >= MAX_PENDING: return
 	milestones[name] = true
 	event(name, fields)
 	call_deferred("_save_milestones")
@@ -51,8 +48,7 @@ func skill_level(skill_id: String, level: int) -> void:
 			once("skill_%s_%s" % [skill_id, threshold], {"skill": skill_id, "level": threshold})
 
 func start_session() -> void:
-	if not enabled or session_active:
-		return
+	if not enabled or session_active: return
 	session_active = true
 	session_started_msec = Time.get_ticks_msec()
 	slow_samples = 0
@@ -60,16 +56,14 @@ func start_session() -> void:
 	event("session_start")
 
 func end_session() -> void:
-	if not enabled or not session_active:
-		return
+	if not enabled or not session_active: return
 	session_active = false
 	_capture_context()
 	event("session_end", {"seconds": int((Time.get_ticks_msec() - session_started_msec) / 1000), "slow_samples": slow_samples, "samples": total_samples, "screen": last_screen, "action": last_action})
 	_flush()
 
 func _process(delta: float) -> void:
-	if not enabled:
-		return
+	if not enabled: return
 	if session_active:
 		sample_elapsed += delta
 		if sample_elapsed >= 5.0:
@@ -99,8 +93,7 @@ func note_action(action_id: String) -> void:
 
 func _capture_context() -> void:
 	var scene = get_tree().current_scene
-	if not is_instance_valid(scene) or not scene.has_method("_performance_runtime"):
-		return
+	if not is_instance_valid(scene) or not scene.has_method("_performance_runtime"): return
 	last_screen = str(scene.current_screen)
 	var action := str(scene.running_action_id)
 	if not action.is_empty():
@@ -122,11 +115,9 @@ func _notification(what: int) -> void:
 		start_session()
 
 func _load_milestones() -> void:
-	if not FileAccess.file_exists(STATE_PATH):
-		return
+	if not FileAccess.file_exists(STATE_PATH): return
 	var file := FileAccess.open(STATE_PATH, FileAccess.READ)
-	if file == null:
-		return
+	if file == null: return
 	var data = JSON.parse_string(file.get_as_text())
 	if typeof(data) == TYPE_DICTIONARY:
 		milestones = data

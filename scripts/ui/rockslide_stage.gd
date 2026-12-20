@@ -12,7 +12,6 @@ const RockContactHulls = preload("res://assets/content/fight/rockslide/rock-cont
 const SAND = preload("res://assets/content/production/sand.png")
 const XP = preload("res://assets/content/ui/infochip-symbol-xp-outlined.png")
 const STAMINA = preload("res://assets/content/ui/infochip-symbol-stamina-outlined.png")
-const Formatting = preload("res://scripts/core/formatting.gd")
 const KO_FRAMES = [preload("res://assets/content/fight/prototype/blue-guy-ko-01.png"),preload("res://assets/content/fight/prototype/blue-guy-ko-02.png"),preload("res://assets/content/fight/prototype/blue-guy-ko-03.png"),preload("res://assets/content/fight/prototype/blue-guy-ko-04.png"),preload("res://assets/content/fight/prototype/blue-guy-ko-05.png"),preload("res://assets/content/fight/prototype/blue-guy-ko-06.png")]
 const KO_CANVAS := Vector2(640,640)
 const KO_GROUND := Vector2(320,540)
@@ -24,6 +23,7 @@ const DESIGN_SIZE := Vector2(900,450)
 const HERO_SIDE := 200.0
 const HERO_GROUND_PADDING := 10.0
 
+var contact_shadow := make_contact_shadow()
 var host
 var card: Dictionary
 var regular_layout := false
@@ -40,11 +40,24 @@ var resource_name_label: Label
 var resource_name_seconds := 0.0
 
 class UpgradeButton extends Button:
+	const INSPECT_MSEC := 450
 	var resource_rect:=Rect2()
+	var down_msec := -1
+	var inspected_price := false
+
+	func begin_press() -> void:
+		down_msec = Time.get_ticks_msec()
+		inspected_price = false
+
+	func held_for_price() -> bool:
+		return down_msec >= 0 and Time.get_ticks_msec() - down_msec >= INSPECT_MSEC
+
 	func _has_point(point: Vector2) -> bool:
 		return Rect2(Vector2.ZERO,size).has_point(point) and not resource_rect.has_point(point)
 	func contains_screen_point(point: Vector2) -> bool:
 		return _has_point(get_global_transform_with_canvas().affine_inverse()*point)
+
+var knockout_timer := preload("res://scripts/ui/knockout_timer.gd").new()
 
 func make_resource_button(node_name: String,callback: Callable) -> Button:
 	var button:=Button.new()
@@ -66,7 +79,8 @@ func show_resource_name(material_id: String,control: Control) -> void:
 	resource_name_label.size=Vector2(minf(size.x-32,text_width),70)
 	var center:=get_global_transform_with_canvas().affine_inverse()*control.get_global_rect().get_center()
 	var popup_y: float=center.y-108
-	if center.y>size.y*.6: popup_y=minf(popup_y,size.y-330)
+	# Leave space above the slingshot even on the tallest firing pose.
+	if center.y>size.y*.6: popup_y=minf(popup_y,size.y-400)
 	resource_name_label.position=Vector2(clampf(center.x-resource_name_label.size.x*.5,16,size.x-resource_name_label.size.x-16),maxf(88,popup_y))
 	resource_name_seconds=1.8
 	resource_name_label.show()
@@ -114,8 +128,14 @@ func setup_controls() -> void:
 		control.name = "Slingshot"+kind.capitalize()
 		control.add_to_group("production_controls")
 		control.focus_mode = Control.FOCUS_ALL
-		control.button_down.connect(func(): control.set_meta("rockslide_pressed",true))
-		control.button_up.connect(func(): control.set_meta("rockslide_pressed",false))
+		control.button_down.connect(control.begin_press)
+		control.button_up.connect(func():
+			# Pointer routing checks the release position after button_up.
+			# Restore the resting hit area even when releasing near the top.
+			_inspect_upgrade(control, kind)
+			control.down_msec = -1
+			control.position.y = size.y - 158
+		)
 		control.custom_minimum_size = Vector2(270,128)
 		control.size = Vector2(270,128)
 		var base:=Panel.new()
@@ -176,7 +196,10 @@ func setup_controls() -> void:
 		control.pressed.connect(func():
 			if not bool(control.get_meta("production_valid_tap",false)): return
 			control.set_meta("production_valid_tap",false)
-			host._rockslide_runtime().buy_upgrade(kind)
+			if control.inspected_price: return
+			if host._rockslide_runtime().buy_upgrade(kind):
+				resource_name_seconds = 0.0
+				resource_name_label.hide()
 			refresh_controls()
 		)
 		add_child(control)
@@ -185,6 +208,12 @@ func setup_controls() -> void:
 	add_child(reward_resource_button)
 	refresh_controls()
 
+func _inspect_upgrade(button: UpgradeButton, kind: String) -> void:
+	if button.disabled or button.inspected_price or not button.held_for_price(): return
+	button.inspected_price = true
+	var cost: Dictionary = host._rockslide_runtime().upgrade_cost(kind)
+	if not cost.is_empty(): show_resource_name(str(cost.id), button)
+
 func refresh_controls() -> void:
 	if not is_instance_valid(host) or host.app_bold_font==null: return
 	var runtime = host._rockslide_runtime()
@@ -192,7 +221,7 @@ func refresh_controls() -> void:
 		var kind: String = ["power","speed","volley"][index]
 		var button:=buttons[index] as UpgradeButton
 		var resting_position:=Vector2(24+float(index)*(size.x-48)/3.0,size.y-158)
-		button.position = resting_position+Vector2(0,10 if bool(button.get_meta("rockslide_pressed",false)) and not button.disabled else 0)
+		button.position = resting_position + Vector2(0, 10 if button.down_msec >= 0 and not button.disabled else 0)
 		button.size.x = (size.x-80)/3.0
 		button_bases[index].position=resting_position+Vector2(0,14)
 		button_bases[index].size=button.size
@@ -210,12 +239,16 @@ func refresh_controls() -> void:
 		price_labels[index].text = str(int(cost.amount)) if not cost.is_empty() else "Max"
 		button.disabled = cost.is_empty() or host.material_runtime.amount(str(cost.id))<float(cost.amount)
 		if not cost.is_empty(): price_icons[index].texture = host.visual_texture_cache._texture_or_visual_fallback(host.material_runtime.icon_path(str(cost.id)))
-		var hit_rect:=Rect2(Vector2(12,66),Vector2(button.size.x-24,62))
-		button.resource_rect=hit_rect if not cost.is_empty() else Rect2()
-		resource_buttons[index].position=hit_rect.position
-		resource_buttons[index].size=hit_rect.size
-		resource_buttons[index].visible=not cost.is_empty()
+		# The entire green face buys one level. Only unavailable prices
+		# need a separate tap target, so players can identify missing wood.
+		var inspect_only := button.disabled and not cost.is_empty()
+		button.resource_rect = Rect2(Vector2.ZERO, button.size) if inspect_only else Rect2()
+		resource_buttons[index].position = Vector2.ZERO
+		resource_buttons[index].size = button.size
+		resource_buttons[index].visible = inspect_only
 		resource_buttons[index].tooltip_text=host.material_runtime.display_name(str(cost.id)) if not cost.is_empty() else ""
+		if not cost.is_empty():
+			button.tooltip_text += "\n%d %s" % [int(cost.amount), resource_buttons[index].tooltip_text]
 		center_upgrade_contents(index)
 	var sand: Dictionary=top_stats()[2]
 	reward_resource_button.position=sand.position+Vector2(-8,-60)
@@ -250,7 +283,9 @@ func _process(delta: float) -> void:
 	resource_name_label.visible=resource_name_seconds>0
 	for index in upgrade_styles.size():
 		var kind: String = ["power","speed","volley"][index]
-		var held: bool=bool(buttons[index].get_meta("rockslide_pressed",false)) and not buttons[index].disabled
+		var button := buttons[index] as UpgradeButton
+		var held := button.down_msec >= 0 and not button.disabled
+		if held: _inspect_upgrade(button, kind)
 		upgrade_styles[index].bg_color = Color("#65a52d") if held else Color("#84c742").lerp(Color("#b7ef75"),clampf(float(host._rockslide_runtime().purchase_seconds[kind])/.75,0,1))
 		buttons[index].position.y=size.y-158+(10 if held else 0)
 	refresh_seconds += delta
@@ -303,12 +338,11 @@ func _draw() -> void:
 	else:
 		SlingshotAnimation.draw_pose(self,hero_ground,HERO_SIDE*scale,animation_frame())
 	if not runtime.active():
-		draw_rock({"x":690.0,"radius":66.0,"lift":0.0,"rotation":-.25,"hp":4,"max_hp":4,"hit":0.0})
+		var idle_rock := {"x":690.0,"radius":66.0,"lift":0.0,"rotation":-.25,"hp":4,"max_hp":4,"hit":0.0}
+		draw_contact_shadow(idle_rock)
+		draw_rock(idle_rock)
 		text_at("Tap to start",Vector2(size.x*.35,260),48)
-	if runtime.knocked_out():
-		var message: String="Knocked out "+Formatting.countdown(ceili(runtime.knockout_remaining))
-		var message_width: float=host.app_bold_font.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,52).x
-		text_at(message,Vector2((size.x-message_width)*.5,190),52)
+	for rock in runtime.rocks.values(): draw_contact_shadow(rock)
 	for rock in runtime.rocks.values(): draw_rock(rock)
 	for shot in runtime.shots:
 		var start:=muzzle_position()
@@ -321,6 +355,8 @@ func _draw() -> void:
 		draw_circle(point,8*scale,INK)
 		draw_circle(point,5*scale,Color("#f8dc79"))
 	for effect in runtime.effects: draw_effect(effect)
+	if runtime.knocked_out():
+		knockout_timer.draw(self, host.app_bold_font, Vector2(size.x * 0.5, 184), runtime.knockout_remaining, runtime.knockout_seconds())
 	# Header and corner stats stay above the moving artwork.
 	text_at(str(card.action.name),Vector2(24,72),60)
 	for item in top_stats():
@@ -367,14 +403,42 @@ func rock_center(rock: Dictionary) -> Vector2:
 	# ground. Hull measurements affect position only, never sprite scale.
 	return ground+Vector2(0,-support+1.5*scale+float(rock.lift)*scale)
 
-func draw_rock(rock: Dictionary) -> void:
+static func make_contact_shadow() -> GradientTexture2D:
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.24, 0.55, 0.82, 1.0])
+	gradient.colors = PackedColorArray([
+		Color(0.10, 0.065, 0.02, 0.62), Color(0.10, 0.065, 0.02, 0.49),
+		Color(0.10, 0.065, 0.02, 0.22), Color(0.10, 0.065, 0.02, 0.04),
+		Color(0.10, 0.065, 0.02, 0.0)])
+	var texture := GradientTexture2D.new()
+	texture.width = 192
+	texture.height = 64
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	texture.gradient = gradient
+	return texture
+
+func draw_contact_shadow(rock: Dictionary) -> void:
 	var runtime = host._rockslide_runtime()
+	var x := float(rock.x)
+	var ground := project(Vector2(x, runtime.ground_y(x)))
+	var tangent := (project(Vector2(x + 1.0, runtime.ground_y(x + 1.0))) - ground).normalized()
+	var radius := float(rock.radius) * scene_scale()
+	var lift := clampf(-float(rock.lift) / float(rock.radius), 0.0, 1.0)
+	# Project onto the visible slope and keep all shading below its skyline.
+	var contact := ground - tangent * tangent.y * radius
+	var width := radius * lerpf(1.54, 1.1, lift)
+	var depth := radius * 0.24
+	draw_set_transform(contact, tangent.angle())
+	draw_texture_rect_region(contact_shadow, Rect2(-width * 0.5, 0, width, depth),
+		Rect2(0, 32, 192, 32), Color(1, 1, 1, lerpf(1.0, 0.24, lift)))
+	draw_set_transform(Vector2.ZERO)
+
+func draw_rock(rock: Dictionary) -> void:
 	var center:=rock_center(rock)
 	var radius := float(rock.radius)
 	var scale:=scene_scale()
-	var ground:=project(Vector2(float(rock.x),runtime.ground_y(float(rock.x))))
-	draw_set_transform(ground,-.258,Vector2(scale,scale*.22))
-	draw_circle(Vector2.ZERO,radius*.8,Color(0,0,0,.17))
 	draw_set_transform(center,float(rock.rotation),Vector2.ONE*scale)
 	var shade := Color(1.3,1.3,1.3) if float(rock.hit)>0 else Color.WHITE
 	var kind:=rock_visual_kind(rock)

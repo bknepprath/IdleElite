@@ -180,7 +180,7 @@ func _run() -> void:
 	await settle(1)
 	var canonical: Vector2 = hub._hub_default_module_center("pond")
 	check(hub._hub_from_display(hub._hub_to_display(canonical)).distance_to(canonical) < 0.01, "Wide hub coordinates round-trip without changing mobile saves")
-	for screen in ["skill", "settings", "shop", "skill"]:
+	for screen in ["skill", "settings", "inventory", "skill"]:
 		desktop.navigate(screen)
 		await settle(0.5)
 	check(desktop.columns.size() == 3, "Returning from other pages restores columns")

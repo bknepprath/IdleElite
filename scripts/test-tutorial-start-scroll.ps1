@@ -7,33 +7,6 @@ $testDir = Join-Path $projectRoot ".codex-tmp\tutorial-start-scroll"
 $testScript = Join-Path $testDir "tutorial_start_scroll_test.gd"
 $capturePath = Join-Path $projectRoot ".codex-tmp\tutorial-intro-hidden-controls.png"
 
-function Assert-NoUnexpectedGodotErrors {
-    param(
-        [Parameter(Mandatory = $true)][AllowNull()]$Output,
-        [Parameter(Mandatory = $true)][string]$Context
-    )
-
-    if ($null -eq $Output) {
-        return
-    }
-
-    foreach ($line in @($Output)) {
-        $text = [string]$line
-        if ($text -notmatch '(ERROR|SCRIPT ERROR|powershell\.exe : ERROR):') {
-            continue
-        }
-        $knownShutdownNoise = (
-            $text -match 'ERROR: \d+ RID allocations of type .+ were leaked at exit\.' -or
-            $text -match 'ERROR: \d+ resources still in use at exit \(run with --verbose for details\)\.' -or
-            $text -match '^ERROR: Failed to read the root certificate store\.$'
-        )
-        if (-not $knownShutdownNoise) {
-            throw "Unexpected Godot error during ${Context}: $text"
-        }
-    }
-}
-
-
 Assert-True (Test-Path -LiteralPath $runner) "Missing run-godot-safe.ps1."
 
 if (Test-Path -LiteralPath $testDir) {
@@ -192,6 +165,9 @@ func _run() -> void:
 	if arrow_bounds.intersects(target_rect):
 		_fail("tutorial arrow should not obscure the starter activity target: arrow=%s target=%s %s" % [str(arrow_bounds), str(target_rect), _summary(scene)])
 		return
+	if absf(tutorial_instruction_label.get_global_rect().get_center().x - target_rect.get_center().x) > 2.0:
+		_fail("tutorial instruction must be centered on the starter activity")
+		return
 	if tutorial_instruction_label.get_global_rect().intersects(target_rect):
 		_fail("tutorial instruction should not obscure the starter activity target: label=%s target=%s %s" % [str(tutorial_instruction_label.get_global_rect()), str(target_rect), _summary(scene)])
 		return
@@ -232,6 +208,15 @@ func _run() -> void:
 	tutorial_press.global_position = tutorial_press.position
 	var navigation_shell: Object = scene._navigation_shell()
 	navigation_shell.screen_render_in_progress = true
+	tutorial_surface.call("_route_tutorial_panel_input", tutorial_press)
+	scene._app_lifecycle_runtime()._save_for_focus_loss()
+	navigation_shell.screen_render_in_progress = false
+	for _i in range(4):
+		await _wait_test_frame()
+	if not str(scene.running_action_id).is_empty() or not scene._onboarding_runtime().tutorial_active:
+		_fail("Interrupted tutorial tap started an action after focus loss")
+		return
+	navigation_shell.screen_render_in_progress = true
 	if not bool(tutorial_surface.call("_route_tutorial_panel_input", tutorial_press)):
 		navigation_shell.screen_render_in_progress = false
 		_fail("tutorial starter click was not routed while the screen render was finishing: %s" % _summary(scene))
@@ -243,6 +228,9 @@ func _run() -> void:
 		_fail("tutorial starter click did not start Push-Ups after the screen render finished: %s" % _summary(scene))
 		return
 	print("tutorial-start-scroll-ok scroll=%s drag=%.3f shadow_visible=%s shadow_alpha=%.4f modules=%s %s" % [str(scroll_y), drag_y, str(shadow_visible), shadow_alpha, str(_tutorial_module_count(scene)), _summary(scene)])
+	await scene._app_lifecycle_runtime().shutdown()
+	scene.queue_free()
+	await process_frame
 	quit(0)
 
 
@@ -316,7 +304,7 @@ func _bottom_nav_row_visible(scene: Node) -> bool:
 
 
 func _all_nav_buttons_visible(scene: Node) -> bool:
-	for raw_name in ["hero_tab", "hub_tab", "skills_tab", "settings_tab", "shop_tab"]:
+	for raw_name in ["hero_tab", "hub_tab", "skills_tab", "inventory_tab", "settings_tab"]:
 		var button := _nav_button(scene, raw_name) as Control
 		if button == null or not button.is_visible_in_tree() or _effective_canvas_alpha(button) <= 0.01:
 			return false
@@ -334,7 +322,7 @@ func _skills_nav_button_enabled(scene: Node) -> bool:
 
 
 func _non_settings_nav_buttons_locked(scene: Node) -> bool:
-	for raw_name in ["hero_tab", "hub_tab", "shop_tab"]:
+	for raw_name in ["hero_tab", "hub_tab", "inventory_tab"]:
 		var button := _nav_button(scene, raw_name) as Button
 		if button == null or not button.is_visible_in_tree() or _effective_canvas_alpha(button) <= 0.01:
 			return false
@@ -348,7 +336,7 @@ func _non_settings_nav_buttons_locked(scene: Node) -> bool:
 
 func _nav_button(scene: Node, button_name: String) -> Button:
 	match button_name:
-		"hero_tab", "hub_tab", "shop_tab":
+		"hero_tab", "hub_tab", "inventory_tab":
 			return scene._navigation_shell().get(button_name) as Button
 		_:
 			return scene.get(button_name) as Button
@@ -520,7 +508,7 @@ func _fail(message: String) -> void:
     Assert-True (($output -join "`n") -match "tutorial-start-scroll-ok") "Tutorial start scroll test did not report success."
     $captureOutput = ($output -join "`n") -match "tutorial-start-scroll-capture (path=|skipped=)"
     Assert-True ((Test-Path -LiteralPath $capturePath) -or $captureOutput) "Tutorial hidden-controls screenshot was not created or cleanly skipped at $capturePath."
-    Assert-NoUnexpectedGodotErrors $output "tutorial start scroll test"
+    Assert-NoUnexpectedGodotErrors $output "tutorial start scroll test" -RequireCleanShutdown
 
     $newHeadless = @()
     for ($attempt = 1; $attempt -le 30; $attempt++) {

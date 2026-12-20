@@ -34,8 +34,7 @@ class BonusTimeBar:
 	var last_percent := -1
 
 	func _process(_delta: float) -> void:
-		if runtime == null or not is_visible_in_tree():
-			return
+		if runtime == null or not is_visible_in_tree(): return
 		var seconds := clampf(float(runtime.seconds_remaining), 0.0, float(AdBonus.AD_BONUS_MAX_SECONDS))
 		var next_fill := seconds / float(AdBonus.AD_BONUS_MAX_SECONDS)
 		if fill != next_fill:
@@ -261,8 +260,7 @@ func render_page() -> void:
 	sync_bonus_display()
 
 func _layout_presentation() -> void:
-	if presentation_root == null or not is_instance_valid(presentation_root) or not is_instance_valid(offer_button):
-		return
+	if not is_instance_valid(presentation_root) or not is_instance_valid(offer_button): return
 	var bounds := presentation_root.size
 	var landscape := bounds.x > bounds.y * 1.25
 	# A wide browser must not magnify a portrait page to its entire width.
@@ -373,8 +371,7 @@ func rate_pressed() -> void:
 		host._reward_feedback_surface()._set_result("Couldn't open Play Store.")
 
 func sync_bonus_display() -> void:
-	if bonus_timer == null or not is_instance_valid(bonus_timer):
-		return
+	if not is_instance_valid(bonus_timer): return
 	var runtime = host._ad_bonus_runtime()
 	var seconds := maxf(0.0, float(runtime.seconds_remaining))
 	var waiting := seconds > float(AdBonus.AD_BONUS_WARN_THRESHOLD_SECONDS) and not AdBonus.is_itch_browser_build()
@@ -388,8 +385,7 @@ func _clock_text(seconds: float) -> String:
 	return BonusTimeBar.clock_text(seconds)
 
 func emphasize_bonus_award() -> void:
-	if bonus_timer == null or not is_instance_valid(bonus_timer) or not bonus_timer.is_visible_in_tree():
-		return
+	if not is_instance_valid(bonus_timer) or not bonus_timer.is_visible_in_tree(): return
 	host._reward_feedback_surface()._flash_bonus_control(shop_ad_stack_meter_panel, 0.06)
 	host._reward_feedback_surface()._flash_bonus_control(offer_button, 0.035)
 

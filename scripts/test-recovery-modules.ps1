@@ -81,6 +81,8 @@ func _run() -> void:
 		var outline_radius := minf(depth.radius, 354.0)
 		var outline_side_y := maxf(6.0 + outline_radius, 714.0 - depth.wide_u_bottom_rise)
 		_expect(outline_radius > 1.0 and outline_points.has(Vector2(1074.0, outline_side_y - outline_radius)) and outline_points.has(Vector2(1074.0 - outline_radius, outline_side_y)), "recovery depth outline should round its outer bottom corners")
+	# Stats are populated when a staged card becomes interactive.
+	scene._skill_detail_surface()._detail_lazy_finalize_action_card(card, "fight", action, "wrap-hands")
 	var stamina_label := card.get("stamina") as Label
 	_expect(stamina_label != null, "recovery card should render a stamina stat chip")
 	_expect(stamina_label == null or stamina_label.text == "+3", "recovery card should display the stamina refund as +3")
@@ -138,7 +140,13 @@ func _run() -> void:
 	var lowest_result := RecoveryModules.apply("thieving", lowest_action, scene.skill_defs, scene.stamina, func(skill_id: String) -> float: return SkillState.host_stamina_value(skill_id, scene), func(skill_id: String) -> int: return SkillState.max_stamina(scene, skill_id), func(skill_id: String, amount: float) -> float: return SkillState.restore_action_stamina(scene.stamina, scene.stamina_bank, skill_id, amount, func(max_skill_id: String) -> int: return SkillState.max_stamina(scene, max_skill_id)))
 	_expect(str(lowest_result.get("skill_id", "")) == "build", "lowest-target recovery should restore the lowest stamina skill")
 	_expect(float(lowest_result.get("amount", 0.0)) > 0.0, "lowest-target recovery should restore stamina")
+	# Neither probe card was mounted in the scene tree.
+	for probe in [recovery_root, normal_root]:
+		if is_instance_valid(probe) and probe.get_parent() == null:
+			probe.free()
+	await scene._app_lifecycle_runtime().shutdown()
 	scene.queue_free()
+	await process_frame
 	if test_failed:
 		quit(1)
 		return

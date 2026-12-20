@@ -89,7 +89,7 @@ $rulesObject = [ordered]@{
                             ".validate" = "newData.isString() && newData.val() == `$nameKey && newData.val().matches(/^[a-z0-9_]{1,16}$/)"
                         }
                         avatar_index = [ordered]@{
-                            ".validate" = "newData.isNumber() && newData.val() >= 0 && newData.val() <= 22"
+                            ".validate" = "newData.isNumber() && newData.val() >= 0 && newData.val() <= 23"
                         }
                         created_at = [ordered]@{
                             ".validate" = "newData.isNumber() && ((!data.exists() && newData.val() >= now - 300000 && newData.val() <= now + 60000) || (data.exists() && newData.val() >= data.val()))"
@@ -120,7 +120,7 @@ $rulesObject = [ordered]@{
                             ".validate" = "newData.isString() && newData.val().matches(/^[a-z0-9_]{1,16}$/)"
                         }
                         avatar_index = [ordered]@{
-                            ".validate" = "newData.isNumber() && newData.val() >= 0 && newData.val() <= 22"
+                            ".validate" = "newData.isNumber() && newData.val() >= 0 && newData.val() <= 23"
                         }
                         profile_claimed = [ordered]@{
                             ".validate" = "newData.isBoolean() && newData.val() == true"
@@ -185,7 +185,7 @@ $rulesObject = [ordered]@{
                                 ".validate" = "newData.isString() && newData.val().matches(/^[a-z0-9_]{1,16}$/)"
                             }
                             avatar_index = [ordered]@{
-                                ".validate" = "newData.isNumber() && newData.val() >= 0 && newData.val() <= 22"
+                                ".validate" = "newData.isNumber() && newData.val() >= 0 && newData.val() <= 23"
                             }
                             score = [ordered]@{
                                 ".validate" = "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000000 && ($leaderboardTotalLevelCapRule) && (!data.exists() || newData.val() >= data.val() || ($leaderboardLegacyTotalLevelScoreRule))"
@@ -342,7 +342,7 @@ $rulesObject = [ordered]@{
                             ".validate" = "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000"
                         }
                         avatar_index = [ordered]@{
-                            ".validate" = "newData.isNumber() && newData.val() >= 0 && newData.val() <= 22"
+                            ".validate" = "newData.isNumber() && newData.val() >= 0 && newData.val() <= 23"
                         }
                         text = [ordered]@{
                             ".validate" = "newData.isString() && newData.val().length > 0 && newData.val().length <= 80"

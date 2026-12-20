@@ -99,7 +99,6 @@ func review_materials() -> void:
 	for example in examples:
 		var owner: String = example[0]
 		var aid: String = example[1]
-		var resource: String = example[2]
 		var action: Dictionary = game._action_data(owner, aid)
 		var pid := str(action.unlock_project.id)
 		for entry in projects.definitions.values():
@@ -123,13 +122,9 @@ func review_materials() -> void:
 			print("MISSING_MATERIAL next_locked=", runtime._first_locked_action_id(owner), " plan=", game._skill_detail_surface().detail_lazy_plan.map(func(e): return e.get("track_id", "")))
 			continue
 		var material: String = panel.barrier_material
-		check(panel.fracture.cover.size.x >= panel.size.x, "Cover uses full activity width: " + material)
+		check(panel.fracture.cover.size.x >= panel.fracture.size.x and is_equal_approx(panel.fracture.size.x, panel.size.x), "Cover spans the full panel: " + material)
 		await capture_responsive("materials-" + material + "-" + owner)
-		if owner == "woodcutting":
-			await double_click(panel.blockers[resource].get_global_rect().get_center())
-			await wait_layout()
-			await capture_responsive("materials-resin-source")
-			panel = await show_project(owner, pid)
+		check(panel.bar.value > 0 and panel.bar.value < 100.0, "Legacy partial work is visible")
 		if material in ["timber", "iron", "silver"]:
 			var before_stage: int = panel.damage_state
 			for step in action.unlock_project.steps: projects.work[pid][str(step.id)] = int(step.target * 0.72)
@@ -149,86 +144,6 @@ func review_materials() -> void:
 			await capture_responsive("materials-" + material + "-portrait")
 			root.size = Vector2i(1920,1080)
 			await wait_layout()
-	# Cross-skill producers supply the same resource, but unrelated activities do not.
-	projects.clear()
-	# Reveal Door by satisfying earlier Building projects; retain its unmet rivets.
-	projects.work["build-repair-small-shack"] = {"step-1": 8}
-	projects.record_success("build", "hammer-nails", 1)
-	projects.record_success("fight", "wrestle-stuck-gate-latch", 1)
-	check(projects.amount("build-install-door-that-mostly-opens", "step-1") == 2, "Rivets from two skills feed the same blocker")
-	projects.record_success("build", "saw-planks", 1)
-	check(projects.amount("build-install-door-that-mostly-opens", "step-1") == 2, "Activity families no longer all produce one owner-skill token")
-
-func review_resource_visibility() -> void:
-	var projects = game._project_runtime()
-	var unlocks = game._activity_unlock_runtime()
-	root.size = Vector2i(1920,1080)
-	await settle(1)
-	for entry in projects.definitions.values():
-		var row := {}
-		for step in entry.project.steps: row[str(step.id)] = int(step.target)
-		projects.work[str(entry.project.id)] = row
-	for owner in game.skills:
-		game.material_runtime.wisdom_by_skill[owner] = 1000
-		for action in game.actions_by_skill[owner]: unlocks._mark_action_manually_unlocked(owner, str(action.id))
-	var pid := "woodcutting-fell-skinny-pine"
-	projects.work[pid] = {"step-1": 8}
-	unlocks.manual_activity_unlocks.erase(game._action_key("woodcutting", "fell-skinny-pine"))
-	projects.refresh_availability()
-	check(projects.needed_resources.has("trail-marks"), "Revealed Pine requires Resin")
-	game.selected_skill_id = "woodcutting"
-	game.desktop_layout.rotate_slots("woodcutting")
-	await game._navigation_shell()._render_screen()
-	await wait_layout()
-	var panel = await show_project("woodcutting", pid)
-	check(is_instance_valid(panel), "Relevant resin blocker is reachable")
-	if not is_instance_valid(panel): return
-	var best: Dictionary = projects.best_source("trail-marks")
-	await double_click(panel.blockers["trail-marks"].get_global_rect().get_center())
-	await wait_layout()
-	var key: String = game._action_key(str(best.skill), str(best.action.id))
-	var card: Dictionary = game.action_cards.get(key, {})
-	check(not card.is_empty(), "Resin blocker opens actual best producer")
-	if card.is_empty(): return
-	# The fastest producer has no stored drop. Check both corners on Fell Oak Tree.
-	await projects.open_source("woodcutting", "fell-oak-tree")
-	await wait_layout()
-	best = {"skill": "woodcutting", "action": game._action_data("woodcutting", "fell-oak-tree")}
-	key = "woodcutting:fell-oak-tree"
-	card = game.action_cards.get(key, {})
-	check(not card.is_empty(), "Inventory and unlock resource example is mounted")
-	if card.is_empty(): return
-	var badge: Control = card.art_panel.get_node("UnlockResourceBadge")
-	check(badge.visible and badge.position.x > 0 and badge.position.y < 0, "Required unlock resource occupies top-right")
-	var inventory_badge: Control
-	for child in card.art_panel.get_children():
-		if child is Control and child.z_index == 30: inventory_badge = child
-	check(is_instance_valid(inventory_badge) and inventory_badge.position.x < 0 and inventory_badge.position.y > 0, "Stored inventory drop remains bottom-left")
-	# Show the revised hands in another real desktop column in the same captures.
-	for i in range(game.desktop_layout.columns.size()):
-		if str(game.desktop_layout.columns[i].skill_id) == "fight":
-			game.desktop_layout.focus_column(i)
-			await game._skill_detail_surface()._scroll_to_activity_card("wrap-hands", true, true)
-			await settle(0.8)
-	for i in range(game.desktop_layout.columns.size()):
-		if str(game.desktop_layout.columns[i].skill_id) == "woodcutting": game.desktop_layout.focus_column(i)
-	await capture_responsive("resource-demand-visible")
-	projects.record_success(str(best.skill), str(best.action.id), 1000)
-	await settle(0.15)
-	check(badge.visible and badge.modulate.a > 0.0 and badge.modulate.a < 1.0 and not projects.needed_resources.has("trail-marks"), "Last needed Resin fades rather than disappearing in one frame")
-	await capture_responsive("resource-demand-fading")
-	await settle(0.75)
-	check(not badge.visible, "Unused resource hides after fade completes")
-	await capture_responsive("resource-demand-filled")
-	var saved: Dictionary = projects.for_save()
-	projects.record_success(str(best.skill), str(best.action.id), 1000)
-	check(projects.for_save() == saved, "No demand means no stored or awarded unlock resources")
-	check(is_instance_valid(inventory_badge) and inventory_badge.visible, "Inventory icon remains after unlock resource disappears")
-	projects.work[pid] = {"step-1": 8}
-	projects.refresh_availability()
-	await settle(0.2)
-	check(badge.visible, "New demand restores mounted source badge without navigation")
-	await capture_responsive("resource-demand-returned")
 
 func review_wrap_hands() -> void:
 	game._navigation_shell()._select_skill("fight")

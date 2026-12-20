@@ -31,14 +31,17 @@ func run() -> void:
 	game.current_screen = "menu"
 	game._navigation_shell()._render_screen()
 	await get_tree().create_timer(1.0).timeout
-	var point: Vector2 = game._navigation_shell().shop_tab.get_global_rect().get_center()
-	for down in [true, false]:
-		var event := InputEventMouseButton.new()
-		event.button_index = MOUSE_BUTTON_LEFT
-		event.pressed = down
-		event.position = point
-		get_tree().root.push_input(event, true)
-		await get_tree().process_frame
+	var settings_nav: Control = game.desktop_layout.ribbon_buttons.settings if game.desktop_layout.enabled() else game.settings_tab
+	for control in [settings_nav, null]:
+		var point: Vector2 = (control if control != null else game._navigation_shell().shop_tab).get_global_rect().get_center()
+		for down in [true, false]:
+			var event := InputEventMouseButton.new()
+			event.button_index = MOUSE_BUTTON_LEFT
+			event.pressed = down
+			event.position = point
+			get_tree().root.push_input(event, true)
+			await get_tree().process_frame
+		await get_tree().create_timer(.8).timeout
 	while is_instance_valid(game):
 		await get_tree().create_timer(0.5, true).timeout
 		var ads = game._ad_bonus_runtime()

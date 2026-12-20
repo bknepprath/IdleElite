@@ -67,8 +67,7 @@ static func paper_button_image(themed_color: Color, pressed: bool, disabled: boo
 	for y in range(texture_size.y):
 		for x in range(texture_size.x):
 			var point := Vector2(float(x) + 0.5, float(y) + 0.5)
-			if not contains(point, outer, 11.0):
-				continue
+			if not contains(point, outer, 11.0): continue
 			var pixel := themed_outline
 			if contains(point, inner, inner_radius):
 				pixel = fill
@@ -84,14 +83,33 @@ static func paper_button_image(themed_color: Color, pressed: bool, disabled: boo
 	return image
 
 
+# Rebuild with scripts/art/bake_activity_buttons.gd when the palette or drawing changes.
+const BUTTON_PAGE := "res://assets/content/ui/activity-buttons.res"
+const BUTTON_TYPE := &"ActivityButton"
+
+
+static func chunky_texture_key(color: Color, radius: int, pressed: bool, outline_color: Color) -> StringName:
+	return "b%s_%d_%d_%s" % [color.to_html(), radius, int(pressed), outline_color.to_html()]
+
+
 static func chunky_activity_button_style(color: Color, radius: int, margin: int, pressed: bool, active: bool, cache: Dictionary, ink: Color, blue: Color, can_create: Callable, create_texture: Callable, fallback_texture: Callable) -> StyleBoxTexture:
 	var outline_color := blue if active else ink
-	var key := "chunky:%s:%s:%s:%s:%s:%s" % [color.to_html(true), radius, margin, pressed, active, outline_color.to_html(true)]
+	var icon := chunky_texture_key(color, radius, pressed, outline_color)
+	var key := "chunky:%s:%d" % [icon, margin]
 	if cache.has(key):
 		return cache[key] as StyleBoxTexture
 	var style := StyleBoxTexture.new()
 	if can_create.call():
-		style.texture = _chunky_button_texture(color, radius, pressed, outline_color, create_texture)
+		if not cache.has(BUTTON_PAGE):
+			cache[BUTTON_PAGE] = load(BUTTON_PAGE) if ResourceLoader.exists(BUTTON_PAGE) else null
+		var page := cache[BUTTON_PAGE] as Theme
+		if page and page.has_icon(icon, BUTTON_TYPE):
+			style.texture = page.get_icon(icon, BUTTON_TYPE)
+		else:
+			# Keep new colors usable before the next bake.
+			var started := Time.get_ticks_usec()
+			style.texture = create_texture.call(chunky_button_image(color, radius, pressed, outline_color))
+			_note_main_thread_draw(started)
 	else:
 		style.texture = fallback_texture.call()
 	style.texture_margin_left = 21
@@ -104,88 +122,6 @@ static func chunky_activity_button_style(color: Color, radius: int, margin: int,
 	style.content_margin_bottom = max(7, margin - 8 - (2.5 if pressed else 0.0))
 	cache[key] = style
 	return style
-
-
-# A chunky texture is drawn pixel by pixel at four times its size and scaled
-# down: about a tenth of a second each on a desktop, on the frame that first
-# shows the button. The handful the game uses are drawn on a worker thread after
-# boot instead. One asked for before its image is ready is drawn on the spot, as
-# before. Textures do not depend on the theme, so they outlive a theme change.
-static var _chunky_textures := {}
-static var _chunky_images := {}
-static var _chunky_mutex := Mutex.new()
-static var _chunky_thread: Thread = null
-
-
-static func chunky_texture_key(color: Color, radius: int, pressed: bool, outline_color: Color) -> String:
-	return "%s:%s:%s:%s" % [_exact_color_key(color), radius, pressed, _exact_color_key(outline_color)]
-
-
-static func _chunky_button_texture(color: Color, radius: int, pressed: bool, outline_color: Color, create_texture: Callable) -> Texture2D:
-	var texture_key := chunky_texture_key(color, radius, pressed, outline_color)
-	if _chunky_textures.has(texture_key):
-		return _chunky_textures[texture_key] as Texture2D
-	finish_chunky_prewarm(false)
-	_chunky_mutex.lock()
-	var image := _chunky_images.get(texture_key, null) as Image
-	_chunky_images.erase(texture_key)
-	_chunky_mutex.unlock()
-	var draw_started_usec := Time.get_ticks_usec()
-	var drawn_here := image == null
-	if drawn_here:
-		image = chunky_button_image(color, radius, pressed, outline_color)
-	var texture := create_texture.call(image) as Texture2D
-	if drawn_here:
-		_note_main_thread_draw(draw_started_usec)
-	_chunky_textures[texture_key] = texture
-	return texture
-
-
-# specs: [{"color": Color, "radius": int, "pressed": bool, "outline": Color}, ...]
-static func prewarm_chunky_images(specs: Array) -> void:
-	if _chunky_thread != null or specs.is_empty():
-		return
-	if OS.has_feature("web"):
-		# A web build may have no threads. Its textures are drawn when first shown.
-		return
-	var pending: Array = []
-	for raw_spec in specs:
-		var spec := raw_spec as Dictionary
-		if not _chunky_textures.has(chunky_texture_key(spec["color"], int(spec["radius"]), bool(spec["pressed"]), spec["outline"])):
-			pending.append(spec.duplicate())
-	if pending.is_empty():
-		return
-	var thread := Thread.new()
-	if thread.start(_draw_chunky_images.bind(pending)) == OK:
-		_chunky_thread = thread
-
-
-static func _draw_chunky_images(specs: Array) -> void:
-	for raw_spec in specs:
-		var spec := raw_spec as Dictionary
-		var color: Color = spec["color"]
-		var outline: Color = spec["outline"]
-		var image := chunky_button_image(color, int(spec["radius"]), bool(spec["pressed"]), outline)
-		_chunky_mutex.lock()
-		_chunky_images[chunky_texture_key(color, int(spec["radius"]), bool(spec["pressed"]), outline)] = image
-		_chunky_mutex.unlock()
-
-
-# Joins the worker once it is done. With wait, blocks until it is.
-static func finish_chunky_prewarm(wait: bool) -> void:
-	if _chunky_thread == null:
-		return
-	if wait or not _chunky_thread.is_alive():
-		_chunky_thread.wait_to_finish()
-		_chunky_thread = null
-
-
-static func clear_chunky_cache() -> void:
-	finish_chunky_prewarm(true)
-	_chunky_mutex.lock()
-	_chunky_images.clear()
-	_chunky_mutex.unlock()
-	_chunky_textures.clear()
 
 
 static func chunky_button_image(color: Color, radius: int, pressed: bool, outline_color: Color) -> Image:
@@ -207,8 +143,7 @@ static func chunky_button_image(color: Color, radius: int, pressed: bool, outlin
 	for y in range(texture_size.y):
 		for x in range(texture_size.x):
 			var point := Vector2(float(x) + 0.5, float(y) + 0.5)
-			if not contains(point, outer, outer_radius):
-				continue
+			if not contains(point, outer, outer_radius): continue
 			var pixel := outline_color
 			if contains(point, inner, inner_radius):
 				var horizontal := absf((point.x - inner.get_center().x) / maxf(1.0, inner.size.x * 0.5))

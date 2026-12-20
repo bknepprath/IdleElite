@@ -1,5 +1,6 @@
 extends RefCounted
 
+const UiLayout = preload("res://scripts/ui/ui_layout.gd")
 static var symbol_clip_shader: Shader
 
 class SkillIconBadgeMask:
@@ -15,8 +16,7 @@ class SkillIconBadgeMask:
 			queue_redraw()
 
 	func _draw() -> void:
-		if fill_style == null or size.x <= 1.0 or size.y <= 1.0:
-			return
+		if fill_style == null or size.x <= 1.0 or size.y <= 1.0: return
 		draw_style_box(fill_style, Rect2(Vector2.ZERO, size))
 
 class SkillIconSymbolDraw:
@@ -29,9 +29,49 @@ class SkillIconSymbolDraw:
 			queue_redraw()
 
 	func _draw() -> void:
-		if texture == null or size.x <= 1.0 or size.y <= 1.0:
-			return
+		if texture == null or size.x <= 1.0 or size.y <= 1.0: return
 		draw_texture_rect(texture, Rect2(Vector2.ZERO, size), false)
+
+
+class LensClock extends Control:
+	var skill: String
+	var host
+	var time := ""
+	var icon: Texture2D
+	var pill := StyleBoxFlat.new()
+
+	func _init(game, id: String) -> void:
+		host = game
+		skill = id
+		name = "LensClock"
+		size = Vector2(214, 73)
+		position = Vector2((game.SKILL_DETAIL_ICON_SIZE.x - size.x) * 0.5, game.SKILL_DETAIL_ICON_SIZE.y - 38)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		pill.bg_color = Color("#153850")
+		pill.border_color = Color("#141414")
+		pill.set_border_width_all(7)
+		pill.set_corner_radius_all(36)
+		var lens = game._production_runtime().lens
+		lens.time_changed.connect(_update)
+		_update(id, lens.seconds_left(id))
+
+	func _update(id: String, seconds: int) -> void:
+		if skill != id: return
+		visible = seconds > 0
+		if not visible: return
+		if not icon: icon = host.visual_texture_cache._texture_or_visual_fallback(host.material_runtime.icon_path("lens"))
+		time = GameFormatting.countdown(seconds)
+		accessibility_name = "Medal XP boost, " + time
+		queue_redraw()
+
+	func _draw() -> void:
+		if not icon: return
+		draw_style_box(pill, Rect2(Vector2.ZERO, size))
+		draw_texture_rect(icon, Rect2(11, 5, 62, 62), false)
+		var font: Font = host.app_bold_font
+		var y := 0.5 * (size.y + font.get_ascent(52) - font.get_descent(52))
+		draw_string(font, Vector2(63, roundf(y)), time, HORIZONTAL_ALIGNMENT_CENTER, 134, 52, Color.WHITE)
 
 
 static func icon_path(skill_id: String) -> String:
@@ -56,6 +96,7 @@ static func detail_icon(host, skill_id: String) -> Control:
 	var icon := icon_badge(host, skill_id, ThemeStyles.skill_theme_color(skill_id, host.COLOR_BLUE), host.SKILL_DETAIL_ICON_SIZE, symbol_size(skill_id, detail_symbol_base_size), host.SKILL_DETAIL_ICON_BORDER_WIDTH)
 	icon.position.y = host.SKILL_DETAIL_ICON_Y_OFFSET
 	holder.add_child(icon)
+	holder.add_child(LensClock.new(host, skill_id))
 	return holder
 
 
@@ -109,10 +150,7 @@ static func fill_style(theme_color: Color, badge_size: Vector2) -> StyleBoxFlat:
 	style.border_color = Color.TRANSPARENT
 	style.set_border_width_all(0)
 	style.set_corner_radius_all(int(round(minf(badge_size.x, badge_size.y) * 0.16)))
-	style.content_margin_left = 0
-	style.content_margin_right = 0
-	style.content_margin_top = 0
-	style.content_margin_bottom = 0
+	UiLayout.content_margins(style, 0, 0, 0, 0)
 	return style
 
 
@@ -122,10 +160,7 @@ static func border_style(host, badge_size: Vector2, border_width := 6.0) -> Styl
 	style.border_color = host.COLOR_INK
 	style.set_border_width_all(int(round(border_width)))
 	style.set_corner_radius_all(int(round(minf(badge_size.x, badge_size.y) * 0.16)))
-	style.content_margin_left = 0
-	style.content_margin_right = 0
-	style.content_margin_top = 0
-	style.content_margin_bottom = 0
+	UiLayout.content_margins(style, 0, 0, 0, 0)
 	return style
 
 

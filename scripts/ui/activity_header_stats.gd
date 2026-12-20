@@ -1,5 +1,13 @@
 extends RefCounted
 
+const SYMBOLS := {
+	"xp": "res://assets/content/ui/infochip-symbol-xp-outlined.png",
+	"time": "res://assets/content/ui/infochip-symbol-time-outlined.png",
+	"stamina": "res://assets/content/ui/infochip-symbol-stamina-outlined.png",
+	"success": "res://assets/content/ui/infochip-symbol-rate-outlined.png",
+	"food": "res://assets/content/fishing/catch-icons/00-minnow-cutout.png",
+}
+
 # Authored source rectangles for static symbols, independent of animation frames.
 const REGIONS := {
 	"infochip-symbol-xp-outlined.png": Rect2(22,76,465,315),

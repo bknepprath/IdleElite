@@ -67,16 +67,12 @@ func begin_info(skill_id: String, action_id: String, stat_kind: String, card_key
 
 
 func route_input(event: InputEvent) -> bool:
-	if not action_stop_hold_active and not action_stop_hold_unloading:
-		return false
+	if not action_stop_hold_active and not action_stop_hold_unloading: return false
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and action_stop_hold_pointer_id >= 0:
 		return true
-	if event is InputEventMouseMotion and action_stop_hold_pointer_id >= 0:
-		return true
-	if event is InputEventScreenTouch and action_stop_hold_pointer_id < 0:
-		return true
-	if event is InputEventScreenDrag and action_stop_hold_pointer_id < 0:
-		return true
+	if event is InputEventMouseMotion and action_stop_hold_pointer_id >= 0: return true
+	if event is InputEventScreenTouch and action_stop_hold_pointer_id < 0: return true
+	if event is InputEventScreenDrag and action_stop_hold_pointer_id < 0: return true
 	if event is InputEventMouseMotion and action_stop_hold_active and action_stop_hold_pointer_id < 0:
 		var event_position := (event as InputEventMouseMotion).global_position
 		if _motion_is_scroll_drag(event_position):
@@ -84,8 +80,7 @@ func route_input(event: InputEvent) -> bool:
 			return false
 		if not action_stop_hold_armed:
 			return _handoff_to_swipe_if_needed(event_position)
-		if _cancel_if_pointer_left_start_circle(event_position):
-			return true
+		if _cancel_if_pointer_left_start_circle(event_position): return true
 		return true
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and action_stop_hold_pointer_id < 0:
 		if not event.pressed and action_stop_hold_active:
@@ -100,8 +95,7 @@ func route_input(event: InputEvent) -> bool:
 			return false
 		if not action_stop_hold_armed:
 			return _handoff_to_swipe_if_needed(event_position)
-		if _cancel_if_pointer_left_start_circle(event_position):
-			return true
+		if _cancel_if_pointer_left_start_circle(event_position): return true
 		return true
 	if event is InputEventScreenTouch and event.index == action_stop_hold_pointer_id:
 		if not event.pressed and action_stop_hold_active:
@@ -113,8 +107,7 @@ func route_input(event: InputEvent) -> bool:
 
 
 func process_action(delta: float) -> void:
-	if not action_stop_hold_active and not action_stop_hold_unloading:
-		return
+	if not action_stop_hold_active and not action_stop_hold_unloading: return
 	var card := host.action_cards.get(action_stop_hold_card_key, {}) as Dictionary
 	if action_stop_hold_kind == "action":
 		if host.running_skill_id != action_stop_hold_skill_id or host.running_action_id != action_stop_hold_action_id or host.running_action_id.is_empty():
@@ -135,7 +128,7 @@ func process_action(delta: float) -> void:
 			var hold_kind := action_stop_hold_kind
 			hide_ring()
 			if hold_kind == "action":
-				host._skill_swipe_activity_surface()._release_action_card_3d_press(card_key)
+				host.activity_card_feedback._release_action_card_3d_press(card_key)
 			clear_state()
 			if hold_kind == "action":
 				host._action_runtime()._stop_running_action(skill_id, action_id)
@@ -147,8 +140,7 @@ func process_action(delta: float) -> void:
 			cancel_action()
 			return
 		action_stop_hold_elapsed += delta
-		if action_stop_hold_elapsed < ACTION_STOP_HOLD_ARM_DELAY_SECONDS:
-			return
+		if action_stop_hold_elapsed < ACTION_STOP_HOLD_ARM_DELAY_SECONDS: return
 		var swipe = host._skill_swipe_activity_surface()
 		if swipe.skill_swipe_tracking and swipe.skill_swipe_horizontal:
 			# The finger is already swiping pages; this is not a hold on the card.
@@ -160,10 +152,10 @@ func process_action(delta: float) -> void:
 		# shifted with tracking switched off.
 		swipe._cancel_skill_swipe_feedback(true)
 		if action_stop_hold_kind == "action":
-			host._skill_swipe_activity_surface()._press_action_card_3d(action_stop_hold_card_key)
+			host.activity_card_feedback._press_action_card_3d(action_stop_hold_card_key)
 			show_ring(ThemeStyles.skill_theme_color(action_stop_hold_skill_id, host.COLOR_BLUE), action_stop_hold_position)
 		else:
-			host._skill_swipe_activity_surface()._press_activity_stat_box(action_stop_hold_card_key, action_stop_hold_stat_kind)
+			host.activity_card_feedback._press_activity_stat_box(action_stop_hold_card_key, action_stop_hold_stat_kind)
 			show_ring(ThemeStyles.skill_theme_color(action_stop_hold_skill_id, host.COLOR_BLUE), action_stop_hold_position, true)
 		return
 	action_stop_hold_elapsed += delta
@@ -181,7 +173,7 @@ func cancel_action() -> void:
 	var card_key := action_stop_hold_card_key
 	hide_ring()
 	if hold_kind == "action":
-		host._skill_swipe_activity_surface()._release_action_card_3d_press(card_key)
+		host.activity_card_feedback._release_action_card_3d_press(card_key)
 	clear_state()
 
 
@@ -201,17 +193,14 @@ func clear_state() -> void:
 
 
 func cancel_if_scroll_drag_event(event: InputEvent) -> bool:
-	if not action_stop_hold_active:
-		return false
+	if not action_stop_hold_active: return false
 	var event_position := Vector2.INF
 	if event is InputEventMouseMotion:
-		if action_stop_hold_pointer_id >= 0:
-			return false
+		if action_stop_hold_pointer_id >= 0: return false
 		event_position = (event as InputEventMouseMotion).global_position
 	elif event is InputEventScreenDrag:
 		var drag_event := event as InputEventScreenDrag
-		if drag_event.index != action_stop_hold_pointer_id:
-			return false
+		if drag_event.index != action_stop_hold_pointer_id: return false
 		event_position = drag_event.position
 	else:
 		return false
@@ -233,8 +222,7 @@ func show_ring(color: Color, ring_position: Vector2, question := false) -> void:
 
 
 func sync_ring(ring_position: Vector2, next_progress: float, next_unload: float, is_unloading: bool) -> void:
-	if is_queued_for_deletion():
-		return
+	if is_queued_for_deletion(): return
 	_update_position(ring_position)
 	set_progress(next_progress, next_unload, is_unloading)
 
@@ -269,8 +257,7 @@ func _handoff_to_swipe_if_needed(pointer_position: Vector2) -> bool:
 
 
 func _cancel_if_pointer_left_start_circle(pointer_position: Vector2) -> bool:
-	if _pointer_inside_start_circle(pointer_position):
-		return false
+	if _pointer_inside_start_circle(pointer_position): return false
 	cancel_action()
 	return true
 

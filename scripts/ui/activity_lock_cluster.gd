@@ -80,15 +80,13 @@ func setup(
 
 
 func set_unlock_level(next_level: int) -> void:
-	if uses_requirement_levels:
-		return
+	if uses_requirement_levels: return
 	for rig in rigs:
 		rig.set_unlock_level(next_level)
 
 
 func set_theme_color(next_theme_color: Color) -> void:
-	if uses_requirement_themes:
-		return
+	if uses_requirement_themes: return
 	for rig in rigs:
 		rig.set_theme_color(next_theme_color)
 
@@ -115,8 +113,7 @@ func set_requirement_states(requirement_states: Array) -> void:
 			met = bool(state.get("met", false))
 			dismissed = bool(state.get("dismissed", false))
 			rigs[index].set_unlock_progress(float(state.get("xp_progress", 0.0)))
-		if rigs[index].lock_state == ActivityLockRig.LOCK_STATE_DROPPING:
-			continue
+		if rigs[index].lock_state == ActivityLockRig.LOCK_STATE_DROPPING: continue
 		if dismissed:
 			rigs[index].set_lock_state(ActivityLockRig.LOCK_STATE_GONE)
 		else:
@@ -135,11 +132,9 @@ func consume_unlock_click() -> void:
 func pulse_requirement_states(requirement_states: Array) -> void:
 	for index in range(mini(requirement_states.size(), rigs.size())):
 		var raw_state = requirement_states[index]
-		if typeof(raw_state) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_state) != TYPE_DICTIONARY: continue
 		var state := raw_state as Dictionary
-		if bool(state.get("met", false)):
-			continue
+		if bool(state.get("met", false)): continue
 		rigs[index].unlock_impulse()
 
 
@@ -147,7 +142,7 @@ func reset_unlock_drop_animation() -> void:
 	unlock_drop_active = false
 	unlock_drop_tween = null
 	_set_ready_pulse(false)
-	if shared_chain_rig != null and is_instance_valid(shared_chain_rig):
+	if is_instance_valid(shared_chain_rig):
 		shared_chain_rig.reset_unlock_drop_animation()
 	for rig in rigs:
 		rig.reset_unlock_drop_animation()
@@ -157,7 +152,7 @@ func play_unlock_drop_animation() -> void:
 	unlock_drop_active = true
 	unlock_drop_tween = null
 	_set_ready_pulse(false)
-	if shared_chain_rig != null and is_instance_valid(shared_chain_rig):
+	if is_instance_valid(shared_chain_rig):
 		shared_chain_rig.play_unlock_drop_animation()
 		unlock_drop_tween = shared_chain_rig.unlock_drop_tween
 	for rig in rigs:
@@ -167,8 +162,7 @@ func play_unlock_drop_animation() -> void:
 
 
 func play_requirement_unlock_drop_animation(requirement_index: int) -> void:
-	if requirement_index < 0 or requirement_index >= rigs.size():
-		return
+	if requirement_index < 0 or requirement_index >= rigs.size(): return
 	unlock_drop_active = true
 	unlock_drop_tween = null
 	_set_ready_pulse(false)
@@ -178,8 +172,7 @@ func play_requirement_unlock_drop_animation(requirement_index: int) -> void:
 
 
 func set_requirement_lock_gone(requirement_index: int) -> void:
-	if requirement_index < 0 or requirement_index >= rigs.size():
-		return
+	if requirement_index < 0 or requirement_index >= rigs.size(): return
 	rigs[requirement_index].set_lock_state(ActivityLockRig.LOCK_STATE_GONE)
 	unlock_drop_active = false
 
@@ -189,14 +182,14 @@ func get_last_clicked_requirement_index() -> int:
 
 
 func handle_pointer_event(event: InputEvent) -> bool:
-	if active_rig != null and is_instance_valid(active_rig):
+	if is_instance_valid(active_rig):
 		if not _rig_accepts_input(active_rig):
 			active_rig = null
 		else:
 			var handled := active_rig.handle_pointer_event(event)
 			if handled:
 				_sync_cluster_motion_from(active_rig)
-			if _input_released(event):
+			if ModuleUiRuntime.press_event_is_release(event):
 				active_rig = null
 			return handled
 	for index in range(rigs.size() - 1, -1, -1):
@@ -211,8 +204,7 @@ func handle_pointer_event(event: InputEvent) -> bool:
 
 func pointer_over_lock_event(event: InputEvent) -> bool:
 	for rig in rigs:
-		if _rig_accepts_input(rig) and rig.pointer_over_lock_event(event):
-			return true
+		if _rig_accepts_input(rig) and rig.pointer_over_lock_event(event): return true
 	return false
 
 
@@ -225,25 +217,14 @@ func _input_pressed(event: InputEvent) -> bool:
 	return false
 
 
-func _input_released(event: InputEvent) -> bool:
-	if event is InputEventMouseButton:
-		var mouse_event := event as InputEventMouseButton
-		return mouse_event.button_index == MOUSE_BUTTON_LEFT and not mouse_event.pressed
-	if event is InputEventScreenTouch:
-		return not (event as InputEventScreenTouch).pressed
-	return false
-
-
 func _set_ready_pulse(active: bool) -> void:
-	if ready_pulse_active == active:
-		return
+	if ready_pulse_active == active: return
 	ready_pulse_active = active
 	if ready_pulse_tween != null and ready_pulse_tween.is_valid():
 		ready_pulse_tween.kill()
 	ready_pulse_tween = null
 	modulate = Color.WHITE
-	if not active:
-		return
+	if not active: return
 	ready_pulse_tween = create_tween()
 	ready_pulse_tween.set_loops()
 	ready_pulse_tween.tween_property(self, "modulate", Color(1.10, 1.10, 1.10, 1.0), 0.58).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -256,8 +237,7 @@ func _notification(what: int) -> void:
 
 
 func _process(_delta: float) -> void:
-	if shared_chain_rig == null or not is_instance_valid(shared_chain_rig):
-		return
+	if not is_instance_valid(shared_chain_rig): return
 	var source := _motion_source_rig()
 	if source != null:
 		_sync_cluster_motion_from(source)
@@ -266,9 +246,8 @@ func _process(_delta: float) -> void:
 
 
 func _layout_base() -> void:
-	if size.x <= 1.0 or size.y <= 1.0:
-		return
-	if shared_chain_rig != null and is_instance_valid(shared_chain_rig):
+	if size.x <= 1.0 or size.y <= 1.0: return
+	if is_instance_valid(shared_chain_rig):
 		shared_chain_rig.size = size
 		shared_chain_rig.scale = Vector2.ONE
 		shared_chain_rig.position = Vector2.ZERO
@@ -285,7 +264,7 @@ func _layout_base() -> void:
 		rig.pivot_offset = rig.size * 0.5
 		rig.position = center - rig.pivot_offset
 		rig._layout_base()
-	if shared_chain_rig != null and is_instance_valid(shared_chain_rig):
+	if is_instance_valid(shared_chain_rig):
 		_update_shared_chain_path()
 		_sync_cluster_motion_from(_motion_source_rig())
 
@@ -293,10 +272,8 @@ func _layout_base() -> void:
 func _normalized_requirements(requirements: Array, fallback_level: int, fallback_color: Color) -> Array:
 	var normalized := []
 	for raw_requirement in requirements:
-		if normalized.size() >= 5:
-			break
-		if typeof(raw_requirement) != TYPE_DICTIONARY:
-			continue
+		if normalized.size() >= 5: break
+		if typeof(raw_requirement) != TYPE_DICTIONARY: continue
 		var requirement := raw_requirement as Dictionary
 		normalized.append({
 			"level": maxi(1, int(requirement.get("level", fallback_level))),
@@ -351,12 +328,10 @@ func _layout_for_count(index: int, count: int) -> Dictionary:
 
 
 func _update_shared_chain_path() -> void:
-	if shared_chain_rig == null or not is_instance_valid(shared_chain_rig):
-		return
+	if not is_instance_valid(shared_chain_rig): return
 	var anchor_pairs := []
 	for rig in rigs:
-		if rig == null or not is_instance_valid(rig):
-			continue
+		if not is_instance_valid(rig): continue
 		var left_anchor := _cluster_closed_chain_anchor_for_rig(rig, -1)
 		var right_anchor := _cluster_closed_chain_anchor_for_rig(rig, 1)
 		var motion_offset := _cluster_chain_motion_offset_for_rig(rig)
@@ -407,8 +382,7 @@ func _cluster_chain_motion_offset_for_rig(rig: ActivityLockRig) -> Vector2:
 		return rig.lock_offset * rig.scale
 	if rig.click_shake_remaining > 0.0:
 		return rig.lock_offset * rig.scale * 0.72
-	if not shared_drag_active:
-		return Vector2.ZERO
+	if not shared_drag_active: return Vector2.ZERO
 	return rig.lock_offset * rig.scale
 
 
@@ -429,8 +403,7 @@ func _combo_chain_render_count(anchor_count: int) -> int:
 func _append_chain_curve(points: Array, start: Vector2, end: Vector2, point_count: int, sag: float) -> void:
 	var count := maxi(2, point_count)
 	for i in range(count):
-		if i == 0 and not points.is_empty():
-			continue
+		if i == 0 and not points.is_empty(): continue
 		var t := float(i) / float(count - 1)
 		var point := start.lerp(end, t)
 		point.y += sin(t * PI) * sag
@@ -524,28 +497,22 @@ func _on_rig_chain_moved(kind: String, intensity: float) -> void:
 
 
 func _on_rig_padlock_clicked(allow_padlock_events: bool, requirement_index: int) -> void:
-	if not allow_padlock_events:
-		return
+	if not allow_padlock_events: return
 	last_clicked_requirement_index = requirement_index
 	padlock_clicked.emit()
 
 
 func _on_rig_padlock_hovered(allow_padlock_events: bool) -> void:
-	if not allow_padlock_events:
-		return
+	if not allow_padlock_events: return
 	padlock_hovered.emit()
 
 
 func _motion_source_rig() -> ActivityLockRig:
-	if _rig_can_share_motion(active_rig) and active_rig.dragging_lock:
-		return active_rig
+	if _rig_can_share_motion(active_rig) and active_rig.dragging_lock: return active_rig
 	for rig in rigs:
-		if not _rig_can_share_motion(rig):
-			continue
-		if rig.dragging_lock:
-			return rig
-	if _shared_motion_source_can_settle():
-		return shared_motion_source
+		if not _rig_can_share_motion(rig): continue
+		if rig.dragging_lock: return rig
+	if _shared_motion_source_can_settle(): return shared_motion_source
 	return null
 
 
@@ -554,18 +521,14 @@ func _sync_cluster_motion_from(source: ActivityLockRig) -> void:
 	if not _rig_can_share_motion(source) or (not source.dragging_lock and not settling_from_drag):
 		_reset_shared_drag_motion(source)
 		return
-	if shared_chain_rig == null or not is_instance_valid(shared_chain_rig):
-		return
+	if not is_instance_valid(shared_chain_rig): return
 	shared_drag_active = true
 	shared_motion_source = source
 	shared_chain_rig.sync_shared_motion(Vector2.ZERO, Vector2.ZERO, 0.0)
 	for rig in rigs:
-		if rig == source or not is_instance_valid(rig):
-			continue
-		if rig.dragging_lock or rig.pressing_lock:
-			continue
-		if not _rig_can_share_motion(rig):
-			continue
+		if rig == source or not is_instance_valid(rig): continue
+		if rig.dragging_lock or rig.pressing_lock: continue
+		if not _rig_can_share_motion(rig): continue
 		var carried_offset := _chain_carried_lock_offset(source, rig)
 		rig.sync_shared_motion(carried_offset, source.lock_velocity * _chain_carried_velocity_ratio(source, rig), source.lock_rotation * 0.42)
 	_update_shared_chain_path()
@@ -574,22 +537,18 @@ func _sync_cluster_motion_from(source: ActivityLockRig) -> void:
 func _reset_shared_drag_motion(except_rig: ActivityLockRig = null) -> void:
 	shared_drag_active = false
 	shared_motion_source = null
-	if shared_chain_rig != null and is_instance_valid(shared_chain_rig):
+	if is_instance_valid(shared_chain_rig):
 		shared_chain_rig.sync_shared_motion(Vector2.ZERO, Vector2.ZERO, 0.0)
 	for rig in rigs:
-		if rig == except_rig or not is_instance_valid(rig):
-			continue
-		if rig.dragging_lock or rig.pressing_lock:
-			continue
+		if rig == except_rig or not is_instance_valid(rig): continue
+		if rig.dragging_lock or rig.pressing_lock: continue
 		rig.sync_shared_motion(Vector2.ZERO, Vector2.ZERO, 0.0)
 	_update_shared_chain_path()
 
 
 func _shared_motion_source_can_settle() -> bool:
-	if shared_motion_source == null or not is_instance_valid(shared_motion_source):
-		return false
-	if not _rig_can_share_motion(shared_motion_source):
-		return false
+	if not is_instance_valid(shared_motion_source): return false
+	if not _rig_can_share_motion(shared_motion_source): return false
 	return shared_motion_source.physics_active or shared_motion_source.lock_offset.length() > 0.375 or shared_motion_source.lock_velocity.length() > 2.0
 
 
@@ -612,16 +571,14 @@ func _chain_carried_influence(source: ActivityLockRig, target: ActivityLockRig) 
 
 
 func _rig_can_share_motion(rig: ActivityLockRig) -> bool:
-	if rig == null or not is_instance_valid(rig):
-		return false
+	if not is_instance_valid(rig): return false
 	if rig.unlock_drop_active or str(rig.lock_state) == ActivityLockRig.LOCK_STATE_DROPPING or str(rig.lock_state) == ActivityLockRig.LOCK_STATE_GONE:
 		return false
 	return true
 
 
 func _rig_accepts_input(rig: ActivityLockRig) -> bool:
-	if rig == null or not is_instance_valid(rig) or not rig.visible:
-		return false
+	if not is_instance_valid(rig) or not rig.visible: return false
 	if str(rig.lock_state) == ActivityLockRig.LOCK_STATE_DROPPING or str(rig.lock_state) == ActivityLockRig.LOCK_STATE_GONE:
 		return false
 	return true

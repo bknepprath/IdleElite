@@ -7,12 +7,6 @@ const TOTAL_LEVEL_TARGETS := [25, 50, 100, 150, 250, 375, 495]
 const CUMULATIVE_TARGETS := [10, 25, 50, 100, 250, 500, 1000]
 const TIER_COUNT_STEP := 5
 const ACTIVITY_TIER_SIZE := 10
-const TIER_SUPPORT_GOALS := [
-	{"medal": "Bronze", "medal_level": 1, "stat": "accuracy", "amount": 5.0},
-	{"medal": "Silver", "medal_level": 2, "stat": "stamina", "amount": 0.04},
-	{"medal": "Gold", "medal_level": 3, "stat": "time", "amount": 0.05}
-]
-
 const ACTIVITY_CRIT_ACHIEVEMENT_CHANCE_MULT := 0.01
 const _MEDAL_BUFF_STAMINA_SOFT_CAP := 0.72
 const _MEDAL_BUFF_TIME_SOFT_CAP := 0.62
@@ -45,8 +39,7 @@ static func skill_medal_counts(host: Node, skill_id: String) -> Dictionary:
 
 
 static func skill_medal_max_stamina_bonus(host: Node, skill_id: String) -> int:
-	if skill_id.is_empty():
-		return 0
+	if skill_id.is_empty(): return 0
 	return int(floor(float(skill_medal_counts(host, skill_id).get("earned", 0)) / 3.0))
 
 
@@ -86,8 +79,7 @@ static func most_impressive_activity(host: Node) -> Dictionary:
 		for action in actions:
 			var action_id := str(action.get("id", ""))
 			var level := MasteryState.level(host.mastery, host._action_key(skill_id, action_id))
-			if level <= 0:
-				continue
+			if level <= 0: continue
 			var seconds_required := float(action.get("seconds", 1.0)) * ceilf(float(MasteryState.xp_for_level(level)) / MasteryState.xp_reward(action))
 			if seconds_required > best_score or (is_equal_approx(seconds_required, best_score) and level > best_level):
 				best_score = seconds_required
@@ -111,26 +103,33 @@ static func global_medal_buff_lines(host: Node) -> String:
 
 static func active_global_buff_lines(host: Node) -> Array:
 	var lines := []
+	for buff in active_global_buffs(host):
+		lines.append("%s %s" % [buff.amount, buff.name])
+	return lines
+
+
+static func active_global_buffs(host: Node) -> Array:
+	var buffs := []
 	var stamina_bonus := int(round(global_reward_bonus(host, "max_stamina")))
 	var xp_bonus := int(round((global_reward_bonus(host, "xp_mult") + host._ad_bonus_runtime().xp_multiplier()) * 100.0))
 	var speed_bonus := int(round((global_reward_bonus(host, "speed_mult") + host._ad_bonus_runtime().speed_multiplier()) * 100.0))
 	var success_bonus := int(round(global_reward_bonus(host, "success_bonus")))
 	var crit_bonus := global_reward_bonus(host, "crit_chance_mult") * 100.0
 	if stamina_bonus > 0:
-		lines.append("+%s max stamina" % stamina_bonus)
+		buffs.append({"icon": "stamina", "name": "max stamina", "amount": "+%s" % stamina_bonus})
 	if xp_bonus > 0:
-		lines.append("+%s%% XP" % xp_bonus)
+		buffs.append({"icon": "xp", "name": "XP", "amount": "+%s%%" % xp_bonus})
 	if speed_bonus > 0:
-		lines.append("+%s%% speed" % speed_bonus)
+		buffs.append({"icon": "time", "name": "speed", "amount": "+%s%%" % speed_bonus})
 	if success_bonus > 0:
-		lines.append("+%s%% success" % success_bonus)
+		buffs.append({"icon": "rate", "name": "success", "amount": "+%s%%" % success_bonus})
 	if crit_bonus > 0.0:
-		lines.append("+%s%% crit chance" % GameFormatting.percent_points(crit_bonus))
+		buffs.append({"icon": "crit", "name": "crit chance", "amount": "+%s%%" % GameFormatting.percent_points(crit_bonus)})
 	var firepit_regen_bonus: float = host._passive_modules_runtime().firepit_stamina_regen_bonus("woodcutting", host._unix_now())
 	if firepit_regen_bonus > 0.0:
-		var now: int = host._unix_now()
-		lines.append(host._passive_modules_runtime().firepit_comfort_text(host._passive_modules_runtime().firepit_heat_tier(now)))
-	return lines
+		buffs.append({"icon": "firepit", "name": "Woodcutting stamina regen",
+			"amount": "+%s%%" % GameFormatting.percent_points(firepit_regen_bonus * 100.0)})
+	return buffs
 
 
 static func all_medal_tier_counts(host: Node) -> Array:
@@ -179,8 +178,7 @@ static func mastery_actions_for_skill(host: Node, skill_id: String) -> Array:
 	var actions := []
 	for action in host.actions_by_skill.get(skill_id, []):
 		var action_data := action as Dictionary
-		if not MasteryState.action_has_mastery(host, action_data):
-			continue
+		if not MasteryState.action_has_mastery(host, action_data): continue
 		actions.append(action_data)
 	return actions
 
@@ -222,16 +220,13 @@ static func action_medal_records(host: Node) -> Array:
 	var records := []
 	for skill_def in host.skill_defs:
 		var skill_id := str((skill_def as Dictionary).get("id", ""))
-		if skill_id.is_empty():
-			continue
+		if skill_id.is_empty(): continue
 		for raw_action in mastery_actions_for_skill(host, skill_id):
 			var action := raw_action as Dictionary
 			var action_id := str(action.get("id", ""))
-			if action_id.is_empty():
-				continue
+			if action_id.is_empty(): continue
 			var current_level: int = MasteryState.level(host.mastery, host._action_key(skill_id, action_id))
-			if current_level <= 0:
-				continue
+			if current_level <= 0: continue
 			records.append({
 				"skill_id": skill_id,
 				"action_id": action_id,
@@ -279,8 +274,7 @@ static func _build_visible_fast_milestones(context: Dictionary) -> Array:
 
 
 static func _total_level_milestone_medal(target: int, max_total: int, max_level: int) -> int:
-	if max_total <= 0:
-		return 1
+	if max_total <= 0: return 1
 	var scaled := int(ceil(float(target) / float(max_total) * float(max_level)))
 	return clampi(scaled, 1, max_level)
 
@@ -291,10 +285,8 @@ static func _append_total_level_milestones(milestone_list: Array, context: Dicti
 	var max_mastery_level := int(context.get("max_mastery_level", 1))
 	for target in TOTAL_LEVEL_TARGETS:
 		var target_int := int(target)
-		if max_total_level < target_int and total_level < target_int:
-			continue
-		if first_incomplete_only and total_level >= target_int:
-			continue
+		if max_total_level < target_int and total_level < target_int: continue
+		if first_incomplete_only and total_level >= target_int: continue
 		milestone_list.append({
 			"id": "total-level-%s" % target_int,
 			"chain_key": "total-level",
@@ -310,14 +302,12 @@ static func _append_total_level_milestones(milestone_list: Array, context: Dicti
 			"medal_level": _total_level_milestone_medal(target_int, max_total_level, max_mastery_level),
 			"accent": "#f4bf35"
 		})
-		if first_incomplete_only:
-			break
+		if first_incomplete_only: break
 
 
 static func _append_action_medal_log_milestones(milestone_list: Array, context: Dictionary) -> void:
 	for raw_record in (context.get("action_medal_records", []) as Array):
-		if typeof(raw_record) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_record) != TYPE_DICTIONARY: continue
 		var record := raw_record as Dictionary
 		var current_level := int(record.get("current_level", 0))
 		for medal_level in range(1, current_level + 1):
@@ -350,10 +340,8 @@ static func _append_tier_count_milestones(milestone_list: Array, context: Dictio
 		var tier := tier_index + 1
 		var target := _tier_count_target(tier)
 		var current := int(tier_counts[tier_index])
-		if total_activity_count < target and current < target:
-			continue
-		if first_incomplete_only and current >= target:
-			continue
+		if total_activity_count < target and current < target: continue
+		if first_incomplete_only and current >= target: continue
 		var medal_name := _medal_name(context, tier)
 		milestone_list.append({
 			"id": "tier-count-%s-%s" % [tier, target],
@@ -371,8 +359,7 @@ static func _append_tier_count_milestones(milestone_list: Array, context: Dictio
 			"medal_level": tier,
 			"accent": _medal_accent(context, tier)
 		})
-		if first_incomplete_only:
-			break
+		if first_incomplete_only: break
 
 
 static func _append_cumulative_medal_milestones(milestone_list: Array, context: Dictionary, first_incomplete_only: bool) -> void:
@@ -381,10 +368,8 @@ static func _append_cumulative_medal_milestones(milestone_list: Array, context: 
 	var cumulative_possible := int(total_counts.get("possible", 0))
 	for target in CUMULATIVE_TARGETS:
 		var target_int := int(target)
-		if cumulative_possible < target_int and cumulative < target_int:
-			continue
-		if first_incomplete_only and cumulative >= target_int:
-			continue
+		if cumulative_possible < target_int and cumulative < target_int: continue
+		if first_incomplete_only and cumulative >= target_int: continue
 		milestone_list.append({
 			"id": "cumulative-%s" % target_int,
 			"chain_key": "cumulative-medals",
@@ -400,8 +385,7 @@ static func _append_cumulative_medal_milestones(milestone_list: Array, context: 
 			"medal_level": 1,
 			"accent": "#f4bf35"
 		})
-		if first_incomplete_only:
-			break
+		if first_incomplete_only: break
 
 
 static func _append_crit_milestones(milestone_list: Array, context: Dictionary, first_incomplete_only: bool) -> void:
@@ -411,8 +395,7 @@ static func _append_crit_milestones(milestone_list: Array, context: Dictionary, 
 	var crit_reward_amount := float(context.get("crit_reward_amount", 0.0))
 	if not first_incomplete_only or not crit_seen:
 		milestone_list.append(_crit_milestone("activity-crit", "Critical Success", "Land your first CRIT!!", crit_reward_text, crit_reward_amount, crit_seen, 1, "#67b8ff", "Your first CRIT!", "Lucky roll: that activity earned 3x XP."))
-	if first_incomplete_only and not crit_seen:
-		return
+	if first_incomplete_only and not crit_seen: return
 	if not first_incomplete_only or not mega_crit_seen:
 		milestone_list.append(_crit_milestone("activity-mega-crit", "Mega Critical Success", "Land your first MEGA CRIT!!!!", crit_reward_text, crit_reward_amount, mega_crit_seen, 2, "#fff052", "Your first MEGA CRIT!", "Super lucky roll: that activity earned 9x XP."))
 
@@ -485,13 +468,11 @@ static func _tier_count_reward_text(tier: int) -> String:
 
 static func normalized_seen_ids(value: Variant) -> Dictionary:
 	var seen_ids := {}
-	if typeof(value) != TYPE_DICTIONARY:
-		return seen_ids
+	if typeof(value) != TYPE_DICTIONARY: return seen_ids
 	var source := value as Dictionary
 	for raw_id in source.keys():
 		var id := str(raw_id)
-		if id.is_empty() or not bool(source.get(raw_id, false)):
-			continue
+		if id.is_empty() or not bool(source.get(raw_id, false)): continue
 		seen_ids[id] = true
 	return seen_ids
 
@@ -533,12 +514,10 @@ static func newly_completed_fast(host: Node, before: Dictionary) -> Array:
 static func newly_completed(milestones: Array, before: Dictionary) -> Array:
 	var unlocked := []
 	for raw_achievement in milestones:
-		if typeof(raw_achievement) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_achievement) != TYPE_DICTIONARY: continue
 		var achievement := raw_achievement as Dictionary
 		var id := str(achievement.get("id", ""))
-		if id.is_empty() or not is_completed_public(achievement):
-			continue
+		if id.is_empty() or not is_completed_public(achievement): continue
 		if not bool(before.get(id, false)):
 			unlocked.append(achievement)
 	return unlocked
@@ -546,8 +525,7 @@ static func newly_completed(milestones: Array, before: Dictionary) -> Array:
 
 static func mark_completed_seen_ids(milestones: Array, seen_ids: Dictionary, excluded_ids: Array = []) -> void:
 	for raw_achievement in milestones:
-		if typeof(raw_achievement) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_achievement) != TYPE_DICTIONARY: continue
 		var achievement := raw_achievement as Dictionary
 		var id := str(achievement.get("id", ""))
 		if id.is_empty() or excluded_ids.has(id) or not is_completed_public(achievement):
@@ -558,16 +536,14 @@ static func mark_completed_seen_ids(milestones: Array, seen_ids: Dictionary, exc
 static func reward_bonus(milestones: Array, stat: String, skill_id := "") -> float:
 	var total := 0.0
 	for raw_achievement in milestones:
-		if typeof(raw_achievement) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_achievement) != TYPE_DICTIONARY: continue
 		var achievement := raw_achievement as Dictionary
 		if not bool(achievement.get("completed", false)) or str(achievement.get("reward_stat", "")) != stat:
 			continue
 		var reward_skill_id := str(achievement.get("reward_skill_id", ""))
 		if not skill_id.is_empty() and not reward_skill_id.is_empty() and reward_skill_id != skill_id:
 			continue
-		if skill_id.is_empty() and not reward_skill_id.is_empty():
-			continue
+		if skill_id.is_empty() and not reward_skill_id.is_empty(): continue
 		total += float(achievement.get("reward_amount", 0.0))
 	return total
 
@@ -596,8 +572,7 @@ static func global_medal_tier_unlocked(host: Node, level: int) -> bool:
 		var entry = host.mastery[raw_key]
 		# Most saved activities have no medal. Reject those before resolving
 		# action definitions and mastery eligibility for every global stat.
-		if typeof(entry) != TYPE_DICTIONARY or int(entry.get("level", 0)) < level:
-			continue
+		if typeof(entry) != TYPE_DICTIONARY or int(entry.get("level", 0)) < level: continue
 		var parts := str(raw_key).split(":", false, 1)
 		if parts.size() != 2 or not MasteryState.action_has_mastery(host, host._action_data(parts[0], parts[1])):
 			continue
@@ -625,8 +600,7 @@ static func new_global_medal_buff_messages(host: Node, old_level: int, new_level
 static func global_medal_tier_bonus_text(host: Node, level: int) -> String:
 	for buff in MasteryState.GLOBAL_MEDAL_BUFFS:
 		var buff_def := buff as Dictionary
-		if int(buff_def.get("level", 0)) != level:
-			continue
+		if int(buff_def.get("level", 0)) != level: continue
 		var stat := str(buff_def.get("stat", ""))
 		var amount := float(buff_def.get("amount", 0.0))
 		if stat == "max_stamina":
@@ -657,32 +631,94 @@ static func action_tier(host: Node, action: Dictionary) -> int:
 	return int(floor(float(level - 1) / float(ACTIVITY_TIER_SIZE))) + 1
 
 
+# Count earned medals rather than requiring the same rank on every activity.
+# The catalog fixes each rank's price. New activities can earn medals without
+# moving an existing player's finish line, including repeatable recipes.
+static func _tier_summary(host: Node, skill_id: String) -> Dictionary:
+	var key := "tier_summary:" + skill_id
+	var version: int = host._action_runtime().stat_cache_version
+	var cached: Dictionary = host.reward_bonus_cache.get(key, {})
+	if cached.get("version", -1) == version:
+		return cached
+	var rules: Dictionary = host.activity_data_catalog.tier_medals
+	var prices: Array = rules.get("medals_per_rank", {}).get(skill_id, [])
+	var tiers := {}
+	var bonuses := {}
+	for i in prices.size():
+		tiers[i + 1] = {"earned": 0, "step": int(prices[i]), "target": mini(i + 2, prices.size())}
+		bonuses[i + 1] = {}
+	var seen := {}
+	for action: Dictionary in mastery_actions_for_skill(host, skill_id):
+		var tier := action_tier(host, action)
+		if not tiers.has(tier): continue
+		var id := _mastery_action_id_for_action(host, skill_id, action)
+		if id.is_empty() or seen.has(id): continue
+		seen[id] = true
+		var level := MasteryState.level(host.mastery, host._action_key(skill_id, id))
+		tiers[tier].earned += clampi(level, 0, host.MASTERY_MAX_LEVEL)
+	var mastery := 0.0
+	var support_steps: Array = rules.post_gold_basis_points
+	var per_rank := float(rules.mastery_per_rank_above_gold)
+	for tier in tiers:
+		var row: Dictionary = tiers[tier]
+		var step := maxi(1, int(row.step))
+		row.possible = step * host.MASTERY_MAX_LEVEL
+		row.rank = mini(host.MASTERY_MAX_LEVEL, floori(float(row.earned) / step))
+		# One lap per banner rank. Count the full final lap even when extra
+		# activities put the player above the original medal price.
+		row.lap = step if row.rank == host.MASTERY_MAX_LEVEL else int(row.earned) % step
+		var above_gold := maxi(0, int(row.rank) - 3)
+		# Platinum returns to perk one. Keep these in integer hundredths so
+		# even the last +0.01 advances exactly one stat, without drift.
+		var extra_bp := [0, 0, 0]
+		for i in above_gold:
+			extra_bp[i % 3] += int(support_steps[i])
+		row.extra_bp = extra_bp
+		row.next_perk = int(row.rank) % 3 if row.rank < host.MASTERY_MAX_LEVEL else -1
+		row.next_bp = int(support_steps[above_gold]) if row.rank >= 3 and row.next_perk >= 0 else 0
+		# Preserve the existing skill-wide XP at every completed rank, now
+		# earned proportionally by individual medals rather than a second perk.
+		var excess := clampi(int(row.earned) - 3 * step, 0, int(row.possible) - 3 * step)
+		row.mastery = per_rank * float(excess) / step
+		var target: Dictionary = bonuses[row.target]
+		for raw: Dictionary in host.activity_data_catalog.tier_support_goals:
+			if row.rank < int(raw.medal_level): continue
+			var last: bool = tier == row.target
+			# Some skills continue into arenas without a medal banner. Keep
+			# their next-tier benefits when adding rewards to the final banner.
+			if last:
+				if not bonuses.has(tier + 1): bonuses[tier + 1] = {}
+				var overflow := _tier_goal(skill_id, false, raw, extra_bp)
+				bonuses[tier + 1][overflow.stat] = float(overflow.amount)
+			var goal := _tier_goal(skill_id, last, raw, extra_bp)
+			var stat := str(goal.stat)
+			target[stat] = float(target.get(stat, 0.0)) + float(goal.amount)
+			if stat == "mastery": row.mastery += float(goal.amount)
+		mastery += float(row.mastery)
+	var summary := {"version": version, "tiers": tiers, "bonuses": bonuses, "mastery": mastery}
+	host.reward_bonus_cache[key] = summary
+	return summary
+
+
+static func _tier_goal(skill_id: String, last: bool, raw: Dictionary, extra_bp: Array) -> Dictionary:
+	var goal := raw.duplicate()
+	if last and raw.has("final_stat"):
+		goal.stat = raw.final_stat
+		goal.amount = raw.final_amount
+	elif skill_id == "fishing":
+		goal.stat = raw.get("fishing_stat", raw.stat)
+	# Success is expressed in percentage points. Other stats are fractions.
+	var index := int(raw.medal_level) - 1
+	goal.amount = float(goal.amount) + float(extra_bp[index]) / (100.0 if goal.stat == "accuracy" else 10000.0)
+	return goal
+
+
 static func tier_medal_counts(host: Node, skill_id: String, tier: int) -> Dictionary:
-	var cache_key := "tier_medal_counts:%s:%s:%s" % [host._action_runtime().stat_cache_version, skill_id, tier]
-	if host.reward_bonus_cache.has(cache_key): return host.reward_bonus_cache[cache_key]
-	var earned := 0
-	var possible := 0
-	var gold_plus := 0
-	var actions := 0
-	var medal_tiers := []
-	for _i in range(host.MASTERY_MAX_LEVEL):
-		medal_tiers.append(0)
-	for action in playable_actions_for_medal_buffs(host, skill_id):
-		var action_data := action as Dictionary
-		if action_tier(host, action_data) != tier:
-			continue
-		actions += 1
-		possible += host.MASTERY_MAX_LEVEL
-		var medal_level := clampi(_mastery_level_for_action(host, skill_id, action_data), 0, host.MASTERY_MAX_LEVEL)
-		earned += medal_level
-		if medal_level >= 3:
-			gold_plus += 1
-		for medal_tier in range(1, host.MASTERY_MAX_LEVEL + 1):
-			if medal_level >= medal_tier:
-				medal_tiers[medal_tier - 1] = int(medal_tiers[medal_tier - 1]) + 1
-	var counts := {"actions": actions, "earned": earned, "possible": possible, "gold_plus": gold_plus, "tiers": medal_tiers}
-	host.reward_bonus_cache[cache_key] = counts
-	return counts
+	return _tier_summary(host, skill_id).tiers.get(tier, {})
+
+
+static func tier_mastery_bonus(host: Node, skill_id: String) -> float:
+	return float(_tier_summary(host, skill_id).mastery)
 
 
 static func _mastery_level_for_action(host: Node, skill_id: String, action: Dictionary) -> int:
@@ -692,40 +728,28 @@ static func _mastery_level_for_action(host: Node, skill_id: String, action: Dict
 
 static func _mastery_action_id_for_action(host: Node, skill_id: String, action: Dictionary) -> String:
 	var action_id := str(action.get("id", ""))
-	if action_id.is_empty():
-		return action_id
+	if action_id.is_empty(): return action_id
 	if host._fishing_rework_active_for_skill(skill_id) and not host._is_event_action(action):
 		return host.fishing_runtime.mastery_action_id(action_id, host.fishing_runtime.FISHING_TOOL_LOCATION_ACTIONS, Callable(host._fishing_ui_surface(), "_fishing_location_thumbnail_path"))
 	return action_id
 
 
 static func tier_support_bonus(host: Node, skill_id: String, target_tier: int, stat: String) -> float:
-	if target_tier <= 1:
-		return 0.0
-	var total := 0.0
-	for raw_goal in tier_support_goals(host, skill_id, target_tier - 1):
-		var goal := raw_goal as Dictionary
-		if bool(goal.get("completed", false)) and str(goal.get("stat", "")) == stat:
-			total += float(goal.get("amount", 0.0))
-	return total
+	var summary := _tier_summary(host, skill_id)
+	# The last banner also supports all later arenas with no medal activities.
+	var index := mini(target_tier, summary.tiers.size() + 1)
+	return float(summary.bonuses.get(index, {}).get(stat, 0.0))
 
 
 static func tier_support_goals(host: Node, skill_id: String, source_tier: int) -> Array:
-	return tier_support_goals_from_counts(tier_medal_counts(host, skill_id, source_tier), source_tier + 1)
-
-
-static func tier_support_goals_from_counts(counts: Dictionary, target_tier: int) -> Array:
+	var row := tier_medal_counts(host, skill_id, source_tier)
 	var goals := []
-	var action_count := maxi(0, int(counts.get("actions", 0)))
-	var medal_tiers: Array = counts.get("tiers", [])
-	for raw_goal in TIER_SUPPORT_GOALS:
-		var goal := (raw_goal as Dictionary).duplicate()
-		var medal_level := int(goal.get("medal_level", 0))
-		var earned := int(medal_tiers[medal_level - 1]) if medal_level > 0 and medal_tiers.size() >= medal_level else 0
-		goal["earned"] = earned
-		goal["possible"] = action_count
-		goal["completed"] = action_count > 0 and earned >= action_count
-		goal["reward_text"] = _tier_threshold_bonus_text(goal, target_tier)
+	if row.is_empty(): return goals
+	for raw: Dictionary in host.activity_data_catalog.tier_support_goals:
+		var goal := _tier_goal(skill_id, source_tier == row.target, raw, row.extra_bp)
+		goal.up_next = int(goal.medal_level) - 1 == int(row.next_perk)
+		goal.possible = int(row.step) * int(goal.medal_level)
+		goal.completed = row.earned >= goal.possible
 		goals.append(goal)
 	return goals
 
@@ -742,22 +766,9 @@ static func activity_tier_accuracy_bonus(host: Node, skill_id: String, action: D
 	return clampf(tier_support_bonus(host, skill_id, action_tier(host, action), "accuracy"), 0.0, 35.0)
 
 
-static func _tier_threshold_bonus_text(threshold: Dictionary, target_tier: int) -> String:
-	var stat := str(threshold.get("stat", ""))
-	var amount := float(threshold.get("amount", 0.0))
-	if stat == "accuracy":
-		return "+%s%% T%s accuracy" % [GameFormatting.percent_points(amount), target_tier]
-	if stat == "stamina":
-		return "-%s%% T%s stamina cost" % [GameFormatting.percent_points(amount * 100.0), target_tier]
-	if stat == "time":
-		return "-%s%% T%s time" % [GameFormatting.percent_points(amount * 100.0), target_tier]
-	return "T%s support" % target_tier
-
-
 static func activity_medal_buff_total(host: Node, skill_id: String, action: Dictionary, effect: String) -> float:
 	var action_id := str(action.get("id", ""))
-	if skill_id.is_empty() or action_id.is_empty():
-		return 0.0
+	if skill_id.is_empty() or action_id.is_empty(): return 0.0
 	var event_level_key := str(host.activity_data_catalog.activity_action_display_sort_level(action)) if host._is_event_action(action) else "0"
 	var cache_key := "%s|%s|%s|%s|%s" % [host._action_runtime().stat_cache_version, skill_id, action_id, effect, event_level_key]
 	if host.activity_medal_buff_total_cache.has(cache_key):
@@ -785,22 +796,17 @@ static func activity_medal_buff_contributions(host: Node, skill_id: String, acti
 
 static func _medal_buff_contributions(playable_actions: Array, target_index: int, effect: String, mastery_level: Callable, max_level: int) -> Array:
 	var results := []
-	if target_index < 0:
-		return results
+	if target_index < 0: return results
 	for i in range(playable_actions.size()):
-		if i == target_index:
-			continue
+		if i == target_index: continue
 		var distance := target_index - i
 		var per_tier := _medal_buff_per_tier(distance, effect)
-		if per_tier <= 0.0:
-			continue
+		if per_tier <= 0.0: continue
 		var source_action := playable_actions[i] as Dictionary
 		var source_action_id := str(source_action.get("id", ""))
-		if source_action_id.is_empty():
-			continue
+		if source_action_id.is_empty(): continue
 		var medal_tier := clampi(int(mastery_level.call(source_action_id)), 0, max_level)
-		if medal_tier <= 0:
-			continue
+		if medal_tier <= 0: continue
 		results.append({
 			"source_id": source_action_id,
 			"source_name": str(source_action.get("name", source_action_id.capitalize())),
@@ -826,8 +832,7 @@ static func _medal_buff_total(contributions: Array, effect: String) -> float:
 
 
 static func _medal_buff_soft_cap(amount: float, cap: float) -> float:
-	if amount <= 0.0 or cap <= 0.0:
-		return 0.0
+	if amount <= 0.0 or cap <= 0.0: return 0.0
 	return cap * (1.0 - exp(-amount / cap))
 
 
@@ -838,16 +843,12 @@ static func _medal_buff_per_tier(distance: int, effect: String) -> float:
 			# one starter medal an accuracy bonus for the entire skill.
 			return {1: 0.5, 2: 0.3, 3: 0.1}.get(distance, 0.0)
 		if effect == "stamina" or effect == "time":
-			if distance == 1:
-				return 0.012
-			if distance == 2:
-				return 0.006
-			if distance == 3:
-				return 0.003
+			if distance == 1: return 0.012
+			if distance == 2: return 0.006
+			if distance == 3: return 0.003
 		return 0.0
 	if distance < 0:
-		if effect != "stamina" and effect != "accuracy":
-			return 0.0
+		if effect != "stamina" and effect != "accuracy": return 0.0
 		var prior_distance := -distance
 		if prior_distance >= 1 and prior_distance <= 5:
 			var prior_percent := float(6 - prior_distance) * 0.1
@@ -860,14 +861,11 @@ static func playable_actions_for_medal_buffs(host: Node, skill_id: String) -> Ar
 		return host.playable_medal_buff_actions_cache[skill_id] as Array
 	var playable_actions := []
 	for raw_action in host.actions_by_skill.get(skill_id, []):
-		if typeof(raw_action) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_action) != TYPE_DICTIONARY: continue
 		var action := raw_action as Dictionary
 		if bool(action.get("production_tier_perks_exempt",false)): continue
-		if not MasteryState.action_has_mastery(host, action):
-			continue
-		if str(action.get("id", "")).is_empty():
-			continue
+		if not MasteryState.action_has_mastery(host, action): continue
+		if str(action.get("id", "")).is_empty(): continue
 		playable_actions.append(action)
 	host.playable_medal_buff_actions_cache[skill_id] = playable_actions
 	return playable_actions
@@ -876,8 +874,7 @@ static func playable_actions_for_medal_buffs(host: Node, skill_id: String) -> Ar
 static func playable_actions_for_medal_buffs_including_event(host: Node, skill_id: String, event_action: Dictionary) -> Array:
 	var playable_actions := (playable_actions_for_medal_buffs(host, skill_id) as Array).duplicate()
 	var event_id := str(event_action.get("id", ""))
-	if event_id.is_empty():
-		return playable_actions
+	if event_id.is_empty(): return playable_actions
 	var index := playable_action_index(playable_actions, event_id)
 	if index >= 0:
 		playable_actions[index] = event_action
@@ -899,16 +896,14 @@ static func playable_action_index_cached(host: Node, skill_id: String, playable_
 static func playable_action_index(playable_actions: Array, action_id: String) -> int:
 	for i in range(playable_actions.size()):
 		var action := playable_actions[i] as Dictionary
-		if str(action.get("id", "")) == action_id:
-			return i
+		if str(action.get("id", "")) == action_id: return i
 	return -1
 
 
 static func activity_medal_buff_lines(host: Node, skill_id: String, action: Dictionary, effect: String, _label: String) -> Array:
 	var lines := []
 	var total := activity_medal_buff_total(host, skill_id, action, effect)
-	if total <= 0.0:
-		return lines
+	if total <= 0.0: return lines
 	var displayed_amount := total if effect == "accuracy" else total * 100.0
 	var benefit := str({"time": "%s%% less time", "stamina": "%s%% less stamina", "accuracy": "+%s%% success chance"}.get(effect, "+%s%%"))
 	lines.append("Neighboring activities: " + benefit % GameFormatting.percent_points(displayed_amount))
@@ -917,8 +912,7 @@ static func activity_medal_buff_lines(host: Node, skill_id: String, action: Dict
 
 static func activity_medal_rate_bonus(host: Node, skill_id: String, action: Dictionary) -> float:
 	var action_id := str(action.get("id", ""))
-	if skill_id.is_empty() or action_id.is_empty():
-		return 0.0
+	if skill_id.is_empty() or action_id.is_empty(): return 0.0
 	var own_medal_bonus := 0.0 if not MasteryState.action_has_mastery(host, action) else float(clampi(MasteryState.level(host.mastery, host._action_key(skill_id, action_id)), 0, host.MASTERY_MAX_LEVEL))
 	return own_medal_bonus + activity_medal_accuracy_bonus(host, skill_id, action) + activity_tier_accuracy_bonus(host, skill_id, action)
 
@@ -927,14 +921,11 @@ static func visible_milestones(milestones: Array, hide_completed: bool) -> Array
 	var chain_order := []
 	var chains := {}
 	for raw_achievement in milestones:
-		if typeof(raw_achievement) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_achievement) != TYPE_DICTIONARY: continue
 		var achievement := raw_achievement as Dictionary
-		if not should_show_in_bonus_log(achievement):
-			continue
+		if not should_show_in_bonus_log(achievement): continue
 		var chain_key := str(achievement.get("chain_key", achievement.get("id", "")))
-		if chain_key.is_empty():
-			continue
+		if chain_key.is_empty(): continue
 		if not chains.has(chain_key):
 			chains[chain_key] = []
 			chain_order.append(chain_key)

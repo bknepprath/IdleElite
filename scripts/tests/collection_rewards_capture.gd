@@ -6,6 +6,9 @@ func audit_action_art() -> void:
 	var halloween=game._halloween_runtime()
 	halloween.enabled=true
 	halloween.ends_at_unix=0
+	halloween.first_day=halloween.today()
+	halloween.last_day=halloween.first_day
+	halloween.sync_expiry()
 	halloween.candy=0
 	halloween.auto_by_skill={}
 	var results: Array=[]

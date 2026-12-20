@@ -53,6 +53,13 @@ func _run() -> void:
 	_expect(str(scene.get("current_screen")) == "menu", "cache swap did not open the skills menu")
 	_expect(cache_overlay.visible, "skills menu cache was not made visible")
 	await process_frame
+	for card: Dictionary in scene.skill_cards.values():
+		var gauge: Control = card.stamina if is_instance_valid(card.stamina) else card.fish
+		var transform: Transform2D = card.button.get_global_transform().affine_inverse() * gauge.get_global_transform()
+		var center := transform * (gauge.size * 0.5)
+		# Leave space for pop, shake and antialiasing on the raised face.
+		var radius := minf(gauge.size.x, gauge.size.y) * 0.5
+		_expect(center.y - radius >= 17.0 + 7.0 and center.y + radius <= card.button.size.y - 21.0 - 7.0, "Gauge is clear of the top highlight and bottom bevel")
 	var drawers := navigation.get("skill_menu_active_drawers") as Dictionary
 	var running_drawer := drawers.get("woodcutting", {}) as Dictionary
 	var drawer_slot := running_drawer.get("slot") as Control

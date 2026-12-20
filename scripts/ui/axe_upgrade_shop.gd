@@ -1,41 +1,36 @@
 extends Panel
 
-const AxeTexture := preload("res://assets/content/woodcutting/groves/axe-upgrade.png")
+const AxeAppearance := preload("res://scripts/ui/axe_appearance.gd")
 const Formatting := preload("res://scripts/core/formatting.gd")
 const INK := Color("#171615")
 const PARTS := {
-	"handle": [Vector2(208, 140), Vector2(255, 157), Vector2(197, 316), Vector2(144, 296)],
-	"head": [Vector2(289, 48), Vector2(415, 73), Vector2(394, 155), Vector2(353, 221), Vector2(327, 157), Vector2(275, 108)],
-	"grip": [Vector2(145, 296), Vector2(196, 323), Vector2(155, 445), Vector2(98, 412)],
-	"sharpening": [Vector2(407, 75), Vector2(431, 77), Vector2(426, 144), Vector2(397, 207), Vector2(350, 246), Vector2(342, 222), Vector2(383, 171)],
-	"gem": [Vector2(249, 72), Vector2(262, 108), Vector2(233, 134), Vector2(220, 97)],
+	"handle": [Vector2(194,106),Vector2(254,106),Vector2(254,470),Vector2(194,470)],
+	"head": [Vector2(188,76),Vector2(414,76),Vector2(414,250),Vector2(188,250)],
+	"grip": [Vector2(184,310),Vector2(264,310),Vector2(264,434),Vector2(184,434)],
+	"sharpening": [Vector2(361,92),Vector2(407,92),Vector2(407,242),Vector2(332,242)],
+	"gem": [Vector2(236,100),Vector2(292,100),Vector2(292,156),Vector2(236,156)],
 }
-const PART_ANCHORS := {"handle": Vector2(192, 240), "head": Vector2(336, 111), "grip": Vector2(146, 372), "sharpening": Vector2(400, 169), "gem": Vector2(241, 103)}
-const EFFECTS := {"handle": "Speed +12%", "head": "Max logs +1", "grip": "Accuracy +2%", "sharpening": "Min logs +1", "gem": "XP +10%"}
+const PART_ANCHORS := {"handle": Vector2(224,290), "head": Vector2(318,154), "grip": Vector2(224,370), "sharpening": Vector2(379,185), "gem": Vector2(264,128)}
+const EFFECTS := {"handle": "Speed +12%", "head": "Max logs +1", "grip": "Felling +2%", "sharpening": "Min logs +1", "gem": "XP +10%"}
 
 const PART_ORDER := ["gem", "sharpening", "grip", "head", "handle"]
 
 class AxePartButton extends Button:
+	var kind := ""
+	var upgrade_levels: Dictionary={}
 	var polygon := PackedVector2Array()
 	var selected := false
 	var hit_polygon := PackedVector2Array()
 	var excluded_polygons: Array[PackedVector2Array] = []
 	func _has_point(point: Vector2) -> bool:
-		var local := point / size * 512.0
+		var local := AxeAppearance.unpresent_point(point / size * 512.0)
 		for excluded in excluded_polygons:
 			if Geometry2D.is_point_in_polygon(local, excluded): return false
 		return Geometry2D.is_point_in_polygon(local, hit_polygon if not hit_polygon.is_empty() else polygon)
 	func contains_screen_point(point: Vector2) -> bool:
 		return _has_point(get_global_transform_with_canvas().affine_inverse() * point)
 	func _draw() -> void:
-		if not selected and not is_hovered() and not has_focus(): return
-		var points := PackedVector2Array()
-		var uvs := PackedVector2Array()
-		for point in polygon:
-			points.append(point / 512.0 * size)
-			uvs.append(point / 512.0)
-		# Sampling the actual sprite keeps the highlight inside its alpha mask.
-		draw_polygon(points, PackedColorArray([Color(0.5, 1.0, 0.3, 0.85)]), uvs, AxeTexture)
+		pass
 
 var stage
 var selected_kind := "handle"
@@ -71,11 +66,12 @@ func setup(owner_stage) -> void:
 	# Each piece has its own shape and keyboard focus, including the blade edge.
 	for kind in PART_ORDER:
 		var button := AxePartButton.new()
+		button.kind=kind
 		button.name = "Axe" + str(kind).capitalize()
-		button.polygon = PackedVector2Array(PARTS[kind])
+		button.polygon = AxeAppearance.part_polygon(kind,PARTS[kind])
 		if kind == "handle":
-			button.hit_polygon = PackedVector2Array([Vector2(241,20),Vector2(270,15),Vector2(292,36),Vector2(287,63),Vector2(155,448),Vector2(129,483),Vector2(89,474),Vector2(82,448)])
-			button.excluded_polygons = [PackedVector2Array(PARTS.grip), PackedVector2Array(PARTS.gem)]
+			button.excluded_polygons = [AxeAppearance.part_polygon("grip",PARTS.grip),AxeAppearance.part_polygon("gem",PARTS.gem),AxeAppearance.part_polygon("head",PARTS.head)]
+		if kind == "head": button.excluded_polygons=[AxeAppearance.part_polygon("gem",PARTS.gem),AxeAppearance.part_polygon("sharpening",PARTS.sharpening)]
 		button.tooltip_text = str(kind).capitalize()
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		stage.configure_button(button, func(): select_part(kind))
@@ -117,6 +113,10 @@ func detail_label(font_size: int) -> Label:
 func select_part(kind: String) -> void:
 	selected_kind = kind
 	refresh()
+
+func component_point(kind: String) -> Vector2:
+	var point:=AxeAppearance.presentation_point(AxeAppearance.part_point(kind,PART_ANCHORS[kind]))
+	return get_global_transform_with_canvas()*(art_rect.position+point/512.0*art_rect.size)
 
 func close_output_menu() -> void:
 	hide()
@@ -170,6 +170,7 @@ func refresh() -> void:
 	purchase_button.text = "Max level" if cost.is_empty() else "Upgrade"
 	requirement_label.text = "Head required" if not available and not cost.is_empty() else ("Need materials" if not affordable and not cost.is_empty() else "")
 	for kind in part_buttons:
+		part_buttons[kind].upgrade_levels=runtime.upgrades
 		part_buttons[kind].selected = kind == selected_kind
 		part_buttons[kind].queue_redraw()
 	layout_controls()
@@ -177,14 +178,8 @@ func refresh() -> void:
 
 func _draw() -> void:
 	if not is_instance_valid(stage): return
-	draw_texture_rect(AxeTexture, art_rect, false)
-	# The complete sprite was generated by editing the original game axe.
+	draw_set_transform_matrix(AxeAppearance.presentation_transform(art_rect))
+	AxeAppearance.draw(self,stage.host._grove_runtime().upgrades,Rect2(0,0,512,512))
+	# Every generated part reads its own purchased level; selection is separate.
 	# All five components remain in one authored canvas; masks only route input.
-	draw_set_transform(art_rect.position, 0, art_rect.size / 512.0)
-	# Small part markers remain legible without adding a list beside the axe.
-	for kind in PART_ANCHORS:
-		var point: Vector2 = PART_ANCHORS[kind]
-		if kind == "gem": continue
-		draw_circle(point, 12, INK)
-		draw_circle(point, 7, Color("#85bf3d") if kind == selected_kind else Color("#fff0cc"))
 	draw_set_transform(Vector2.ZERO)

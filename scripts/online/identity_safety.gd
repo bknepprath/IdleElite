@@ -12,6 +12,9 @@ const LEADERBOARD_FRESH_START := true
 
 
 const SECRET_SAVE_KEYS := {
+	# A browser's recovery pointer belongs only to that local install.
+	"web_recovery_archive_id": true,
+	"web_checkpoint_unchecked": true,
 	"leaderboard_auth_refresh_token": true,
 	"leaderboard_auth_recovery_pending_refresh_token": true,
 	"refreshToken": true,
@@ -45,12 +48,10 @@ const IDENTITY_COMPARISON_KEYS := [
 
 static func is_local_placeholder_player_id(player_id: String) -> bool:
 	var clean := player_id.strip_edges()
-	if clean.length() != 33 or not clean.begins_with("p"):
-		return false
+	if clean.length() != 33 or not clean.begins_with("p"): return false
 	for i in range(1, clean.length()):
 		var code := clean.unicode_at(i)
-		if not ((code >= 48 and code <= 57) or (code >= 97 and code <= 102)):
-			return false
+		if not ((code >= 48 and code <= 57) or (code >= 97 and code <= 102)): return false
 	return true
 
 
@@ -75,15 +76,13 @@ static func legacy_authless_google_transition_allowed(
 
 
 static func refresh_failure_code(response_code: int, firebase_detail: String) -> String:
-	if response_code == 429 or response_code >= 500 or response_code <= 0:
-		return ""
+	if response_code == 429 or response_code >= 500 or response_code <= 0: return ""
 	var detail := firebase_detail.strip_edges().to_upper()
 	# Secure Token normally reports revoked/deleted identities as a structured
 	# HTTP 400 error. A blanket 401/403 classification is unsafe: API-key
 	# restrictions and project configuration outages also use those statuses and
 	# must not permanently move every installed player into account recovery.
-	if response_code != 400 and response_code != 401 and response_code != 403:
-		return ""
+	if response_code != 400 and response_code != 401 and response_code != 403: return ""
 	# Firebase messages may append human-readable detail after the symbolic code.
 	# Compare the first token exactly so request/configuration errors such as
 	# INVALID_GRANT_TYPE cannot be mistaken for a revoked player credential.
@@ -153,8 +152,7 @@ static func fresh_start_anonymous_restart_failure_code(failure_code: String) -> 
 static func fresh_start_legacy_identity_state(payload: Dictionary) -> bool:
 	# True when a saved identity's recovery/transfer state exists only because of
 	# the retired legacy leaderboard migration, so fresh-start mode may clear it.
-	if not LEADERBOARD_FRESH_START:
-		return false
+	if not LEADERBOARD_FRESH_START: return false
 	if (
 		bool(payload.get("leaderboard_name_transfer_required", false))
 		or bool(payload.get("leaderboard_legacy_username_recovery_required", false))
@@ -163,8 +161,7 @@ static func fresh_start_legacy_identity_state(payload: Dictionary) -> bool:
 	):
 		return true
 	var provider := str(payload.get("leaderboard_auth_provider", "")).strip_edges()
-	if provider == "google":
-		return false
+	if provider == "google": return false
 	var player_id := str(payload.get("leaderboard_player_id", "")).strip_edges()
 	var refresh_token := str(payload.get("leaderboard_auth_refresh_token", "")).strip_edges()
 	if legacy_authless_google_transition_allowed(player_id, refresh_token, str(payload.get("leaderboard_auth_bound_uid", "")), provider):
@@ -180,8 +177,7 @@ static func fresh_start_claimed_name_released(existing_payload: Dictionary, next
 	# A claimed name may be dropped only when the same UID persisted that exact
 	# key as released (fresh start found the server claim held by someone else).
 	# The marker keeps older claimed backups from outranking the released save.
-	if not LEADERBOARD_FRESH_START:
-		return false
+	if not LEADERBOARD_FRESH_START: return false
 	var released_key := str(next_payload.get("leaderboard_released_name_key", "")).strip_edges()
 	var existing_key := str(existing_payload.get("leaderboard_name_key", "")).strip_edges()
 	var existing_player_id := str(existing_payload.get("leaderboard_player_id", "")).strip_edges()
@@ -207,8 +203,7 @@ static func cloud_safe_payload(value: Variant) -> Variant:
 		var clean := {}
 		for raw_key in (value as Dictionary).keys():
 			var key := str(raw_key)
-			if SECRET_SAVE_KEYS.has(key):
-				continue
+			if SECRET_SAVE_KEYS.has(key): continue
 			clean[raw_key] = cloud_safe_payload((value as Dictionary).get(raw_key))
 		return clean
 	if typeof(value) == TYPE_ARRAY:
@@ -234,6 +229,5 @@ static func payload_checksum(payload_json: String) -> String:
 
 static func checksum_matches(payload_json: String, expected_checksum: String, allow_missing := false) -> bool:
 	var expected := expected_checksum.strip_edges().to_lower()
-	if expected.is_empty():
-		return allow_missing
+	if expected.is_empty(): return allow_missing
 	return expected.length() == 64 and payload_checksum(payload_json) == expected

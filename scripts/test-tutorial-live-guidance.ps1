@@ -11,28 +11,6 @@ $testDir = Join-Path $projectRoot ".codex-tmp\tutorial-live-guidance"
 $testScript = Join-Path $testDir "tutorial_live_guidance_test.gd"
 $captureDir = Join-Path $projectRoot ".codex-tmp\tutorial-live-guidance-captures"
 
-function Assert-NoUnexpectedGodotErrors {
-    param(
-        [Parameter(Mandatory = $true)][AllowNull()]$Output,
-        [Parameter(Mandatory = $true)][string]$Context
-    )
-
-    if ($null -eq $Output) {
-        return
-    }
-    foreach ($line in @($Output)) {
-        $text = [string]$line
-        if ($text -notmatch '(ERROR|SCRIPT ERROR|powershell\.exe : ERROR):') {
-            continue
-        }
-        if ($text -match 'ERROR: \d+ RID allocations of type .+ were leaked at exit\.' -or
-            $text -match 'ERROR: \d+ resources still in use at exit \(run with --verbose for details\)\.') {
-            continue
-        }
-        throw "Unexpected Godot error during ${Context}: $text"
-    }
-}
-
 if (-not (Test-Path -LiteralPath $runner)) {
     throw "Missing run-godot-safe.ps1."
 }
@@ -225,6 +203,9 @@ func _run() -> void:
 		return
 
 	print("tutorial-live-guidance-ok %s" % _summary())
+	await scene._app_lifecycle_runtime().shutdown()
+	scene.queue_free()
+	await process_frame
 	quit(0)
 
 
@@ -634,7 +615,7 @@ func _fail(message: String) -> void:
     $modeArg = if ($Capture) { "--visible-game" } else { "--headless" }
     $output = & $runner $modeArg --path $projectRoot --script $testScript 2>&1
     $output | Out-Host
-    Assert-NoUnexpectedGodotErrors $output "tutorial live guidance test"
+    Assert-NoUnexpectedGodotErrors $output "tutorial live guidance test" -RequireCleanShutdown
     if ($LASTEXITCODE -ne 0) {
         exit $LASTEXITCODE
     }

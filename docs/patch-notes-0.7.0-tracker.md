@@ -1,5 +1,43 @@
 # 0.7.0 patch-notes tracker
 
+See the [0.8.2i browser save fix](patch-notes-0.8.2-tracker.md) for the itch.io update following 0.8.1.
+
+## Unreleased
+
+Tier banners fill once per rank and show all 20 ranks when open. Medals from different activities count together. Bronze adds 12 percentage points of success to the next tier. Silver reduces stamina cost by 6% or increases food from Fishing by 6%. Gold reduces action time by 5%. Later ranks repeat the sequence in smaller steps. The final banner gives medal XP in place of success for its own tier. Early success rates and Thieving jail times have been adjusted.
+
+Steal the Whole Street unlocks at Thieving level 10. Select an object, pull it loose or let the next success collect it. Stealing the sun pays four Scrapwood and two berries. The crowbar improves after 3, 12 and 30 clears. Offline progress and saves keep unfinished work.
+
+Tapping either half of an affordable Rockslide upgrade buys one level. Hold to see the material without paying. The Spyglass keeps its selected location on reload and scrolls to the correct Fishing area. Auto Eat restores the fish button and its saved setting when returning to another skill after time away.
+
+Local checks covered 882 tier ranks, street clears and recovery, repeated Rockslide purchases, all seven Spyglass destinations with and without a net, and returning to Building after 185 seconds away. Phone acceptance and publication are pending. Raw captures and logs are in `H:\Codex\Projects\IdleElite\outputs\thieving-2026-12-20`. Test scratch is in `E:\Codex\Scratch\IdleElite\thieving-2026-12-20`.
+
+The Drop Log shows KC for the selected arena. Live kills count even when nothing drops. A running arena earns estimated kills and clears at 30% speed while away, based on the arena, Fighting level and equipped gear. Each kill has the live drop odds. Each clear gets four extra rolls without increasing KC. Repeats grant Fighting XP. Saves keep fractional progress separately for each arena. Earlier saves keep their equipment and drops and start KC at zero.
+
+Owned Spyglasses and Selective Nets now open their controls from the activity. Single-use tools no longer count toward repeatable tier medals. Existing records are preserved. Skill menu gauges stay inside their buttons. Fishing can return to its lower idle frame rate with the camera open.
+
+The game now recognizes fractional medal XP and slingshot records that round to the exact saved value in either direction. This prevents a false progress-loss warning when comparing a loaded copy with a running game. Smaller counters, lost levels and real fractional decreases still fail the check.
+
+The full project check passed. Across all nine arenas at fixed level and equipment, 3,600 one-second intervals produced the same kills, clears and drops as one hour away. Another 540 arena switches and reloads kept the counts separate. Tests covered an older save reopened twice, an offscreen fight, the 12-hour offline cap, browser checkpoints, exports and local cloud record recovery. Arena pace was measured over 2,112 simulated fights. See `H:\Codex\Projects\IdleElite\outputs\tiers-factory-2026-12-19\verification.md` for captures and test logs. Phone battery use remains unmeasured.
+
+Each medal now counts toward a tier's bonuses. The banner shows the current medal and fills around its edge as the player earns more. Ranks above Gold boost medal XP across the skill. The five skill buttons and progress displays have been updated.
+
+The Waterwheel can run a River Net using Honeyberry Hooks made from berries and honey. The net supplies sand and softwood for production. Two Hive upgrades increase honey yield. Polished Lenses give a chosen skill 25% more medal XP for 15 minutes of training. The player chooses when to spend each lens. Glass and empty bottles now use solid colors.
+
+Local tests covered 882 tier and rank combinations, a simulated hour of production, full storage, paid orders, active Fishing, switching skills and saving and restoring lens time. Raw game captures and logs are in `H:\Codex\Projects\IdleElite\outputs\tiers-factory-2026-12-19`. Scratch files are in `E:\Codex\Scratch\IdleElite\tiers-factory-2026-12-19`. Physical Android checks and publication are pending.
+
+The level 79 Woodcutting activity is now Harvest Hardwood. Its brown tree matches the Hardwood reward. Ironwood still comes from Ironwood Grove at level 80. Rewards, costs, timing, XP and the saved action ID `harvest-ironwood` are unchanged.
+
+Local checks passed for the portrait and desktop cards, online and offline rewards, and a save from the previous activity definition. The queue, partial harvest, mastery and both wood balances survived the rename. Evidence is in `H:\Codex\Projects\IdleElite\outputs\ham-feedback-2026-12-19`. The change has not been published.
+
+The browser keeps a verified copy of a surviving named save if the main database goes missing. The player can download and restore progress without transferring account ownership. A failed backup blocks replacement writes. This cannot reconstruct data after all copies are gone.
+
+Offline progress counts each absence once and respects ad bonus changes, Firepit fuel and cooling. Residual warmth is intentional. It fades by one percentage point every five seconds after the fire goes out. The Firepit shows one combined XP reward for a batch of burned Scrapwood.
+
+Switching activities stops the previous arena. Browsing alone keeps it running. Queues skip blocked recipes and unbuilt stations without spending construction materials or deleting entries. Woodcutting Totems apply to groves. The Waterwheel keeps working while the Fishing page is held or scrolled.
+
+Local checks cover browser recovery, interrupted startup, both combat layouts, queue behavior, resource yields and elapsed time. Test evidence is in `H:\Codex\Projects\IdleElite\outputs\monaka-review-2026-12-19\fixes`. Physical Samsung validation and publication remain pending.
+
 ## Clear Rockslide polish: October 25
 
 Added distinct fragment arcs, grounded shadows, landing dust, slingshot recoil, projectile trails, break rings and fading damage numbers. Volleys reserve in-flight damage and spread onto surviving targets. Four clearance markers show progress to the next wave; the wave number highlights on advancement. Upgrade buttons show current and next values with material costs, purchase feedback and unavailable states. Failure offers Tap to retry. The activity is 900px tall to keep the three upgrade rows readable.
@@ -1121,3 +1159,74 @@ Preserved the original silhouette, palette, reflection and black outline. Actual
 - Moved factory quantities into lower-right action-box badges without increasing module height
 - Verified all nine factories, including two-digit and three-ingredient recipes
 - Evidence: docs/playtests/2026-10-26-swipe-latency.md and 2026-10-26-factory-quantities.md
+
+## October 26 grove targeting and felling
+
+- Workers target the closest standing tree instead of cycling through spawn slots
+- Each chop rolls increasing fall odds affected by axe level, Grip and tree strength, capped at 50%
+- Removed Miss text while keeping physical contact and impact sounds
+- Saved per-tree attempts and preserved old damage, unpaid falls and exact-once rewards
+- Probability, all-six-grove targeting and existing grove gameplay regressions passed
+- Raw real-main evidence: docs/playtests/2026-10-26-grove-targeting-felling.md
+
+## October 26 Waterwheel requirement
+
+- Removed the clearance fraction from Fight the Current
+- Repair Waterwheel now uses the existing requirement barrier with a Fight the Current progress bar
+- Double tapping the bar opens Fight the Current
+- Preserved saved clearance, paid repairs and completed Waterwheels
+- Database contracts, production paths and visible real-main interaction checks passed
+- Evidence: docs/playtests/2026-10-26-waterwheel-requirement.md
+- Removed Fight the Current's custom height so it matches ordinary activities
+- Verified its real 378px total card height and live Waterwheel clearance behavior
+- Height comparison: outputs/verification/current-standard-height-oct26/fight-the-current.png
+
+## October 26 Honey holder correction
+
+- Restored the standard 377 by 377 square gather/harvest holders for Bottles, Honey and Bottled Honey
+- Placed Bottle and Use controls inside their corresponding boxes
+- Kept the shared artwork size, text styling, backgrounds and borders
+- Verified box dimensions against the real Gather Fallen Branches Scrapwood holder, button containment and both live toggles
+- Evidence: docs/playtests/2026-10-26-honey-square-holders.md
+
+## October 26 visible axe upgrades and stamina rest
+
+- Added independent equipment appearance for all five axe components in the shop, badge and worker animation
+- Replaced the rejected hollow head fitting, empty socket and selection dots
+- Tilted the shop/badge axe, raised the head and tucked the protruding handle end beneath it
+- Added six upright rest and brow-wipe poses for insufficient stamina
+- Preserved tree progress, automatic recovery and pending harvest payment
+- Tested all 40 purchases, save restoration, every rest pose and recovery in the real game
+- Evidence: docs/playtests/2026-10-26-axe-appearance-rest.md
+
+## October 26 unused light branch removal
+
+- Hid Explore Dark Passage, Collect Beeswax, Make Candles and Assemble Lantern
+- Removed their playable entries, source links and queued work
+- Glass source navigation now reaches Melt Sand
+- Owner accepts discarding removed prototype progress; no special preservation or refund migration
+- Evidence: docs/playtests/2026-10-26-hidden-light-branch.md
+
+
+## Tutorial and activity cards, December 12
+
+Resume the first instruction when the game closes before the first activity. Cancel pending taps after a skip or skill change. Keep the Push-Ups character inside its frame and restore the portrait mask when cached cards enter the scene. Center the mobile instruction and increase chat strip contrast.
+
+Keep the first pin below the header. Suppress the duplicate honey inventory on pinned cards. Increase mobile Block and Report text to 48px. Align 70 secondary stamina fields with runtime costs.
+
+## Pack Santa's Gifts (0.8.0 working copy)
+
+December 13-31, 2026, local time. Building level 5 unlocks Pack Santa's Gifts. A cycle costs one stamina and grants six base XP and one search for two gifts. Players can bank up to 12 searches at once. Normal has six pairs and grants one XP lamp. Hard has 18 pairs and grants two lamps. Both boards reset at local midnight and share searches. Each pair grants one stamina candy. Choose a skill to receive 10 XP per level in that skill. Matched pairs and earned candy persist. No permanent collectible.
+
+Database contracts and audit passed. scripts/tests/christmas_match.gd passed through the main scene with an isolated profile. Raw 1080x1920 captures are in outputs/verification/christmas. Physical Android validation and publication remain pending.
+
+
+## Code review hardening pass, December 13 (static-verified, runtime validation pending)
+
+Implemented in the shared working tree across save/lifecycle integrity, progression/production/fishing accounting, offline seasonal/project parity, and swipe/scroll responsiveness. Not committed, exported, or published; Godot runtime tests and physical Android/desktop benchmarks remain pending separate validation.
+
+- Save backup import/export and lifecycle durability: verified outgoing write blocking and added archive rollback on install failure plus online request cancellation in `save_runtime.gd`; committed live state safely before export with error feedback in `settings_surface.gd` and recovery-candidate selection across all local save paths; scoped lifecycle save deduplication in `lifecycle_runtime.gd` to the active suspension episode and focus state so desktop/web focus saves never suppress final suspend/shutdown; preserved pending background follow-ups as dirty across delayed workers, reused a single persistent background worker thread with cached immutable metadata snapshots, and eliminated duplicate boot candidate disk reads while keeping destructive-operation rechecks.
+- Progression, production, and fishing accounting: hardened finite fractional mastery XP preservation (`0.03`, `0.1`, `12.9`) across `mastery_state.gd` and `normalizers.gd`; refunded verified historical prepaid escrow inputs once for retired light-branch recipes and deduplicated queue jobs while rejecting malformed inputs and keeping retired actions disabled (updated `scripts/tests/retired_light_branch.gd`); preserved per-catch earned food value in net and boat batches across mixed locations, bait, offline hauls, and restarts with legacy unpriced batch migration; preserved independent owned net/boat partial batches across tool switches and save/load; isolated fishing tool preview rates from `equipped_tool_id` and global action stat cache flushes with bounded cache size.
+- Offline project parity and Christmas Workshop calendar: flushed offline project resource batches at visibility transitions (`action_runtime.gd`) to match per-success live eligibility without crediting unrevealed barriers; replaced full-dictionary hashes per drop in `project_runtime.gd` with scalar visibility stamps, completion signatures, and per-owner-skill invalidation; simulated offline Pack Santa's Gifts against elapsed local dates across midnight rollovers and December 31 expiry so prior-day searches never carry into a new day while preserving lamps and pre-expiry progression.
+- Swipe and scroll input stability: bounded synchronous neighbour mounts on drag start in `skill_adjacent_pages.gd` / `skill_swipe_activity_surface.gd`, prioritized incoming-direction drag refreshes with mid-drag reversal handling, added Wisdom/project/production/buildable state to neighbour `freshness_key()` and fixed periodic backstop coverage for both neighbours; protected active native finger drags in `mobile_scroll_container.gd` against emulated mouse press/motion/release, multi-touch interference, and touch cancellation while retaining desktop wheel scrolling.
+- Tests added/updated: `scripts/tests/save_backup_round_trip.gd`, `scripts/tests/retired_light_branch.gd`, `scripts/tests/review_18_regressions.gd`. Static contract checks and Python GDScript syntax/balance checks ran locally; Godot headless/visible test execution and performance benchmarks remain pending.

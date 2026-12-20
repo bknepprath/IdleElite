@@ -90,8 +90,12 @@ async function saved(page,condition){const until=Date.now()+100000;while(Date.no
 (async()=>{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const origin=`http://127.0.0.1:${server.address().port}`;
-  browser=await chromium.launch({channel:'msedge',headless:true,args:['--mute-audio']});
-  const context=await browser.newContext({viewport:{width:1080,height:1920}});
+  browser=await chromium.launch({channel:'msedge',headless:true,args:['--mute-audio','--enable-automation']});
+  const session=await browser.newBrowserCDPSession();
+  assert((await session.send('Browser.getBrowserCommandLine')).arguments.includes('--mute-audio'));
+  await session.detach();
+  const viewport=process.env.ITCH_FRAME==='1'?{width:540,height:960}:{width:1080,height:1920};
+  const context=await browser.newContext({serviceWorkers:'block',viewport});
   await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():routeFirebase(route));
   const page=await context.newPage();
   activePage=page;
@@ -137,7 +141,23 @@ async function saved(page,condition){const until=Date.now()+100000;while(Date.no
   const reopened=await saved(page,p=>p.save_revision>newSave.save_revision);
   preserved(reopened);
   await page.screenshot({path:path.join(evidenceDir,'new-browser-save-reopened.png')});
-  assert(!errors.some(e=>/SCRIPT ERROR|Parse Error|checksum|wasm.*abort/i.test(e.text)),JSON.stringify(errors));
+  // A second game on the same origin must retire the stale writer before it closes.
+  stage='second-tab';
+  const second=await context.newPage();
+  activePage=second;
+  second.on('console',message=>{if(message.type()==='error')errors.push({stage,text:message.text()});});
+  second.on('pageerror',error=>errors.push({stage,text:error.message}));
+  await second.goto(origin+'/');
+  await page.locator('#idle-elite-save-banner').filter({hasText:'another tab'}).waitFor({state:'visible',timeout:60000});
+  const transferred=await saved(second,p=>p.save_revision>reopened.save_revision);
+  preserved(transferred);
+  await page.close();
+  await second.reload();
+  stage='after-stale-tab-close';
+  const latest=await saved(second,p=>p.save_revision>transferred.save_revision);
+  preserved(latest);
+  console.log('web-save-owner-transfer-ok',reopened.save_revision,transferred.save_revision,latest.save_revision);
+  assert(!errors.some(e=>/SCRIPT ERROR|Parse Error|checksum|wasm.*abort|WebAssembly.instantiate|mismatch in shared state/i.test(e.text)),JSON.stringify(errors));
   const summary={passed:true,oldSchema:oldSave.save_schema_version,newSchema:reopened.save_schema_version,skillXP:Object.fromEntries(skillIds.map(id=>[id,reopened.skills[id].xp])),materials:reopened.mats.softwood,publishedTotalXP:published.total_xp,productionWrites:0};
   fs.writeFileSync(path.join(evidenceDir,'browser-upgrade-result.json'),JSON.stringify(summary,null,2));
   console.log('web-save-upgrade-ok '+JSON.stringify(summary));

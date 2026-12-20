@@ -94,6 +94,9 @@ func _run() -> void:
 		await _swipe_and_check(int(step[0]), str(step[1]))
 	if failures.is_empty():
 		await _caught_settle_returns_to_rest()
+	await scene._app_lifecycle_runtime().shutdown()
+	scene.queue_free()
+	await process_frame
 
 	if failures.is_empty():
 		print("skill-swipe-adjacent-pages-ok")

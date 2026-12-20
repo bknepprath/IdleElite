@@ -458,7 +458,6 @@ func _show_wave_ready() -> void:
 	stage.set("wave_spawn_phase_duration_current", spawn_duration)
 	stage.set("wave_duration_current", wave_duration)
 	stage.set("wave_elapsed_current", spawn_duration + 1.0)
-	stage.set("displayed_wave_progress", (spawn_duration + 1.0) / wave_duration)
 	stage.queue_redraw()
 	await process_frame
 

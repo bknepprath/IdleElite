@@ -51,6 +51,8 @@ func _init() -> void:
 
 func _run() -> void:
 	OS.set_environment("IDLE_ELITE_DISABLE_SAVE_WRITES", "1")
+	OS.set_environment("IDLE_ELITE_DISABLE_ONLINE_REQUESTS", "1")
+	AudioServer.set_bus_mute(0, true)
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	root.content_scale_size = CAPTURE_SIZE
@@ -63,6 +65,14 @@ func _run() -> void:
 		return
 	if OS.get_environment("IDLE_ELITE_SCREEN_AUDIT_SEEDED") != "1":
 		scene.call("_test_state_runtime").call("_apply_art_review_test_unlock_all_state")
+	var audio = scene.call("_audio_director")
+	audio.music_muted = true
+	audio.sfx_muted = true
+	audio._apply_audio_bus_volumes()
+	AudioServer.set_bus_mute(0, true)
+	if not AudioServer.is_bus_mute(0) or AudioServer.get_driver_name() != "Dummy":
+		_fail("Screen audit requires silent playback")
+		return
 	await _settle(30)
 	_silence_backlog_toasts(scene)
 	_hide_boot_overlays(scene)
@@ -70,10 +80,12 @@ func _run() -> void:
 	var out_dir := OS.get_environment("IDLE_ELITE_SCREEN_AUDIT_DIR")
 	for raw_screen in OS.get_environment("IDLE_ELITE_SCREEN_AUDIT_SCREENS").split(",", false):
 		var screen := str(raw_screen).strip_edges()
+		var before := failures.size()
 		await _show(scene, screen)
 		_hide_boot_overlays(scene)
 		await _settle(30)
-		await _capture("%s/%s.png" % [out_dir, screen.replace(":", "-")])
+		if failures.size() == before:
+			await _capture("%s/%s.png" % [out_dir, screen.replace(":", "-")])
 		await _hide_overlays(scene)
 	scene.queue_free()
 	if failures.is_empty():
@@ -87,22 +99,66 @@ func _run() -> void:
 
 func _show(scene: Node, screen: String) -> void:
 	var nav = scene.call("_navigation_shell")
+	if screen == "skill:woodcutting:firepit:active":
+		scene.get("material_runtime").set_amount("scrapwood", 234)
+		var now: int = scene.call("_unix_now")
+		var state: Dictionary = scene.call("_passive_modules_runtime").ensure_firepit_state(now)
+		state.active = true
+		state.started_unix = now - 490
+		state.last_update = now
 	if screen.begins_with("skill:"):
-		scene.set("selected_skill_id", screen.substr(6))
+		scene.set("selected_skill_id", screen.get_slice(":", 1))
 		scene.set("current_screen", "skill")
-	elif screen in ["chat", "profile", "achievements", "crit-toast"]:
+	elif screen in ["chat", "profile", "achievements", "achievements:completed", "achievements:buffs", "crit-toast"]:
 		scene.set("current_screen", "menu")
+	elif screen in ["queue:workshop", "queue:controls", "pinned:workshop"]:
+		var key: String = "action:build:" + str(scene.get("christmas").ACTION_ID)
+		if screen.begins_with("queue:"):
+			scene.call("_activity_queue_runtime").set_activity_queue([key])
+		else:
+			scene.get("module_ui_runtime").pinned_order.assign([key])
+		scene.set("current_screen", screen.get_slice(":", 0))
+	elif screen in ["settings:muted", "settings:dark"]:
+		scene.set("current_screen", "settings")
 	else:
 		scene.set("current_screen", screen)
 	nav.call("_render_screen", false, -1, false)
 	await _settle(20)
+	if screen.begins_with("skill:") and screen.get_slice_count(":") >= 3:
+		var action_id := screen.get_slice(":", 2)
+		scene.call("_skill_detail_surface")._scroll_to_list_entry(action_id, false)
+		await _settle(20)
+		await scene.call("_skill_detail_surface")._scroll_to_activity_card(action_id, false, true)
+		await _settle(45)
+		var card: Control = scene.call("_skill_detail_surface").detail_action_card_nodes.get(action_id)
+		if not is_instance_valid(card) or not card.is_visible_in_tree() or not card.get_global_rect().intersects(Rect2(0, 410, 1080, 990)):
+			failures.append("Missing activity " + action_id)
 	match screen:
+		"queue:controls":
+			scene.get("content_scroll").scroll_vertical = 100000
+		"queue:workshop", "pinned:workshop":
+			var workshop := scene.find_child("ChristmasWorkshop", true, false)
+			if not is_instance_valid(workshop) or not workshop.is_visible_in_tree():
+				failures.append("Missing workshop in " + screen)
 		"chat":
 			scene.call("_profile_chat_overlay_surface").call("_open_chat_overlay")
 		"profile":
 			scene.call("_profile_chat_overlay_surface").call("open_profile_overlay")
-		"achievements":
-			scene.call("_achievement_overlay_surface").call("_open_achievements_overlay")
+		"achievements", "achievements:completed", "achievements:buffs":
+			var achievements = scene.call("_achievement_overlay_surface")
+			achievements._open_achievements_overlay()
+			await _settle(15)
+			if screen == "achievements:completed":
+				achievements.achievements_hide_completed.button_pressed = true
+			elif screen == "achievements:buffs":
+				achievements.achievements_tab_buttons.buffs.pressed.emit()
+		"settings:dark":
+			if not scene.get("dark_mode_enabled"):
+				scene.call("_settings_surface").toggle_dark_mode_enabled()
+		"settings:muted":
+			var settings = scene.call("_settings_surface")
+			settings.music_mute_toggles.back().button_pressed = true
+			settings.sfx_mute_toggles.back().button_pressed = true
 		"crit-toast":
 			var AchievementState = load("res://scripts/achievements/state.gd")
 			for milestone in AchievementState.milestones(scene, false):
@@ -191,7 +247,9 @@ func _capture(path: String) -> void:
 	if image.get_size() != CAPTURE_SIZE:
 		failures.append("capture size %s for %s" % [image.get_size(), path])
 		return
-	image.save_png(path)
+	if image.save_png(path) != OK:
+		failures.append("Cannot write " + path)
+		return
 	print("screen-audit-capture %s" % path)
 
 
@@ -209,8 +267,13 @@ func _fail(message: String) -> void:
 '@ | Set-Content -LiteralPath $scriptPath -Encoding UTF8
 
     $startedAt = Get-Date
-    # Visible runs do not relay game stdout, so success is judged by fresh PNGs.
+    # Visible runs do not relay game stdout. Check the sandbox log and fresh PNGs.
     & $runner --visible-game --audio-driver Dummy --path $projectRoot --script "res://.codex-tmp/screen-audit-script/capture_screen_audit.gd" 2>&1 | Write-Output
+    $logs = Get-ChildItem -LiteralPath $env:IDLE_ELITE_TEST_USER_DATA_DIR -Filter godot.log -Recurse -File
+    foreach ($log in $logs) {
+        $errors = Select-String -LiteralPath $log.FullName -Pattern '^(SCRIPT ERROR|ERROR):' | Select-Object -First 5
+        if ($errors) { throw ($errors.Line -join [Environment]::NewLine) }
+    }
     $expected = @($Screens.Split(",") | ForEach-Object { Join-Path $OutputDir ($_.Trim().Replace(":", "-") + ".png") })
     $missing = @($expected | Where-Object { -not (Test-Path -LiteralPath $_) -or (Get-Item -LiteralPath $_).LastWriteTime -lt $startedAt })
     Assert-True ($missing.Count -eq 0) "Screen audit did not produce: $($missing -join ', ')"

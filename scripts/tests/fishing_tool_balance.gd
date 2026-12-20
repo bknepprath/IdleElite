@@ -53,6 +53,7 @@ func _run() -> void:
 	if OS.get_environment("IDLE_ELITE_FISHING_HELP_ONLY") == "1":
 		await capture_tool_help()
 		print("fishing-tool-balance failures=",failures)
+		await game._app_lifecycle_runtime().shutdown()
 		game.queue_free()
 		await process_frame
 		quit(0 if failures.is_empty() else 1)
@@ -60,6 +61,7 @@ func _run() -> void:
 	if OS.get_environment("IDLE_ELITE_FISHING_ANIMATION_ONLY") == "1":
 		await audit_active_animations()
 		print("fishing-tool-balance failures=", failures)
+		await game._app_lifecycle_runtime().shutdown()
 		game.queue_free()
 		await process_frame
 		quit(0 if failures.is_empty() else 1)
@@ -67,6 +69,7 @@ func _run() -> void:
 	if OS.get_environment("IDLE_ELITE_FISHING_MODULE_ONLY") == "1":
 		await capture_module_tools()
 		print("fishing-tool-balance failures=", failures)
+		await game._app_lifecycle_runtime().shutdown()
 		game.queue_free()
 		await process_frame
 		quit(0 if failures.is_empty() else 1)
@@ -83,6 +86,7 @@ func _run() -> void:
 	output.store_string(JSON.stringify(result,"  "))
 	output.close()
 	print("fishing-tool-balance failures=",failures)
+	await game._app_lifecycle_runtime().shutdown()
 	game.queue_free()
 	await process_frame
 	quit(0 if failures.is_empty() else 1)
@@ -240,7 +244,7 @@ func check_live_offline_rewards() -> void:
 			prepare_parity_attempt(pair[0],pair[1])
 			before = game.fishing_runtime.fish_currency
 			seed(attempt+100)
-			var offline: Dictionary = game._action_runtime()._grant_offline_fishing_action_completion("fishing",pair[1],action,true,true)
+			var offline: Dictionary = game._action_runtime()._grant_offline_fishing_action_completion("fishing",pair[1],action,true)
 			for id in game.skills:
 				var expected: int = maxi(1,int(round(float(live_xp[id])*0.30))) if int(live_xp[id]) > 0 else 0
 				check(int(game.skills[id].xp)-SkillState.xp_for_level(99)==expected,"Offline XP keeps each rewarded skill: " + str(pair) + ":" + str(id))
@@ -418,7 +422,9 @@ func select_module_tool(action_id: String, tool: String, popup_capture := "") ->
 	check((area.rate_panel as Control).is_visible_in_tree(), "Rates appear during tool selection: " + action_id)
 	check(surface.fishing_tool_wallet_popup.get_global_rect().has_point(picker_anchor.get_global_rect().get_center()), "Wallet overlays its selected tool: " + action_id)
 	var owner: Dictionary = surface._fishing_area_card_for_action("fishing", action_id)
-	check(not (area.rate_panel as Control).get_global_rect().intersects(surface.fishing_tool_wallet_popup.get_global_rect()), "Picker leaves center estimates unobstructed: " + action_id)
+	check(not (area.rate_panel as Control).get_global_rect().grow(8.0).intersects(surface.fishing_tool_wallet_popup.get_global_rect()), "Picker leaves center estimates unobstructed: " + action_id)
+	var title := owner.get("area_title") as Control
+	check(not title.visible or not title.get_global_rect().intersects(area.rate_panel.get_global_rect()), "Rate preview clears title: " + action_id)
 	if action_id == "river-bend": await capture("wallet-rate-clearance")
 	check((area.rate_panel as Control).get_global_rect().get_center().x - (owner.pop as Control).get_global_rect().get_center().x < 1.0, "Rate preview is centered: " + action_id)
 	if not popup_capture.is_empty(): await capture(popup_capture)
@@ -493,7 +499,7 @@ func capture_module_tools() -> void:
 	var next_location: Dictionary = game._fishing_ui_surface()._fishing_method_card_for_action("fishing", "rapids")
 	check(not (method.tool_selector as Control).get_global_rect().intersects((next_location.medal as Control).get_global_rect()), "Tool control clears neighbouring medal")
 	for level in range(1, 21):
-		var medal_size: Vector2 = game._skill_swipe_activity_surface()._action_card_medal_size(level)
+		var medal_size: Vector2 = game.activity_card_feedback._action_card_medal_size(level)
 		var medal_rect := Rect2((next_location.art_panel as Control).global_position - medal_size * 0.5 + Vector2(12, 9), medal_size)
 		check(not (method.tool_selector as Control).get_global_rect().grow(12).intersects(medal_rect), "Tool clears neighbouring medal at level %d" % level)
 	var before_text := str(method.rate_food.text)

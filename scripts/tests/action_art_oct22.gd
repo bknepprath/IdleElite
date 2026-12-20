@@ -2,6 +2,24 @@ extends "res://scripts/tests/brian_notes_evening_oct22.gd"
 
 var art_results: Array = []
 
+func check_factory_header(card: Dictionary) -> void:
+	var stage: Control = card.production_stage
+	var strip: Rect2 = stage.stat_strip.get_global_rect()
+	var id: String = card.action_id
+	check(absf(stage.get_global_rect().end.x - strip.end.x - 112.0) < 2, "Stats reserve the mission corner: " + id)
+	check(is_equal_approx(stage.stat_strip.position.y, 10.0), "Stats align to the top row: " + id)
+	# Both symbols and numbers are centered in a taller line box. Check their
+	# full authored display height and a 3px margin on either side.
+	var height := float((card.xp as Label).get_theme_font_size("font_size"))
+	var content := Rect2(strip.position.x, strip.get_center().y - height * 0.5, strip.size.x, height)
+	check(not content.grow(3).intersects(card.medal.get_global_rect()), "Factory stats clear the medal: " + id)
+	# The label spans the row. Measure the actual left-aligned text with its outline.
+	var title: Label = card.title
+	var size_px := title.get_theme_font_size("font_size")
+	var width := title.get_theme_font("font").get_string_size(title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
+	var bounds := Rect2(title.global_position, Vector2(width, title.size.y)).grow(6)
+	check(title.is_visible_in_tree() and title.get_line_count() == 1 and not strip.intersects(bounds), "Factory title fits beside stats: " + id)
+
 func _run() -> void:
 	if OS.get_environment("IDLE_ELITE_ART_DEMO") != "1":
 		create_timer(1500).timeout.connect(func(): quit(1))
@@ -9,7 +27,8 @@ func _run() -> void:
 		OS.set_environment("IDLE_ELITE_DESKTOP", "1")
 	OS.set_environment("IDLE_ELITE_DISABLE_SAVE_WRITES", "1")
 	OS.set_environment("IDLE_ELITE_DISABLE_ONLINE_REQUESTS", "1")
-	OS.set_environment("IDLE_ELITE_HEADLESS_BOOT_SMOKE", "0")
+	# Headless validation otherwise exits in Main._ready before any taps run.
+	OS.set_environment("IDLE_ELITE_HEADLESS_BOOT_SMOKE", "1" if DisplayServer.get_name() == "headless" else "0")
 	OS.set_environment("IDLE_ELITE_HEADLESS_BOOT_SMOKE_SECONDS", "220")
 	AudioServer.set_bus_mute(0, true)
 	capture_dir = OS.get_environment("IDLE_ELITE_ART_AUDIT_OUTPUT")

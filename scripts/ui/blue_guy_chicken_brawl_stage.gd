@@ -1,9 +1,12 @@
 extends Control
 
+signal arena_enemy_defeated(point: Vector2)
+signal arena_cleared
 signal chicken_killed(xp_amount: int)
 signal punch_landed(shield_dropped: bool)
 signal knocked_out
 
+const GameFormatting := preload("res://scripts/core/formatting.gd")
 const INK := Color("#171615")
 const BAR_EMPTY := Color("#3f2b25")
 const HERO_HP_BLUE := Color("#4fc3ff")
@@ -29,6 +32,22 @@ const ARENA_DEPTH_COLORS := {
 }
 const CHICKEN_IDLE_PATH := "res://assets/content/fight/prototype/chicken-idle.png"
 const CHICKEN_WINDUP_PATH := "res://assets/content/fight/prototype/chicken-windup-v2.png"
+# Walk, retreat and reactions share the same 512 canvas. The punch set
+# is authored at 4:5 relative to it, from guard through recovery.
+const GUYS_DRAW_BOX := Vector2(156, 156)
+const GUYS_PUNCH_SCALE := 1.25
+const GIANT_LIFT_SCALE := 0.94
+# The same full-resolution portrait must stay on the shutter after lazy
+# combat sprites load. The two sets have different framing and detail.
+const ARENA_PORTRAITS := {
+	"goblins": "res://assets/content/fight/enemies/goblins/goblins-cover.png",
+	"cave-trolls": "res://assets/content/fight/enemies/cave-trolls/cave-trolls-cover.png",
+	"rouses": "res://assets/content/fight/enemies/rouses/rouses-cover.png",
+	"chicken-swarm": "res://assets/content/fight/prototype/chicken-portrait.png",
+	"werewolves": "res://assets/content/fight/enemies/werewolves/werewolves-cover.png",
+	"dragons": "res://assets/content/fight/enemies/dragons/dragons-cover.png",
+}
+const GUYS_COVER_CLEAN_PATH := "res://assets/content/fight/enemies/guys/guys-cover-clean.png"
 const CHICKEN_COVER_CLEAN_PATH := "res://assets/content/fight/prototype/chicken-cover-clean.png"
 const CHICKEN_HIT_PATH := "res://assets/content/fight/prototype/chicken-hit.png"
 const CHICKEN_DIZZY_PATH := "res://assets/content/fight/prototype/chicken-dizzy.png"
@@ -43,6 +62,29 @@ const CHICKEN_BLACK_WINDUP_PATH := "res://assets/content/fight/prototype/chicken
 const CHICKEN_BLACK_HIT_PATH := "res://assets/content/fight/prototype/chicken-black-hit.png"
 const CHICKEN_BLACK_DIZZY_PATH := "res://assets/content/fight/prototype/chicken-black-dizzy.png"
 const CHICKEN_BLACK_DEFEATED_PATH := "res://assets/content/fight/prototype/chicken-black-defeated.png"
+const GearArt := preload("res://scripts/ui/arena_gear_art.gd")
+const HeroPose := GearArt.Pose
+const FALL_POSES := [HeroPose.KNEEL, HeroPose.STAGGER, HeroPose.REEL, HeroPose.BUCKLE, HeroPose.BRACE, HeroPose.DOWN]
+const GUARD_FOOT_Y := 84.0
+const HERO_START := Vector2(0.5, 0.55)
+const GearButton := preload("res://scripts/ui/raised_icon_button.gd")
+const BURST_SECONDS := 0.42
+var gear
+var gear_button: GearButton
+var outfit := {}
+var companion_side := 1.0
+var gear_health := 1.0
+var gear_power := 1.0
+var gear_speed := 1.0
+var charge_hits := 0
+var burst_hits := 6
+var burst_multiplier := 1.0
+var burst_left := 0.0
+var burst_at := Vector2.ZERO
+var gear_drops: Array[Dictionary] = []
+var clear_rolls: Array[Dictionary] = []
+var clear_xp := 0
+
 const BLUE_GUY_PUNCH_PATH := "res://assets/content/fight/prototype/blue-guy-punch.png"
 const BLUE_GUY_GUARD_PATH := "res://assets/content/fight/prototype/blue-guy-guard.png"
 const BLUE_GUY_KO_PATH := "res://assets/content/fight/prototype/blue-guy-ko.png"
@@ -119,8 +161,10 @@ const NORMAL_WAVE_COUNT := 5
 const RANDOM_SPAWN_ROLL_SECONDS := 0.25
 const RANDOM_SPAWN_EXPECTED_SCALE := 0.70
 const AREA_CLEAR_RESTART_DELAY := 1.45
+const NEW_DROP_SECONDS := 1.85
+const REPEAT_DISSOLVE_AT := 1.48
+const REPEAT_DROP_SECONDS := 2.65
 const HERO_KO_DURATION := 3.4
-const HERO_KO_FADE_SECONDS := 0.48
 const HERO_KO_FALL_SECONDS := 0.84
 const HERO_KO_STAND_SECONDS := 0.62
 const GIANT_TOSS_DURATION := 1.12
@@ -242,15 +286,14 @@ var enemy_attack_frames: Dictionary = {}
 var chicken_attack_variant_frames: Dictionary = {}
 var enemy_movement_frames: Dictionary = {}
 var texture_used_rect_cache: Dictionary = {}
+static var contact_shadow: GradientTexture2D
 var effect_frames: Dictionary = {}
 var active_effects: Array[Dictionary] = []
 
 var title_label: Label
-var ko_label: Label
-var ko_timer_label: Label
 var float_labels: Array[Label] = []
 
-var hero_pos := Vector2(0.5, 0.55)
+var hero_pos := HERO_START
 var hero_hp := HERO_BASE_MAX_HP
 var hero_attack_cd := 0.16
 var hero_attack_timer := 0.0
@@ -291,7 +334,6 @@ var wave_rest_duration_current := 0.0
 var wave_elapsed_current := 0.0
 var wave_duration_current := 1.0
 var wave_spawn_phase_duration_current := 1.0
-var displayed_wave_progress := 0.0
 var end_wave_active := false
 var area_clear_restart_timer := 0.0
 var fighting_level := 1
@@ -306,6 +348,9 @@ var module_shake_timer := 0.0
 var module_shake_duration := 0.0
 var module_shake_strength := 0.0
 var diamond_stats_tucked := false
+var diamond_stats_font: FontVariation
+var arena_font: Font
+const WAVE_HOURGLASS := preload("res://assets/content/ui/infochip-icon-time.png")
 var stage_title := "Fight Chickens"
 var enemy_base_hp_min := CHICKEN_BASE_HP_MIN
 var enemy_base_hp_max := CHICKEN_BASE_HP_MAX
@@ -334,6 +379,8 @@ var area_clear_xp_awarded := false
 var runtime_assets_loaded := false
 
 
+var knockout_timer := preload("res://scripts/ui/knockout_timer.gd").new()
+
 func load_png_texture(path: String) -> Texture2D:
 	if ResourceLoader.exists(path):
 		var loaded = load(path)
@@ -348,8 +395,7 @@ func load_png_texture(path: String) -> Texture2D:
 	var result := image.load(source_path)
 	if result != OK:
 		result = image.load(path)
-	if result != OK:
-		return null
+	if result != OK: return null
 	return ImageTexture.create_from_image(image)
 
 
@@ -390,29 +436,276 @@ func _ready() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if arena_shape != "diamond":
-		return
+	if arena_shape != "diamond": return
 	var tap_pos := Vector2.INF
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
 		tap_pos = (event as InputEventMouseButton).position
 	elif event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
 		tap_pos = (event as InputEventScreenTouch).position
-	if tap_pos == Vector2.INF:
-		return
+	if tap_pos == Vector2.INF: return
 	if try_handle_primary_tap(tap_pos):
 		accept_event()
 
 
 func try_handle_primary_tap(tap_pos: Vector2) -> bool:
-	return _try_shatter_held_boulder(tap_pos) or _toggle_diamond_stats_if_tapped(tap_pos)
+	if Rect2(Vector2.ZERO, size).has_point(tap_pos) and _try_shatter_held_boulder(tap_pos):
+		return true
+	return _toggle_diamond_stats_if_tapped(tap_pos)
 
 
 func _toggle_diamond_stats_if_tapped(tap_pos: Vector2) -> bool:
-	if arena_shape != "diamond" or not _diamond_stats_plate_draw_rect(_stage_scale()).has_point(tap_pos):
-		return false
+	if not active or arena_shape != "diamond": return false
+	var s := _stage_scale()
+	if not _diamond_stats_plate_draw_rect(s).has_point(tap_pos): return false
+	# Only the portion below the front edge of the arena is exposed.
+	var points := _diamond_arena_points()
+	var left := points[3]
+	var bottom := points[2]
+	var edge_y := lerpf(left.y, bottom.y, inverse_lerp(left.x, bottom.x, tap_pos.x))
+	if tap_pos.y < edge_y + _diamond_depth_offset(s).y: return false
 	diamond_stats_tucked = not diamond_stats_tucked
 	queue_redraw()
 	return true
+
+
+func setup_gear(equipment, visuals := true) -> void:
+	if gear == equipment: return
+	if gear != null and gear.changed.is_connected(_sync_gear): gear.changed.disconnect(_sync_gear)
+	gear = equipment
+	gear.changed.connect(_sync_gear)
+	if visuals and gear.host != null and not is_instance_valid(gear_button):
+		arena_font = gear.host.app_bold_font
+		for label in float_labels:
+			label.add_theme_font_override("font", arena_font)
+		diamond_stats_font = FontVariation.new()
+		diamond_stats_font.base_font = gear.host.app_font
+		var server := TextServerManager.get_primary_interface()
+		diamond_stats_font.variation_opentype = {server.name_to_tag("wdth"): 83, server.name_to_tag("wght"): 465}
+		gear_button = GearButton.new()
+		gear_button.name = "ArenaGearButton"
+		gear_button.setup(gear.host,"Gear",Color("#d74638"),_open_gear,true)
+		add_child(gear_button)
+		gear_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		gear_button.offset_left = -252
+		gear_button.offset_right = -20
+		gear_button.offset_top = -69
+		gear_button.offset_bottom = 42
+		gear_button.z_index = 1
+	_sync_gear()
+
+func _open_gear() -> void:
+	gear.open(str(get_meta("combat_action_id", "")))
+
+func _sync_gear() -> void:
+	var old_hp := _hero_max_hp()
+	gear_health = 1.0 + gear.bonus("HP") * 0.01
+	gear_power = 1.0 + gear.bonus("Damage") * 0.01
+	gear_speed = 1.0 + gear.bonus("Speed") * 0.01
+	burst_hits = int(gear.rules.burst_hits)
+	burst_multiplier = 1.0 + gear.burst_bonus() * 0.01
+	if burst_multiplier <= 1.0: charge_hits = 0
+	if old_hp > 0.0 and hero_hp > 0 and hero_ko_timer <= 0.0:
+		hero_hp = clampf(hero_hp / old_hp, 0.0, 1.0) * _hero_max_hp()
+	if not is_instance_valid(gear_button): return
+	outfit = gear.art.outfit(gear)
+	var id := str(get_meta("combat_action_id", ""))
+	var keys: Array = gear.arenas[id]
+	gear_button.picture = null
+	gear_button.marked = false
+	for key in keys:
+		if not gear.owned.has(key): continue
+		if gear_button.picture == null or gear.unseen.has(key):
+			gear_button.picture = gear.picture(key)
+		if gear.unseen.has(key): gear_button.marked = true
+	gear_button.queue_redraw()
+	queue_redraw()
+
+func show_gear_drop(point: Vector2, drop: Dictionary) -> void:
+	if not is_instance_valid(gear_button): return
+	_queue_gear_drop(point, drop)
+
+
+# Dice and enemy drops share one display lane. Combat and XP are already
+# settled when a reward enters this queue. Only the animation waits its turn.
+func _queue_gear_drop(point: Vector2, drop: Dictionary) -> Texture2D:
+	var item: Dictionary = gear.items[drop.key]
+	var title := str(item.name)
+	if drop.rank > gear.STANDARD: title = "%s %s" % [gear.LABELS[drop.rank], title]
+	var picture: Texture2D = gear.picture(drop.key, drop.rank)
+	gear_drops.append({"age":0.0, "source":point, "texture":picture, "xp":int(drop.get("xp", 0)),
+		"title":title, "rank":drop.rank, "odds":item.rates[drop.rank]})
+	return picture
+
+
+func show_clear_bonus(results: Array[Dictionary]) -> void:
+	if not is_instance_valid(gear_button): return
+	clear_rolls = results
+	for i in range(results.size()):
+		var drop := results[i]
+		if not drop.is_empty():
+			drop.picture = _queue_gear_drop(_die_position(i), drop)
+
+
+func _step_gear_fx(delta: float) -> void:
+	burst_left = maxf(0.0, burst_left - delta)
+	companion_side = move_toward(companion_side, float(hero_facing), delta * 7.0)
+	if gear_drops.is_empty() or (not clear_rolls.is_empty() and area_clear_restart_timer > 0.0): return
+	var drop := gear_drops[0]
+	drop.age += delta
+	var duration := REPEAT_DROP_SECONDS if drop.xp > 0 else NEW_DROP_SECONDS
+	if drop.age >= duration: gear_drops.pop_front()
+
+func _draw_gear_fx(s: float) -> void:
+	if burst_left > 0.0:
+		var t := 1.0 - burst_left / BURST_SECONDS
+		var origin := _norm_to_stage(burst_at)
+		var radius := (32.0 + 151.0 * (1.0 - (1.0-t)*(1.0-t))) * s
+		draw_arc(origin,radius,0,TAU,48,Color(0.15,0.07,0,1.0-t),maxf(2.0,19.0*(1.0-t)*s),true)
+		draw_arc(origin,radius,0,TAU,48,Color(1.0,0.84,0.28,1.0-t),maxf(1.0,11.0*(1.0-t)*s),true)
+		for i in range(8):
+			var ray := Vector2.from_angle(TAU*i/8.0 + t*0.3)
+			draw_line(origin+ray*radius*0.65,origin+ray*radius*0.88,Color(1.0,0.97,0.62,1.0-t),6.0*s,true)
+	if not is_instance_valid(gear_button): return
+	if not clear_rolls.is_empty() and area_clear_restart_timer > 0.0:
+		_draw_clear_bonus()
+		return
+	if gear_drops.is_empty(): return
+	var drop := gear_drops[0]
+	if drop.xp > 0:
+		_draw_repeat_reward(drop)
+	else:
+		_draw_new_gear_reward(drop)
+
+
+func _draw_new_gear_reward(drop: Dictionary) -> void:
+	var age := float(drop.age)
+	var travel := smoothstep(0.0,0.33,age)
+	var to_bag := smoothstep(1.45,NEW_DROP_SECONDS,age)
+	var spot := (drop.source as Vector2).lerp(Vector2(size.x-139,349.0),travel)
+	spot = spot.lerp(gear_button.get_rect().get_center(),to_bag)
+	spot.y -= sin(travel*PI)*70.0 + sin(to_bag*PI)*90.0
+	var extent := lerpf(60.0,124.0,travel)*(1.0-0.7*to_bag)
+	var text := str(drop.title)
+	var shine := Color("#ffcf27") if drop.rank == gear.SHINY else Color.WHITE
+	var ray_color := Color(1.0,0.91,0.36)
+	if drop.rank == gear.SHINY_PLUS:
+		shine = GearArt.PLUS_TINT
+		ray_color = shine
+	for i in range(9):
+		var ray := Vector2.from_angle(TAU*i/9.0 + age)
+		draw_line(spot + ray*extent*0.5,spot + ray*extent*(0.65+0.07*sin(age*12+i)),Color(ray_color,1.0-to_bag),8.0,true)
+	draw_texture_rect(drop.texture,Rect2(spot-Vector2.ONE*extent*0.5,Vector2.ONE*extent),false)
+	# The bottom-right corner stays clear of the player, hit text and XP.
+	if age > 0.31 and age < 1.46:
+		var label_font := _arena_font()
+		var width := label_font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,52).x
+		var label_x := minf(size.x - width - 26.0, spot.x - width*0.5)
+		_draw_left_text(label_font,text,Vector2(label_x,452),52,shine,12,INK)
+		if drop.rank > gear.STANDARD:
+			var rate := GameFormatting.drop_rate(drop.odds)
+			var half := label_font.get_string_size(rate, HORIZONTAL_ALIGNMENT_LEFT, -1, 52).x * 0.5
+			_draw_centered_text(rate, Vector2(minf(spot.x, size.x - half - 24), 232), 52, WHITE, 12, INK)
+
+
+func _die_position(index: int) -> Vector2:
+	var column := index - (clear_rolls.size() - 1) * 0.5
+	return Vector2(size.x * 0.5 + 128.0 * column, 226.0 + column * column * 7.0)
+
+
+func _draw_clear_bonus() -> void:
+	var age := AREA_CLEAR_RESTART_DELAY - area_clear_restart_timer
+	var fade := smoothstep(0.0, 0.20, area_clear_restart_timer)
+	var center := Vector2(size.x * 0.5, 272)
+	var header := Vector2(center.x, 64 + 10 * (1.0 - smoothstep(0.0, 0.16, age)))
+	_draw_centered_text("%d bonus rolls" % clear_rolls.size(), header, 60, Color("#ffdd54", fade), 14, Color(INK, fade))
+	for i in range(clear_rolls.size()):
+		var t := age - 0.055 * i
+		if t <= 0.0: continue
+		var launch := clampf(t / 0.38, 0.0, 1.0)
+		var land := smoothstep(0.38, 0.53, t)
+		var end := _die_position(i)
+		var at := center.lerp(end, 1.0 - (1.0 - launch) * (1.0 - launch))
+		at.y -= 49.0 * sin(PI * launch) + 11.0 * sin(PI * land)
+		var scale := smoothstep(0.0, 0.15, t) * (1.0 + 0.10 * sin(PI * land)) * fade
+		var sign_x := signf(end.x - center.x)
+		var spin := (1.0 - launch) * 2.8 * sign_x
+		var reveal := smoothstep(0.39, 0.53, t)
+		var squash := absf(cos(PI * reveal))
+		if scale < 0.01 or squash < 0.01: continue
+		draw_set_transform(at, spin, Vector2(scale * squash, scale))
+		var result := clear_rolls[i]
+		if reveal < 0.5:
+			_draw_spinning_die(int(t * 18.0 + i * 3) % 6 + 1)
+		else:
+			_draw_roll_result(result, t - 0.46)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_die(face: Color, side: Color) -> void:
+	draw_round_rect(Rect2(-57,-56,114,118), 24, INK)
+	draw_round_rect(Rect2(-50,-49,100,104), 17, side)
+	draw_round_rect(Rect2(-50,-49,100,92), 17, face)
+
+
+func _draw_spinning_die(pips: int) -> void:
+	_draw_die(Color("#ffcf38"), Color("#c27013"))
+	draw_line(Vector2(-29,-42), Vector2(29,-42), Color("#fff19c"), 6, true)
+	if pips % 2: draw_circle(Vector2(0, -2), 9, INK, true, -1, true)
+	for side in [-1, 1]:
+		if pips >= 2: draw_circle(Vector2(25 * side, -2 - 24 * side), 9, INK, true, -1, true)
+		if pips >= 4: draw_circle(Vector2(25 * side, -2 + 24 * side), 9, INK, true, -1, true)
+		if pips == 6: draw_circle(Vector2(25 * side, -2), 9, INK, true, -1, true)
+
+
+func _draw_roll_result(result: Dictionary, t: float) -> void:
+	if result.is_empty():
+		_draw_die(Color("#897362"), Color("#533e30"))
+		draw_round_rect(Rect2(-21, -9, 42, 13), 6.5, Color("#f5e3c1"))
+		return
+	var fresh: bool = result.fresh
+	var face := Color("#ffe872") if result.rank == gear.SHINY else Color("#b8ef80")
+	if result.rank == gear.SHINY_PLUS: face = GearArt.PLUS_TINT
+	if fresh:
+		for i in range(8):
+			var ray := Vector2.from_angle(TAU * i / 8 + t)
+			var reach := 77.0 + 10.0 * sin(t * 12.0)
+			draw_line(ray * 55.0, ray * reach, Color("#fff388"), 7, true)
+	_draw_die(face if fresh else Color("#ffdb65"), Color("#8d7655"))
+	draw_texture_rect(result.picture, Rect2(-46, -48, 92, 92), false)
+
+
+func _draw_repeat_reward(drop: Dictionary) -> void:
+	var age := float(drop.age)
+	var picture: Texture2D = drop.texture
+	var travel := smoothstep(0.0, 0.36, age)
+	var dock := Vector2(size.x - 132.0, 159.0)
+	var spot := (drop.source as Vector2).lerp(dock, travel)
+	spot.y -= 48.0 * sin(travel * PI)
+	var land := smoothstep(0.33, 0.58, age)
+	var extent := lerpf(72.0, 116.0, travel) + 9.0 * sin(PI * land)
+	# Settle with the payout visible under the intact item before it dissolves.
+	var dissolve := smoothstep(REPEAT_DISSOLVE_AT, REPEAT_DISSOLVE_AT + 0.46, age)
+	if dissolve < 1.0:
+		var span := Vector2.ONE * extent * (1.0 - dissolve * dissolve)
+		var corner := spot - span * 0.5 - Vector2(0.0, 18.0 * dissolve)
+		draw_texture_rect(picture, Rect2(corner, span), false, Color(WHITE, 1.0 - dissolve * dissolve))
+	var dust := clampf((age - REPEAT_DISSOLVE_AT) / 0.65, 0.0, 1.0)
+	if dust > 0.0 and dust < 1.0:
+		for i in range(10):
+			var ray := Vector2.from_angle(TAU * i / 10.0 + 0.3)
+			var distance := 32.0 + (1.0 - pow(1.0 - dust, 2)) * (42.0 + 9.0 * (i % 3))
+			var at := spot + ray * distance * Vector2(1.0, 0.61) - Vector2(0, 42.0 * dust)
+			var radius := (6.0 + float(i % 3)) * sin(PI * dust)
+			var alpha := 1.0 - smoothstep(0.55, 1.0, dust)
+			draw_circle(at, radius + 2.5, Color(INK, alpha), true, -1, true)
+			draw_circle(at, radius, Color("#fff4ad" if i % 2 else "#ffcc29", alpha), true, -1, true)
+	if age <= 0.56: return
+	var reveal := smoothstep(0.56, 0.79, age)
+	var fade := smoothstep(REPEAT_DROP_SECONDS - 0.38, REPEAT_DROP_SECONDS, age)
+	var alpha := reveal * (1.0 - fade)
+	var lift := smoothstep(REPEAT_DISSOLVE_AT + 0.08, REPEAT_DISSOLVE_AT + 0.65, age)
+	var text_at := dock + Vector2(0.0, 98.0 * (1.0 - lift) + 16.0 * (1.0 - reveal) - 30.0 * fade)
+	_draw_centered_text("+%d XP" % drop.xp, text_at, 52, Color("#ffdf56", alpha), 14, Color(INK, alpha))
 
 
 func setup_fighting_level(level: int) -> void:
@@ -432,7 +725,9 @@ func setup_blue_guy_health(current_hp: int, maximum_hp: int, regen_fraction: flo
 	queue_redraw()
 
 
-func setup_action(action: Dictionary) -> void:
+# Standalone arenas have no page cache. Skill cards use the page's existing
+# texture scope for the floor and the idle enemy, including preloaded images.
+func setup_action(action: Dictionary, preview_loader := Callable()) -> void:
 	runtime_assets_loaded = false
 	stage_title = str(action.get("name", stage_title))
 	set_meta("combat_action_id", str(action.get("id", "")))
@@ -463,29 +758,29 @@ func setup_action(action: Dictionary) -> void:
 		planned_kill_count = _planned_kill_count_for_reward()
 		enemy_sprite_scale = _enemy_sprite_scale_for_id(enemy_id)
 		enemy_art_faces_right = true if INCLUDED_SCREEN_RIGHT.has(enemy_id) else not (enemy_id in ["chicken-swarm", "dragons"])
-	arena_floor = load_png_texture(_arena_floor_path_for_enemy(enemy_id))
+	if not preview_loader.is_valid():
+		preview_loader = load_png_texture
+	arena_floor = preview_loader.call(_arena_floor_path_for_enemy(enemy_id))
 	enemy_idle_art_path = str(action.get("art", ""))
 	if active:
 		_ensure_runtime_assets_loaded()
 		_seed_fight()
 	else:
-		_apply_enemy_preview_art_path(enemy_idle_art_path)
+		_apply_enemy_preview_art_path(enemy_idle_art_path, preview_loader)
 		_seed_inactive_state()
 	queue_redraw()
 
 
 func _ensure_runtime_assets_loaded() -> void:
-	if runtime_assets_loaded:
-		return
+	if runtime_assets_loaded: return
 	blue_guy_punch = load_png_texture(BLUE_GUY_PUNCH_PATH)
 	if blue_guy_guard == null:
 		blue_guy_guard = load_png_texture(BLUE_GUY_GUARD_PATH)
 	blue_guy_ko = load_png_texture(BLUE_GUY_KO_PATH)
 	blue_guy_ko_frames.clear()
 	for frame_path in BLUE_GUY_KO_FRAME_PATHS:
-		var ko_frame := load_png_texture(frame_path)
-		if ko_frame != null:
-			blue_guy_ko_frames.append(ko_frame)
+		# Preserve the pose index even if a frame fails to load.
+		blue_guy_ko_frames.append(load_png_texture(frame_path))
 	blue_guy_uppercut = load_png_texture(BLUE_GUY_UPPERCUT_PATH)
 	cooked_chicken_drop = load_png_texture(COOKED_CHICKEN_DROP_PATH)
 	_load_chicken_state_textures()
@@ -494,6 +789,7 @@ func _ensure_runtime_assets_loaded() -> void:
 	_load_effect_frames()
 	_load_enemy_attack_frames()
 	_apply_enemy_art_path(enemy_idle_art_path)
+	if ARENA_PORTRAITS.has(enemy_id): cover_clean_chicken = load_png_texture(ARENA_PORTRAITS[enemy_id])
 	runtime_assets_loaded = true
 
 
@@ -530,8 +826,7 @@ func _planned_kill_count_for_reward() -> int:
 
 func _xp_reward_for_kill() -> int:
 	kill_count_awarded += 1
-	if planned_kill_count <= 0 or kill_count_awarded > planned_kill_count:
-		return 0
+	if planned_kill_count <= 0 or kill_count_awarded > planned_kill_count: return 0
 	# Small rewards retain fractional credit through knockouts and round restarts.
 	kill_xp_fraction += float(kill_xp_budget()) / float(planned_kill_count)
 	var payout := maxi(0, int(floor(kill_xp_fraction + 0.000001)))
@@ -545,20 +840,17 @@ func kill_xp_budget() -> int:
 
 
 func _xp_reward_for_area_clear() -> int:
-	if area_clear_xp_awarded:
-		return 0
+	if area_clear_xp_awarded: return 0
 	area_clear_xp_awarded = true
 	return maxi(0, combat_reward_xp - kill_xp_already_awarded)
 
 
 func _apply_enemy_art_path(idle_art_path: String) -> void:
-	if idle_art_path.is_empty():
-		return
+	if idle_art_path.is_empty(): return
 	var idle_res := _asset_to_res_path(idle_art_path)
 	if idle_res.ends_with("-states-source.png") and enemy_id == "giants":
 		var source := load_png_texture(idle_res)
-		if source == null:
-			return
+		if source == null: return
 		var frame_width := float(source.get_width()) / 4.0
 		idle_chicken = _atlas_texture(source, Rect2(0.0, 0.0, frame_width, source.get_height()))
 		cover_clean_chicken = idle_chicken
@@ -566,11 +858,17 @@ func _apply_enemy_art_path(idle_art_path: String) -> void:
 		dizzy_chicken = _atlas_texture(source, Rect2(frame_width * 2.0, 0.0, frame_width, source.get_height()))
 		defeated_chicken = _atlas_texture(source, Rect2(frame_width * 3.0, 0.0, frame_width, source.get_height()))
 		return
-	if not idle_res.ends_with("-idle.png"):
+	if enemy_id == "guys":
+		var poses := load("res://assets/content/fight/enemies/guys/guys-reactions.tres") as SpriteFrames
+		idle_chicken = poses.get_frame_texture(&"idle", 0)
+		cover_clean_chicken = load_png_texture(GUYS_COVER_CLEAN_PATH)
+		hit_chicken = poses.get_frame_texture(&"hit", 0)
+		dizzy_chicken = load_png_texture(idle_res.replace("-idle.png", "-dizzy.png"))
+		defeated_chicken = poses.get_frame_texture(&"down", 0)
 		return
+	if not idle_res.ends_with("-idle.png"): return
 	var loaded_idle := load_png_texture(idle_res)
-	if loaded_idle == null:
-		return
+	if loaded_idle == null: return
 	idle_chicken = loaded_idle
 	cover_clean_chicken = loaded_idle
 	hit_chicken = load_png_texture(idle_res.replace("-idle.png", "-hit.png"))
@@ -582,6 +880,10 @@ func _apply_enemy_art_path(idle_art_path: String) -> void:
 		dizzy_chicken = idle_chicken
 	if defeated_chicken == null:
 		defeated_chicken = idle_chicken
+	_clear_chicken_variants()
+
+
+func _clear_chicken_variants() -> void:
 	gray_idle_chicken = null
 	gray_windup_chicken = null
 	gray_hit_chicken = null
@@ -594,27 +896,26 @@ func _apply_enemy_art_path(idle_art_path: String) -> void:
 	black_defeated_chicken = null
 
 
-func _apply_enemy_preview_art_path(idle_art_path: String) -> void:
+func _apply_enemy_preview_art_path(idle_art_path: String, preview_loader: Callable) -> void:
 	if enemy_id == "guys":
-		idle_chicken = load_png_texture("res://assets/content/fight/enemies/guys/guys-cover-clean.png")
+		idle_chicken = preview_loader.call(GUYS_COVER_CLEAN_PATH)
 		cover_clean_chicken = idle_chicken
 		return
-	if enemy_id == "chicken-swarm":
-		cover_clean_chicken = load_png_texture(CHICKEN_COVER_CLEAN_PATH)
+	if ARENA_PORTRAITS.has(enemy_id):
+		cover_clean_chicken = preview_loader.call(ARENA_PORTRAITS[enemy_id])
 		idle_chicken = cover_clean_chicken
 		return
-	if idle_art_path.is_empty():
-		return
+	if idle_art_path.is_empty(): return
 	var idle_res := _asset_to_res_path(idle_art_path)
 	if idle_res.ends_with("-states-source.png") and enemy_id == "giants":
-		var source := load_png_texture(idle_res)
+		var source: Texture2D = preview_loader.call(idle_res)
 		if source != null:
 			var frame_width := float(source.get_width()) / 4.0
 			idle_chicken = _atlas_texture(source, Rect2(0.0, 0.0, frame_width, source.get_height()))
 			cover_clean_chicken = idle_chicken
 		return
 	if idle_res.ends_with("-idle.png"):
-		idle_chicken = load_png_texture(idle_res)
+		idle_chicken = preview_loader.call(idle_res)
 		cover_clean_chicken = idle_chicken
 
 
@@ -625,18 +926,8 @@ func _load_chicken_state_textures() -> void:
 	hit_chicken = null
 	dizzy_chicken = null
 	defeated_chicken = null
-	gray_idle_chicken = null
-	gray_windup_chicken = null
-	gray_hit_chicken = null
-	gray_dizzy_chicken = null
-	gray_defeated_chicken = null
-	black_idle_chicken = null
-	black_windup_chicken = null
-	black_hit_chicken = null
-	black_dizzy_chicken = null
-	black_defeated_chicken = null
-	if enemy_id != "chicken-swarm":
-		return
+	_clear_chicken_variants()
+	if enemy_id != "chicken-swarm": return
 	idle_chicken = load_png_texture(CHICKEN_IDLE_PATH)
 	windup_chicken = load_png_texture(CHICKEN_WINDUP_PATH)
 	cover_clean_chicken = load_png_texture(CHICKEN_COVER_CLEAN_PATH)
@@ -747,10 +1038,6 @@ func _load_monster_movement_frames() -> void:
 			var guy_frames: Array[Texture2D] = []
 			for frame in range(1, 5):
 				guy_frames.append(load_png_texture("res://assets/content/fight/enemies/guys/guys-%s-%02d.png" % [motion, frame]))
-			if motion == "run":
-				var walk_frames: Array = enemy_movement_frames.get("guys", []) as Array
-				guy_frames.insert(1, walk_frames[2])
-				guy_frames.insert(4, walk_frames[0])
 			enemy_movement_frames["guys" if motion == "walk" else "guys-run"] = guy_frames
 		return
 	if enemy_id in ["goblins", "rouses", "werewolves", "cave-trolls", "giants", "vampires", "dragons"]:
@@ -838,13 +1125,13 @@ func _enemy_attack_texture(chicken: Dictionary) -> Texture2D:
 	var frames: Array = enemy_attack_frames.get(prefix, []) as Array
 	if enemy_id == "chicken-swarm":
 		frames = chicken_attack_variant_frames.get(str(chicken.get("variant", "white")), []) as Array
-	if frames.size() < 4:
-		return null
+	if frames.size() < 4: return null
 	if enemy_id == "vampires" and not teleport_phase.is_empty():
 		var progress := 1.0 - float(chicken.get("vampire_teleport_fx_timer", 0.0)) / VAMPIRE_TELEPORT_HALF_SECONDS
 		var index := clampi(int(floor(progress * 2.0)), 0, 1) + (0 if teleport_phase == "out" else 2)
 		return frames[index] as Texture2D
-	if enemy_id == "guys" and bool(chicken.get("guarding", false)) and phase.is_empty():
+	# Return to the same guard rather than a different, smaller stance.
+	if enemy_id == "guys" and ((phase.is_empty() and bool(chicken.get("guarding", false))) or phase == "recovery"):
 		return frames[0] as Texture2D
 	if enemy_id == "giants" and str(chicken.get("giant_attack_kind", "toss")) == "stomp":
 		return frames[0] as Texture2D if phase == "strike" else idle_chicken
@@ -861,17 +1148,19 @@ func _atlas_texture(source: Texture2D, region: Rect2) -> Texture2D:
 
 
 func _asset_to_res_path(path: String) -> String:
-	if path.begins_with("res://"):
-		return path
+	if path.begins_with("res://"): return path
 	return "res://%s" % path
 
 
 func set_active_fight(active_fight: bool) -> void:
 	if active_fight:
 		_ensure_runtime_assets_loaded()
-	if active == active_fight:
-		return
+	if active == active_fight: return
 	active = active_fight
+	charge_hits = 0
+	burst_left = 0.0
+	gear_drops.clear()
+	clear_rolls.clear()
 	# The selected skill page may be disabled while this fight keeps running.
 	process_mode = Node.PROCESS_MODE_PAUSABLE if active else Node.PROCESS_MODE_INHERIT
 	if active:
@@ -885,8 +1174,10 @@ func set_active_fight(active_fight: bool) -> void:
 func _process(delta: float) -> void:
 	elapsed_seconds += delta
 	_step_visual_fx(delta)
+	_step_gear_fx(delta)
 	var target_cover_open := 1.0 if active else 0.0
-	cover_open_amount = move_toward(cover_open_amount, target_cover_open, delta * COVER_OPEN_SPEED)
+	var cover_speed := 3.2 if arena_shape == "diamond" else COVER_OPEN_SPEED
+	cover_open_amount = move_toward(cover_open_amount, target_cover_open, minf(delta, 0.05) * cover_speed)
 	if active:
 		var clamped_delta := minf(delta, 0.05)
 		var frozen := hit_stop_timer > 0.0
@@ -895,42 +1186,37 @@ func _process(delta: float) -> void:
 		if module_shake_timer <= 0.0:
 			module_shake_strength = 0.0
 		_step_fight(0.0 if frozen else clamped_delta)
-		displayed_wave_progress = lerpf(displayed_wave_progress, _wave_indicator_progress(), 1.0 - exp(-10.0 * maxf(0.0, delta)))
 	else:
 		_step_inactive(minf(delta, 0.05))
-		displayed_wave_progress = 0.0
 		hit_stop_timer = 0.0
 		module_shake_timer = 0.0
-	_update_labels()
+	_layout_title_label()
+	_update_floaters()
 	queue_redraw()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
-		_layout_labels()
+		_layout_title_label()
 		queue_redraw()
 
 
 func _ensure_labels() -> void:
-	if title_label != null:
-		return
+	if title_label != null: return
 	title_label = _stage_label(stage_title, 60, HORIZONTAL_ALIGNMENT_LEFT, 22)
 	add_child(title_label)
-	ko_label = _stage_label("", 84, HORIZONTAL_ALIGNMENT_CENTER, 28)
-	add_child(ko_label)
-	ko_timer_label = _stage_label("", 40, HORIZONTAL_ALIGNMENT_CENTER, 12)
-	add_child(ko_timer_label)
 	for i in range(14):
 		var floating := _stage_label("", 52, HORIZONTAL_ALIGNMENT_CENTER)
 		floating.visible = false
 		add_child(floating)
 		float_labels.append(floating)
-	_layout_labels()
+	_layout_title_label()
 
 
 func _stage_label(text: String, font_size: int, align: HorizontalAlignment, outline_size := 12) -> Label:
 	var label := Label.new()
 	label.text = text
+	if arena_font != null: label.add_theme_font_override("font", arena_font)
 	label.horizontal_alignment = align
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", font_size)
@@ -941,34 +1227,13 @@ func _stage_label(text: String, font_size: int, align: HorizontalAlignment, outl
 	return label
 
 
-func _layout_labels() -> void:
-	if title_label == null:
-		return
-	var s := _stage_scale()
-	_layout_title_label(s)
-	var banner := _ko_banner_rect(s)
-	ko_label.position = banner.position + Vector2(20.0, 12.0)
-	ko_label.size = Vector2(banner.size.x - 40.0, 76.0)
-	ko_timer_label.position = banner.position + Vector2(20.0, 86.0)
-	ko_timer_label.size = Vector2(banner.size.x - 40.0, 42.0)
-
-
-func _update_labels() -> void:
-	if title_label == null:
-		return
-	_layout_title_label(_stage_scale())
-	ko_label.visible = false
-	ko_timer_label.visible = false
-	if hero_ko_timer > 0.0:
-		ko_label.text = ""
-		ko_timer_label.text = ""
-	else:
-		ko_label.text = ""
-		ko_timer_label.text = ""
-	_update_floaters()
-
-
 func _seed_fight() -> void:
+	clear_rolls.clear()
+	_reset_arena_state(0.22, 1.15)
+	_start_wave_spawning(true)
+
+
+func _reset_arena_state(attack_delay: float, uppercut_delay: float) -> void:
 	_reset_reward_ledger()
 	chickens.clear()
 	vampire_bats.clear()
@@ -977,12 +1242,12 @@ func _seed_fight() -> void:
 	feather_particles.clear()
 	smoke_puffs.clear()
 	active_effects.clear()
-	hero_pos = Vector2(0.5, 0.55)
+	hero_pos = HERO_START
 	hero_hp = _hero_max_hp()
 	hero_ko_timer = 0.0
-	hero_attack_cd = 0.22
+	hero_attack_cd = attack_delay
 	hero_attack_timer = 0.0
-	hero_uppercut_cd = 1.15
+	hero_uppercut_cd = uppercut_delay
 	hero_attack_is_uppercut = false
 	hero_hurt_cooldown = 0.0
 	hero_purple_buff_punches = 0
@@ -1001,57 +1266,24 @@ func _seed_fight() -> void:
 	wave_elapsed_current = 0.0
 	wave_duration_current = 1.0
 	wave_spawn_phase_duration_current = 1.0
-	displayed_wave_progress = 0.0
 	end_wave_active = false
 	area_clear_restart_timer = 0.0
 	hit_stop_timer = 0.0
 	module_shake_timer = 0.0
-	_start_wave_spawning(true)
 
 
 func _seed_inactive_state() -> void:
-	_reset_reward_ledger()
-	chickens.clear()
-	vampire_bats.clear()
-	vampire_shockwaves.clear()
-	food_drops.clear()
-	feather_particles.clear()
-	smoke_puffs.clear()
-	active_effects.clear()
-	hero_pos = Vector2(0.5, 0.55)
-	hero_hp = _hero_max_hp()
-	hero_ko_timer = 0.0
-	hero_attack_timer = 0.0
-	hero_attack_cd = 0.45
-	hero_uppercut_cd = 1.2
-	hero_attack_is_uppercut = false
-	hero_hurt_cooldown = 0.0
-	hero_purple_buff_punches = 0
-	hero_attack_purple_buffed = false
-	hero_toss_timer = 0.0
-	hero_bump_timer = 0.0
-	hero_stun_timer = 0.0
-	hero_toss_start = hero_pos
-	hero_toss_target = hero_pos
-	_reset_giant_boulders()
-	spawn_timer = 0.0
+	# An idle stage stops processing. Close it before suspending, including
+	# when a running card is parked and then reused from the page cache.
+	cover_open_amount = 0.0
+	for label in float_labels:
+		label.hide()
+	_reset_arena_state(0.45, 1.2)
 	chicken_serial = 0
-	wave_index = 0
-	wave_kills = 0
 	wave_spawn_total = 0
 	wave_spawn_remaining = 0
 	wave_spawned_count = 0
 	wave_start_delay_current = WAVE_START_DELAY
-	wave_rest_timer = 0.0
-	wave_rest_duration_current = 0.0
-	wave_elapsed_current = 0.0
-	wave_duration_current = 1.0
-	wave_spawn_phase_duration_current = 1.0
-	displayed_wave_progress = 0.0
-	end_wave_active = false
-	area_clear_restart_timer = 0.0
-	hit_stop_timer = 0.0
-	module_shake_timer = 0.0
 	var positions := [
 		Vector2(0.18, 0.30),
 		Vector2(0.78, 0.34),
@@ -1087,8 +1319,7 @@ func _seed_inactive_state() -> void:
 
 func _reset_giant_boulders() -> void:
 	giant_boulders.clear()
-	if enemy_id != "giants" or giant_boulder_textures.is_empty():
-		return
+	if enemy_id != "giants" or giant_boulder_textures.is_empty(): return
 	var positions := [Vector2(0.28, 0.37), Vector2(0.72, 0.37), Vector2(0.50, 0.79)]
 	for i in range(positions.size()):
 		var pos := _clamp_norm_to_arena(positions[i])
@@ -1166,15 +1397,8 @@ func _step_fight(delta: float) -> void:
 		elif hero_attack_cd <= 0.0:
 			hero_attack_cd = 0.10
 
-	for i in range(chickens.size()):
-		var chicken := chickens[i]
-		_step_chicken(chicken, delta)
-		_update_enemy_render_pos(chicken, delta)
-		chickens[i] = chicken
+	_step_enemies(delta)
 	_step_food_drops(delta)
-	chickens = chickens.filter(func(chicken: Dictionary) -> bool:
-		return float(chicken.get("dead_timer", 0.0)) < ENEMY_DEATH_LIFETIME
-	)
 	if not end_wave_active and wave_index < NORMAL_WAVE_COUNT and wave_spawn_remaining == 0 and _living_chicken_count() == 0:
 		_advance_normal_wave()
 	if hero_hp <= 0.0:
@@ -1184,6 +1408,16 @@ func _step_fight(delta: float) -> void:
 		knocked_out.emit()
 
 
+func _step_enemies(delta: float) -> void:
+	for i in range(chickens.size()):
+		var chicken := chickens[i]
+		_step_chicken(chicken, delta)
+		_update_enemy_render_pos(chicken, delta)
+	for i in range(chickens.size() - 1, -1, -1):
+		if float(chickens[i].get("dead_timer", 0.0)) >= ENEMY_DEATH_LIFETIME:
+			chickens.remove_at(i)
+
+
 func _start_enemy_ko_retreats() -> void:
 	hit_stop_timer = 0.0
 	module_shake_timer = 0.0
@@ -1191,8 +1425,7 @@ func _start_enemy_ko_retreats() -> void:
 	vampire_bats.clear()
 	vampire_shockwaves.clear()
 	for chicken in chickens:
-		if float(chicken.get("hp", 0.0)) <= 0.0:
-			continue
+		if float(chicken.get("hp", 0.0)) <= 0.0: continue
 		_release_giant_boulder(chicken)
 		var pos := chicken.get("pos", Vector2.ZERO) as Vector2
 		var retreat_dir := (pos - hero_pos).normalized()
@@ -1252,7 +1485,6 @@ func _advance_normal_wave() -> void:
 	else:
 		wave_index += 1
 		_start_wave_spawning(false)
-		_add_float("WAVE %d" % (wave_index + 1), _norm_to_stage(Vector2(0.5, 0.22)), ACTIVE_WAVE_BLUE, 1.05)
 
 
 func _spawn_chicken(lane: int) -> void:
@@ -1377,7 +1609,6 @@ func _start_wave_spawning(immediate: bool) -> void:
 	wave_spawn_phase_duration_current = _wave_spawn_phase_duration_for_current_wave()
 	wave_duration_current = maxf(0.01, wave_spawn_phase_duration_current + wave_rest_duration_current)
 	wave_elapsed_current = 0.0
-	displayed_wave_progress = 0.0
 
 
 func _start_end_wave() -> void:
@@ -1395,13 +1626,10 @@ func _start_end_wave() -> void:
 	wave_spawn_phase_duration_current = _wave_spawn_phase_duration_for_current_wave()
 	wave_duration_current = maxf(0.01, wave_spawn_phase_duration_current)
 	wave_elapsed_current = 0.0
-	displayed_wave_progress = 0.0
-	_add_float("END WAVE", _norm_to_stage(Vector2(0.5, 0.22)), DANGER, 1.18)
 
 
 func _spawn_wave_burst() -> void:
-	if wave_spawn_remaining <= 0:
-		return
+	if wave_spawn_remaining <= 0: return
 	var opening_single := enemy_id == "chicken-swarm" and wave_index == 0 and wave_spawned_count == 0
 	var burst_count := mini(wave_spawn_remaining, 1 if opening_single else _wave_spawn_burst_count())
 	for i in range(burst_count):
@@ -1423,8 +1651,7 @@ func _step_random_wave_spawning(delta: float) -> void:
 		spawn_timer = RANDOM_SPAWN_ROLL_SECONDS
 		return
 	spawn_timer -= delta
-	if spawn_timer > 0.0:
-		return
+	if spawn_timer > 0.0: return
 	spawn_timer = RANDOM_SPAWN_ROLL_SECONDS
 	if randf() <= _random_spawn_chance_per_roll():
 		_spawn_chicken(chicken_serial + wave_index * 13)
@@ -1454,8 +1681,7 @@ func _reserve_nearest_giant_boulder(chicken: Dictionary) -> int:
 
 
 func _plan_giant_attack(chicken: Dictionary) -> void:
-	if not str(chicken.get("giant_planned_attack", "")).is_empty():
-		return
+	if not str(chicken.get("giant_planned_attack", "")).is_empty(): return
 	var planned_attack := "stomp" if randf() < 0.5 else "toss"
 	if randf() < GIANT_BOULDER_ATTACK_CHANCE and _reserve_nearest_giant_boulder(chicken) >= 0:
 		planned_attack = "boulder"
@@ -1464,8 +1690,7 @@ func _plan_giant_attack(chicken: Dictionary) -> void:
 
 func _release_giant_boulder(chicken: Dictionary) -> void:
 	var boulder_index := int(chicken.get("giant_boulder_index", -1))
-	if boulder_index < 0 or boulder_index >= giant_boulders.size():
-		return
+	if boulder_index < 0 or boulder_index >= giant_boulders.size(): return
 	var boulder := giant_boulders[boulder_index]
 	var boulder_state := str(boulder.get("state", "ground"))
 	if int(boulder.get("owner_id", -1)) == int(chicken.get("id", -2)) and boulder_state in ["reserved", "held"]:
@@ -1482,8 +1707,7 @@ func _release_giant_boulder(chicken: Dictionary) -> void:
 
 func _held_giant_boulder_center(boulder: Dictionary) -> Vector2:
 	var owner := _giant_boulder_owner(int(boulder.get("owner_id", -1)))
-	if owner.is_empty():
-		return Vector2.INF
+	if owner.is_empty(): return Vector2.INF
 	var pos := boulder.get("pos", Vector2.ZERO) as Vector2
 	var owner_pos := owner.get("pos", pos) as Vector2
 	var face := 1.0 if bool(owner.get("face_right", true)) else -1.0
@@ -1494,27 +1718,22 @@ func _held_giant_boulder_center(boulder: Dictionary) -> Vector2:
 
 
 func _try_shatter_held_boulder(tap_pos: Vector2) -> bool:
-	if not active or enemy_id != "giants":
-		return false
+	if not active or enemy_id != "giants": return false
 	var s := _stage_scale()
 	for i in range(giant_boulders.size()):
 		var boulder := giant_boulders[i]
-		if str(boulder.get("state", "")) != "held":
-			continue
+		if str(boulder.get("state", "")) != "held": continue
 		var owner_id := int(boulder.get("owner_id", -1))
 		var owner := _giant_boulder_owner(owner_id)
-		if owner.is_empty() or str(owner.get("attack_phase", "")) != "windup":
-			continue
+		if owner.is_empty() or str(owner.get("attack_phase", "")) != "windup": continue
 		var center := _held_giant_boulder_center(boulder)
-		if center == Vector2.INF or center.distance_to(tap_pos) > 70.0 * s:
-			continue
+		if center == Vector2.INF or center.distance_to(tap_pos) > 70.0 * s: continue
 		boulder["state"] = "destroyed"
 		boulder["owner_id"] = -1
 		giant_boulders[i] = boulder
 		for giant_index in range(chickens.size()):
 			var giant := chickens[giant_index]
-			if int(giant.get("id", -2)) != owner_id:
-				continue
+			if int(giant.get("id", -2)) != owner_id: continue
 			giant["giant_boulder_index"] = -1
 			giant["giant_planned_attack"] = ""
 			giant["attack_phase"] = "recovery"
@@ -1556,11 +1775,9 @@ func _spawn_boulder_debris(center: Vector2) -> void:
 
 func _throw_giant_boulder(chicken: Dictionary) -> void:
 	var boulder_index := int(chicken.get("giant_boulder_index", -1))
-	if boulder_index < 0 or boulder_index >= giant_boulders.size():
-		return
+	if boulder_index < 0 or boulder_index >= giant_boulders.size(): return
 	var boulder := giant_boulders[boulder_index]
-	if str(boulder.get("state", "ground")) != "held":
-		return
+	if str(boulder.get("state", "ground")) != "held": return
 	var giant_pos := chicken.get("pos", Vector2.ZERO) as Vector2
 	var throw_dir := (hero_pos - giant_pos).normalized()
 	if throw_dir.length_squared() <= 0.001:
@@ -1581,12 +1798,10 @@ func _throw_giant_boulder(chicken: Dictionary) -> void:
 
 
 func _step_giant_boulders(delta: float) -> void:
-	if enemy_id != "giants":
-		return
+	if enemy_id != "giants": return
 	for i in range(giant_boulders.size()):
 		var boulder := giant_boulders[i]
-		if str(boulder.get("state", "ground")) != "flying":
-			continue
+		if str(boulder.get("state", "ground")) != "flying": continue
 		var previous_pos := boulder.get("pos", Vector2.ZERO) as Vector2
 		var timer := minf(GIANT_BOULDER_THROW_DURATION, float(boulder.get("timer", 0.0)) + delta)
 		var t := clampf(timer / GIANT_BOULDER_THROW_DURATION, 0.0, 1.0)
@@ -1631,8 +1846,7 @@ func _step_vampire_idle_teleport(chicken: Dictionary, pos: Vector2, delta: float
 	if not teleport_phase.is_empty():
 		var fx_timer := maxf(0.0, float(chicken.get("vampire_teleport_fx_timer", 0.0)) - delta)
 		chicken["vampire_teleport_fx_timer"] = fx_timer
-		if fx_timer > 0.0:
-			return pos
+		if fx_timer > 0.0: return pos
 		if teleport_phase == "out":
 			var target := chicken.get("vampire_teleport_target", pos) as Vector2
 			chicken["vampire_teleport_phase"] = "in"
@@ -1655,8 +1869,7 @@ func _step_vampire_idle_teleport(chicken: Dictionary, pos: Vector2, delta: float
 		var toward_hero := hero_pos - pos
 		if toward_hero.length() > _enemy_attack_range(chicken):
 			pos += toward_hero.normalized() * float(chicken.get("speed", 0.09)) * delta
-	if timer > 0.0:
-		return pos
+	if timer > 0.0: return pos
 	var candidate := _clamp_norm_to_arena(hero_pos + Vector2.from_angle(randf() * TAU) * randf_range(0.30, 0.46))
 	chicken["vampire_teleport_phase"] = "out"
 	chicken["vampire_teleport_fx_timer"] = VAMPIRE_TELEPORT_HALF_SECONDS
@@ -1707,8 +1920,7 @@ func _step_vampire_bat_channel(chicken: Dictionary, delta: float) -> void:
 	if str(chicken.get("vampire_bat_spawn_pattern", "burst")) != "channel" or str(chicken.get("attack_phase", "")) != "windup":
 		return
 	var remaining := int(chicken.get("vampire_bat_channel_remaining", 0))
-	if remaining <= 0:
-		return
+	if remaining <= 0: return
 	var beat_timer := maxf(0.0, float(chicken.get("vampire_bat_channel_beat_timer", 0.0)) - delta)
 	chicken["signature_t"] = 1.0 - clampf(beat_timer / VAMPIRE_BAT_CHANNEL_BEAT_SECONDS, 0.0, 1.0)
 	if beat_timer <= 0.0:
@@ -1723,16 +1935,13 @@ func _step_vampire_bat_channel(chicken: Dictionary, delta: float) -> void:
 
 
 func _vampire_bat_facing_right(current_facing: bool, horizontal_direction: float) -> bool:
-	if horizontal_direction > VAMPIRE_BAT_FACING_THRESHOLD:
-		return true
-	if horizontal_direction < -VAMPIRE_BAT_FACING_THRESHOLD:
-		return false
+	if horizontal_direction > VAMPIRE_BAT_FACING_THRESHOLD: return true
+	if horizontal_direction < -VAMPIRE_BAT_FACING_THRESHOLD: return false
 	return current_facing
 
 
 func _step_vampire_bats(delta: float) -> void:
-	if enemy_id != "vampires":
-		return
+	if enemy_id != "vampires": return
 	if hero_ko_timer > 0.0:
 		vampire_bats.clear()
 		return
@@ -1831,8 +2040,7 @@ func _step_vampire_shockwaves(delta: float) -> void:
 				bat["damage"] = float(bat.get("damage", CHICKEN_DAMAGE)) * 1.05
 				vampire_bats[bat_index] = bat
 		for chicken in chickens:
-			if not bool(chicken.get("vampire_giant_transformed", false)):
-				continue
+			if not bool(chicken.get("vampire_giant_transformed", false)): continue
 			var giant_distance := _norm_to_stage(origin).distance_to(_norm_to_stage(chicken.get("pos", origin) as Vector2)) / s
 			if giant_distance >= previous_radius and giant_distance <= radius + 10.0:
 				chicken["vampire_giant_buff_count"] = int(chicken.get("vampire_giant_buff_count", 0)) + 1
@@ -2007,8 +2215,7 @@ func _step_enemy_approach(chicken: Dictionary, pos: Vector2, dir: Vector2, dist:
 		"goblins":
 			return pos if dist <= _enemy_attack_range(chicken) else pos + dir * speed * delta
 		"rouses":
-			if dist <= _enemy_attack_range(chicken):
-				return pos
+			if dist <= _enemy_attack_range(chicken): return pos
 			return pos + dir * speed * delta * 2.0
 		"guys":
 			if float(chicken.get("punch_flee_timer", 0.0)) > 0.0:
@@ -2046,8 +2253,7 @@ func _step_enemy_approach(chicken: Dictionary, pos: Vector2, dir: Vector2, dist:
 					chicken["dragon_brawl_side"] = side
 					sidestep = pos + Vector2(side * speed * delta * 1.8, 0.0)
 				return sidestep
-			if dist <= DRAGON_BRAWL_RANGE:
-				return pos
+			if dist <= DRAGON_BRAWL_RANGE: return pos
 			var pace := 0.72 if fmod(elapsed_seconds + float(chicken.get("id", 0)) * 0.61, 2.6) < 0.82 else 1.8
 			return pos + dir * speed * delta * pace
 	return pos + dir * speed * delta
@@ -2404,17 +2610,18 @@ func _start_hero_toss(giant_pos: Vector2, toss_distance := GIANT_TOSS_DISTANCE) 
 
 
 func _step_hero_toss(delta: float) -> void:
-	if hero_toss_timer <= 0.0:
-		return
+	if hero_toss_timer <= 0.0: return
 	hero_toss_timer = maxf(0.0, hero_toss_timer - delta)
-	var elapsed := GIANT_TOSS_DURATION - hero_toss_timer
+	hero_pos = _hero_toss_position(GIANT_TOSS_DURATION - hero_toss_timer)
+
+
+func _hero_toss_position(elapsed: float) -> Vector2:
 	var travel_t := _smooth01(clampf(elapsed / GIANT_TOSS_TRAVEL_SECONDS, 0.0, 1.0))
-	hero_pos = _clamp_norm_to_arena(hero_toss_start.lerp(hero_toss_target, travel_t))
+	return _clamp_norm_to_arena(hero_toss_start.lerp(hero_toss_target, travel_t))
 
 
 func _start_hero_bump(giant_pos: Vector2) -> void:
-	if hero_toss_timer > 0.0:
-		return
+	if hero_toss_timer > 0.0: return
 	var bump_dir := (hero_pos - giant_pos).normalized()
 	if bump_dir.length_squared() <= 0.001:
 		bump_dir = Vector2.RIGHT
@@ -2430,16 +2637,14 @@ func _start_hero_bump(giant_pos: Vector2) -> void:
 
 
 func _start_hero_stun_bump(troll_pos: Vector2) -> void:
-	if hero_toss_timer > 0.0:
-		return
+	if hero_toss_timer > 0.0: return
 	_start_hero_bump(troll_pos)
 	hero_stun_timer = maxf(hero_stun_timer, CAVE_TROLL_STUN_DURATION)
 	_queue_effect("dizzy-stars", hero_pos, Vector2.ZERO)
 
 
 func _step_hero_bump(delta: float) -> void:
-	if hero_bump_timer <= 0.0:
-		return
+	if hero_bump_timer <= 0.0: return
 	hero_bump_timer = maxf(0.0, hero_bump_timer - delta)
 	var elapsed := GIANT_STOMP_BUMP_DURATION - hero_bump_timer
 	var travel_t := _smooth01(clampf(elapsed / GIANT_STOMP_BUMP_DURATION, 0.0, 1.0))
@@ -2450,10 +2655,8 @@ func _stagger_enemy(chicken: Dictionary, force_interrupt := false) -> void:
 	var phase := str(chicken.get("attack_phase", ""))
 	if enemy_id == "dragons" and str(chicken.get("dragon_attack_kind", "")) == "pounce" and phase in ["windup", "strike"]:
 		return
-	if phase != "windup" and not (force_interrupt and phase == "strike"):
-		return
-	if bool(chicken.get("interrupt_protected", false)) and not force_interrupt:
-		return
+	if phase != "windup" and not (force_interrupt and phase == "strike"): return
+	if bool(chicken.get("interrupt_protected", false)) and not force_interrupt: return
 	_release_giant_boulder(chicken)
 	chicken["attack_phase"] = "stagger"
 	chicken["attack_timer"] = 0.0
@@ -2472,8 +2675,7 @@ func _try_transform_vampire_giant(chicken: Dictionary, roll: float) -> bool:
 	if float(chicken.get("hp", 0.0)) / maxf(1.0, float(chicken.get("max_hp", 1.0))) >= VAMPIRE_GIANT_TRANSFORM_HEALTH_RATIO:
 		return false
 	chicken["vampire_giant_roll_done"] = true
-	if roll >= VAMPIRE_GIANT_TRANSFORM_CHANCE:
-		return false
+	if roll >= VAMPIRE_GIANT_TRANSFORM_CHANCE: return false
 	var health_ratio := float(chicken.get("hp", 0.0)) / maxf(1.0, float(chicken.get("max_hp", 1.0)))
 	chicken["max_hp"] = float(chicken.get("max_hp", 1.0)) * VAMPIRE_GIANT_HEALTH_MULT
 	chicken["hp"] = float(chicken["max_hp"]) * health_ratio
@@ -2491,8 +2693,7 @@ func _try_transform_vampire_giant(chicken: Dictionary, roll: float) -> bool:
 
 
 func _apply_enemy_contact_damage(chicken: Dictionary) -> void:
-	if hero_hurt_cooldown > 0.0:
-		return
+	if hero_hurt_cooldown > 0.0: return
 	var damage := float(chicken.get("damage", CHICKEN_DAMAGE))
 	hero_hp = maxf(0.0, hero_hp - damage)
 	hero_hurt_cooldown = 0.0 if enemy_id == "guys" else 0.42
@@ -2504,8 +2705,7 @@ func _apply_vampire_bite(chicken: Dictionary) -> void:
 	var hero_hp_before := hero_hp
 	_apply_enemy_contact_damage(chicken)
 	var drained := maxf(0.0, hero_hp_before - hero_hp)
-	if drained <= 0.0:
-		return
+	if drained <= 0.0: return
 	chicken["hp"] = minf(float(chicken.get("max_hp", 1.0)), float(chicken.get("hp", 0.0)) + drained)
 	_add_float("+%d" % int(round(drained)), _norm_to_stage(chicken.get("pos", Vector2.ZERO) as Vector2) + Vector2(0.0, -94.0) * _stage_scale(), REWARD_GREEN)
 
@@ -2525,8 +2725,7 @@ func _enemy_attack_range(chicken: Dictionary = {}) -> float:
 
 
 func _enemy_contact_range(chicken: Dictionary = {}) -> float:
-	if enemy_id == "guys":
-		return GUYS_ATTACK_RANGE
+	if enemy_id == "guys": return GUYS_ATTACK_RANGE
 	if enemy_id == "dragons" and str(chicken.get("dragon_attack_kind", "")) == "pounce":
 		return DRAGON_POUNCE_IMPACT_RANGE
 	return _enemy_attack_range(chicken) + (0.045 if enemy_id not in ["dragons", "cave-trolls"] else 0.07)
@@ -2538,12 +2737,10 @@ func _enemy_hero_ring_radius(chicken: Dictionary = {}) -> float:
 
 func _clamp_enemy_approach_to_hero_ring(chicken: Dictionary, previous_pos: Vector2, next_pos: Vector2) -> Vector2:
 	var movement := next_pos - previous_pos
-	if movement.length_squared() <= 0.000001:
-		return next_pos
+	if movement.length_squared() <= 0.000001: return next_pos
 	var closest_t := clampf((hero_pos - previous_pos).dot(movement) / movement.length_squared(), 0.0, 1.0) if movement.length_squared() > 0.000001 else 0.0
 	var radius := _enemy_hero_ring_radius(chicken)
-	if (previous_pos + movement * closest_t).distance_to(hero_pos) >= radius:
-		return next_pos
+	if (previous_pos + movement * closest_t).distance_to(hero_pos) >= radius: return next_pos
 	var direction := (previous_pos - hero_pos).normalized()
 	if direction.length_squared() <= 0.001:
 		direction = Vector2.from_angle(float(int(chicken.get("id", 0))) * 2.399963)
@@ -2628,16 +2825,14 @@ func _update_chicken_facing(chicken: Dictionary, travel: Vector2) -> void:
 
 
 func _start_hero_attack() -> bool:
-	if hero_toss_timer > 0.0 or hero_bump_timer > 0.0 or hero_stun_timer > 0.0:
-		return false
+	if hero_toss_timer > 0.0 or hero_bump_timer > 0.0 or hero_stun_timer > 0.0: return false
 	var normal_target_index := _nearest_punchable_chicken_index()
 	var uppercut_target_index := _nearest_punchable_chicken_index_for_reach(_hero_uppercut_reach())
 	var bat_target_index := _nearest_punchable_vampire_bat_index_for_reach(_hero_attack_reach())
 	var food_index := _nearest_punchable_food_index()
 	var use_uppercut := uppercut_target_index >= 0 and hero_uppercut_cd <= 0.0 and randf() <= HERO_UPPERCUT_CHANCE
 	var target_index := uppercut_target_index if use_uppercut else normal_target_index
-	if target_index < 0 and bat_target_index < 0 and food_index < 0:
-		return false
+	if target_index < 0 and bat_target_index < 0 and food_index < 0: return false
 	var target_pos := hero_pos + Vector2.RIGHT
 	var target_dist := INF
 	for candidate in [
@@ -2661,15 +2856,16 @@ func _start_hero_attack() -> bool:
 		hero_purple_buff_punches = maxi(0, hero_purple_buff_punches - 1)
 	if use_uppercut:
 		hero_uppercut_cd = HERO_UPPERCUT_COOLDOWN
-		_add_float("UPPERCUT!", _norm_to_stage(hero_pos) + Vector2(0.0, -132.0) * _stage_scale(), ACTIVE_WAVE_BLUE, 0.82)
+		_add_float("Uppercut", _norm_to_stage(hero_pos) + Vector2(0.0, -132.0) * _stage_scale(), ACTIVE_WAVE_BLUE, 0.82)
 	var did_hit := false
 	var shield_dropped := false
+	var hit_xp := 0
+	var dealt_damage := false
+	var charged := burst_multiplier > 1.0 and charge_hits + 1 >= burst_hits
 	for i in range(chickens.size()):
-		if i != target_index and enemy_id == "chicken-swarm":
-			continue
+		if i != target_index and enemy_id == "chicken-swarm": continue
 		var chicken := chickens[i]
-		if not _is_punchable_enemy(chicken):
-			continue
+		if not _is_punchable_enemy(chicken): continue
 		var chicken_pos := chicken.get("pos", Vector2.ZERO) as Vector2
 		if _chicken_inside_current_punch(chicken_pos):
 			if enemy_id == "goblins" and bool(chicken.get("shield_up", false)):
@@ -2693,6 +2889,8 @@ func _start_hero_attack() -> bool:
 			var guarded_hit := enemy_id == "guys" and bool(chicken.get("guarding", false))
 			var hero_damage := _roll_hero_uppercut_damage() if use_uppercut else _roll_hero_attack_damage()
 			hero_damage *= purple_buff_mult
+			dealt_damage = true
+			if charged: hero_damage *= burst_multiplier
 			if guarded_hit:
 				hero_damage *= 0.72
 			var hp := maxf(0.0, float(chicken.get("hp", 0.0)) - hero_damage)
@@ -2743,14 +2941,14 @@ func _start_hero_attack() -> bool:
 				ko_count += 1
 				wave_kills += 1
 				var xp_reward := _xp_reward_for_kill()
+				hit_xp += xp_reward
+				arena_enemy_defeated.emit(_norm_to_stage(chicken_pos))
 				chicken_killed.emit(xp_reward)
 				if xp_reward > 0:
 					_add_float("+%d XP" % xp_reward, _norm_to_stage(chicken_pos) + Vector2(10.0, -72.0) * _stage_scale(), REWARD_GREEN)
 				if not end_wave_active:
 					_maybe_spawn_food_drop(chicken_pos)
 			chickens[i] = chicken
-			if hp <= 0.0 and end_wave_active:
-				_try_complete_end_wave()
 			did_hit = true
 	if enemy_id == "vampires":
 		for i in range(vampire_bats.size()):
@@ -2764,22 +2962,33 @@ func _start_hero_attack() -> bool:
 				if float(bat["hp"]) <= 0.0:
 					var bat_xp := int(bat.get("buff_count", 0))
 					if bat_xp > 0:
+						hit_xp += bat_xp
 						chicken_killed.emit(bat_xp)
 						_add_float("+%d XP" % bat_xp, _norm_to_stage(bat_pos) + Vector2(10.0, -58.0) * _stage_scale(), REWARD_GREEN)
 				did_hit = true
 		vampire_bats = vampire_bats.filter(func(bat: Dictionary) -> bool:
 			return float(bat.get("hp", 0.0)) > 0.0
 		)
+	# A summoned bat can be the last target. Check once, after the whole hit.
+	if end_wave_active and did_hit:
+		_try_complete_end_wave(hit_xp)
 	if enemy_id == "guys" and not use_uppercut:
 		_trigger_guys_punch_flee()
 	for i in range(food_drops.size()):
 		var food_drop := food_drops[i]
-		if bool(food_drop.get("consumed", false)):
-			continue
+		if bool(food_drop.get("consumed", false)): continue
 		var food_pos := food_drop.get("pos", Vector2.ZERO) as Vector2
 		if _food_inside_current_punch(food_pos):
 			food_drops[i] = _consume_food_drop(food_drop)
 			did_hit = true
+	if dealt_damage and burst_multiplier > 1.0:
+		charge_hits += 1
+		if charged:
+			charge_hits = 0
+			burst_left = BURST_SECONDS
+			burst_at = target_pos
+			_trigger_hit_stop(true)
+			_trigger_module_shake(0.12, 5.0 * _stage_scale())
 	if did_hit:
 		punch_landed.emit(shield_dropped)
 	return did_hit
@@ -2815,11 +3024,9 @@ func _nearest_punchable_chicken_index_for_reach(reach: float) -> int:
 	var nearest_dist := 999.0
 	for i in range(chickens.size()):
 		var chicken := chickens[i]
-		if not _is_punchable_enemy(chicken):
-			continue
+		if not _is_punchable_enemy(chicken): continue
 		var dist := (chicken.get("pos", Vector2.ZERO) as Vector2).distance_to(hero_pos)
-		if dist > reach:
-			continue
+		if dist > reach: continue
 		if dist < nearest_dist:
 			nearest = i
 			nearest_dist = dist
@@ -2827,8 +3034,7 @@ func _nearest_punchable_chicken_index_for_reach(reach: float) -> int:
 
 
 func _nearest_punchable_vampire_bat_index_for_reach(reach: float) -> int:
-	if enemy_id != "vampires":
-		return -1
+	if enemy_id != "vampires": return -1
 	var nearest := -1
 	var nearest_dist := INF
 	for i in range(vampire_bats.size()):
@@ -2851,11 +3057,9 @@ func _nearest_punchable_food_index() -> int:
 	var nearest_dist := 999.0
 	for i in range(food_drops.size()):
 		var food_drop := food_drops[i]
-		if bool(food_drop.get("consumed", false)):
-			continue
+		if bool(food_drop.get("consumed", false)): continue
 		var dist := (food_drop.get("pos", Vector2.ZERO) as Vector2).distance_to(hero_pos)
-		if dist > _hero_attack_reach() + COOKED_CHICKEN_PICKUP_RADIUS:
-			continue
+		if dist > _hero_attack_reach() + COOKED_CHICKEN_PICKUP_RADIUS: continue
 		if dist < nearest_dist:
 			nearest = i
 			nearest_dist = dist
@@ -2874,18 +3078,15 @@ func _point_inside_current_punch(point: Vector2, radius: float) -> bool:
 	var to_point := point - hero_pos
 	var hitbox_radius := _current_attack_radius()
 	var along_punch := to_point.dot(hero_attack_dir)
-	if enemy_id == "goblins" and along_punch < 0.0:
-		return false
+	if enemy_id == "goblins" and along_punch < 0.0: return false
 	along_punch = clampf(along_punch, 0.0, _current_attack_range())
 	var closest_point := hero_pos + hero_attack_dir * along_punch
 	return point.distance_to(closest_point) <= maxf(radius, hitbox_radius)
 
 
 func _maybe_spawn_food_drop(chicken_pos: Vector2) -> void:
-	if cooked_chicken_drop == null:
-		return
-	if randf() > COOKED_CHICKEN_DROP_CHANCE:
-		return
+	if cooked_chicken_drop == null: return
+	if randf() > COOKED_CHICKEN_DROP_CHANCE: return
 	food_drops.append({
 		"pos": _clamp_norm_to_arena(chicken_pos + Vector2(randf_range(-0.035, 0.035), randf_range(-0.028, 0.028))),
 		"age": 0.0,
@@ -2958,30 +3159,28 @@ func _living_chicken_count() -> int:
 	return count
 
 
-func _try_complete_end_wave() -> void:
-	if not end_wave_active or area_clear_restart_timer > 0.0:
-		return
-	if wave_spawn_remaining > 0 or _living_chicken_count() > 0:
-		return
-	_complete_end_wave()
-
-
-func _complete_end_wave() -> void:
+func _try_complete_end_wave(hit_xp := 0) -> void:
+	if not end_wave_active or area_clear_restart_timer > 0.0: return
+	if wave_spawn_remaining > 0 or _living_chicken_count() > 0: return
 	end_wave_active = false
 	spawn_timer = 0.0
 	wave_rest_timer = 0.0
 	wave_elapsed_current = wave_duration_current
-	displayed_wave_progress = 1.0
 	area_clear_restart_timer = AREA_CLEAR_RESTART_DELAY
-	var xp_reward := _xp_reward_for_area_clear()
-	chicken_killed.emit(xp_reward)
-	var clear_center := _norm_to_stage(Vector2(0.5, 0.30))
-	_add_float("area cleared!", clear_center, REWARD_GREEN, 1.32)
-	if xp_reward > 0:
-		_add_float("+%d XP" % xp_reward, clear_center + Vector2(0.0, 62.0) * _stage_scale(), REWARD_GREEN, 1.28)
+	var bonus_xp := _xp_reward_for_area_clear()
+	arena_cleared.emit()
+	chicken_killed.emit(bonus_xp)
+	# Keep the dice readable. The last hit has already paid out separately.
+	clear_xp = bonus_xp
+	if not clear_rolls.is_empty():
+		clear_xp += hit_xp
+		for label in float_labels:
+			label.hide()
 
 
 func _step_area_clear_restart(delta: float) -> void:
+	# The last hit still needs to land and fade behind the bonus rolls.
+	_step_enemies(delta)
 	_step_food_drops(delta)
 	hero_attack_timer = maxf(0.0, hero_attack_timer - delta)
 	hero_uppercut_cd = maxf(0.0, hero_uppercut_cd - delta)
@@ -3092,8 +3291,7 @@ func _spawn_interval_for_wave() -> float:
 func _wave_spawn_total_for_wave() -> int:
 	if end_wave_active:
 		return maxi(1, enemy_final_population)
-	if enemy_population_curve.is_empty():
-		return MAX_CHICKENS
+	if enemy_population_curve.is_empty(): return MAX_CHICKENS
 	return maxi(1, int(enemy_population_curve[clampi(_wave_style_index(), 0, enemy_population_curve.size() - 1)]))
 
 
@@ -3112,10 +3310,8 @@ func _random_spawn_chance_per_roll() -> float:
 	if enemy_id == "giants":
 		var expected_spawns := float(enemy_population_curve[clampi(_wave_style_index(), 0, enemy_population_curve.size() - 1)])
 		var guaranteed_spawns := floori(expected_spawns)
-		if wave_spawned_count < guaranteed_spawns:
-			return 1.0
-		if wave_spawned_count >= ceili(expected_spawns):
-			return 0.0
+		if wave_spawned_count < guaranteed_spawns: return 1.0
+		if wave_spawned_count >= ceili(expected_spawns): return 0.0
 		return 1.0 - pow(1.0 - (expected_spawns - float(guaranteed_spawns)), 1.0 / random_rolls)
 	var target_spawns := float(_wave_spawn_total_for_wave()) if enemy_id == "vampires" else maxf(2.0, float(_wave_spawn_total_for_wave()) * RANDOM_SPAWN_EXPECTED_SCALE)
 	return clampf((target_spawns - 1.0) / random_rolls, 0.0, 1.0)
@@ -3145,8 +3341,7 @@ func _wave_spawn_phase_duration_for_current_wave() -> float:
 
 
 func _wave_rest_duration_for_wave() -> float:
-	if enemy_id == "vampires":
-		return VAMPIRE_WAVE_REST_SECONDS
+	if enemy_id == "vampires": return VAMPIRE_WAVE_REST_SECONDS
 	match _wave_style_index():
 		0:
 			return 3.0
@@ -3185,8 +3380,7 @@ func _movement_texture(chicken: Dictionary) -> Texture2D:
 		return null
 	var key := enemy_id
 	var fps := MOVEMENT_FPS
-	if enemy_id == "dragons" and not bool(chicken.get("dragon_is_walking", false)):
-		return null
+	if enemy_id == "dragons" and not bool(chicken.get("dragon_is_walking", false)): return null
 	if enemy_id == "vampires" and bool(chicken.get("vampire_giant_transformed", false)):
 		key = "vampire-giant-walk"
 		fps = 10.0
@@ -3202,8 +3396,7 @@ func _movement_texture(chicken: Dictionary) -> Texture2D:
 		key = "guys-run"
 		fps = GUYS_RUN_FPS
 	var frames: Array = enemy_movement_frames.get(key, []) as Array
-	if frames.size() < 4:
-		return null
+	if frames.size() < 4: return null
 	var phase := float(int(chicken.get("id", 0))) * 0.37
 	var index := int(floor((elapsed_seconds * fps + phase))) % frames.size()
 	return frames[index] as Texture2D
@@ -3211,8 +3404,7 @@ func _movement_texture(chicken: Dictionary) -> Texture2D:
 
 func _chicken_texture(variant: String, state: String) -> Texture2D:
 	if enemy_id == "chicken-swarm" and variant == "black":
-		if state == "windup":
-			return black_windup_chicken
+		if state == "windup": return black_windup_chicken
 		if state == "hit":
 			return black_hit_chicken if black_hit_chicken != null else black_idle_chicken
 		if state == "dizzy":
@@ -3221,8 +3413,7 @@ func _chicken_texture(variant: String, state: String) -> Texture2D:
 			return black_defeated_chicken if black_defeated_chicken != null else black_idle_chicken
 		return black_idle_chicken
 	if enemy_id == "chicken-swarm" and variant == "gray":
-		if state == "windup":
-			return gray_windup_chicken
+		if state == "windup": return gray_windup_chicken
 		if state == "hit":
 			return gray_hit_chicken if gray_hit_chicken != null else gray_idle_chicken
 		if state == "dizzy":
@@ -3232,12 +3423,9 @@ func _chicken_texture(variant: String, state: String) -> Texture2D:
 		return gray_idle_chicken
 	if state == "windup":
 		return windup_chicken if windup_chicken != null else idle_chicken
-	if state == "hit":
-		return hit_chicken
-	if state == "dizzy":
-		return dizzy_chicken
-	if state == "defeated":
-		return defeated_chicken
+	if state == "hit": return hit_chicken
+	if state == "dizzy": return dizzy_chicken
+	if state == "defeated": return defeated_chicken
 	return idle_chicken
 
 
@@ -3248,6 +3436,9 @@ func _add_float(text: String, position: Vector2, color: Color, life := 0.72) -> 
 			label.set_meta("max_life", life)
 			label.set_meta("base", position)
 			label.text = text
+			label.size = Vector2(maxf(180.0, label.get_combined_minimum_size().x + 16.0), 68.0)
+			label.position = position - label.size * 0.5
+			label.modulate.a = 1.0
 			label.add_theme_color_override("font_color", color)
 			label.visible = true
 			return
@@ -3255,8 +3446,7 @@ func _add_float(text: String, position: Vector2, color: Color, life := 0.72) -> 
 
 func _update_floaters() -> void:
 	for label in float_labels:
-		if not label.visible:
-			continue
+		if not label.visible: continue
 		var life := float(label.get_meta("life", 0.0)) - get_process_delta_time()
 		var max_life := maxf(0.01, float(label.get_meta("max_life", 0.72)))
 		var base := label.get_meta("base", Vector2.ZERO) as Vector2
@@ -3265,21 +3455,24 @@ func _update_floaters() -> void:
 			continue
 		var t := 1.0 - life / max_life
 		label.set_meta("life", life)
-		label.position = base + Vector2(-90.0, -34.0 - 62.0 * t)
-		label.size = Vector2(180.0, 68.0)
+		label.position = base - label.size * 0.5 - Vector2(0.0, 62.0 * t)
+		var right_edge := size.x - 8.0
+		# Keep normal green hit XP clear of the gold repeat payout and icon.
+		if not gear_drops.is_empty() and gear_drops[0].xp > 0 and label.position.y < 310.0:
+			right_edge = lerpf(right_edge, size.x - 264.0, smoothstep(0.0, 0.32, gear_drops[0].age))
+			if base.x > right_edge - label.size.x * 0.5:
+				base.x = right_edge - label.size.x * 0.5
+				label.set_meta("base", base)
+		label.position.x = clampf(label.position.x, 8.0, maxf(8.0, right_edge - label.size.x))
 		label.modulate.a = clampf(1.0 - t * 0.72, 0.0, 1.0)
 
 
 func _draw() -> void:
-	if size.x <= 2.0 or size.y <= 2.0:
-		return
+	if size.x <= 2.0 or size.y <= 2.0: return
 	var s := _stage_scale()
 	var shake_offset := _module_shake_offset(s)
 	draw_set_transform(shake_offset, 0.0, Vector2.ONE)
 	_draw_arena(s)
-	if active:
-		_draw_diamond_title(s)
-	_draw_wave_indicator(s)
 	if active or arena_shape != "diamond":
 		_draw_smoke_puffs(s)
 		_draw_giant_boulders(s, false)
@@ -3293,7 +3486,11 @@ func _draw() -> void:
 		_draw_effects(s)
 		if hero_attack_timer > 0.0 and hero_ko_timer <= 0.0:
 			_draw_hero_attack_flash(s)
+	if active and hero_ko_timer <= 0.0 and clear_rolls.is_empty():
+		_draw_diamond_title(s)
+	_draw_wave_indicator(s)
 	_draw_player_stat_hud(s)
+	if active: _draw_gear_fx(s)
 	if hero_ko_timer > 0.0:
 		_draw_punishment_overlay(s)
 	if cover_open_amount < 0.995:
@@ -3303,20 +3500,27 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+func _arena_font() -> Font:
+	return arena_font if arena_font != null else get_theme_default_font()
+
+
 func _draw_diamond_title(s: float) -> void:
-	if arena_shape != "diamond":
-		return
-	var points := _diamond_arena_points()
-	var edge := points[1] - points[0]
-	var outward := edge.normalized().rotated(-PI * 0.5)
-	var title_center := points[0].lerp(points[1], 0.60) + outward * 58.0 * s
-	_draw_centered_fit_text_rotated(stage_title.trim_prefix("Fight "), title_center, edge.length() * 0.72, 60, WHITE, 14, INK, edge.angle(), 1.0)
+	if arena_shape != "diamond": return
+	var title := stage_title.trim_prefix("Fight ")
+	var font := _arena_font()
+	var width := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 60).x
+	if width > size.x * 0.39 and diamond_stats_font != null:
+		font = diamond_stats_font
+		width = font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 60).x
+	_draw_left_text(font, title, Vector2(size.x - width - 20.0 * s, 48.0 * s), 60, WHITE, 18, INK)
 
 
 func _draw_arena(s: float) -> void:
 	var arena := _arena_rect(s)
 	if arena_shape == "diamond":
-		_draw_diamond_module_backplate(s)
+		# The stat readout only exists in combat. Keep its plate and hit area
+		# off the inactive monster portrait as well.
+		if active: _draw_diamond_module_backplate(s)
 		_draw_diamond_arena_floor(arena, s)
 		return
 	if arena_floor != null:
@@ -3332,8 +3536,12 @@ func _draw_diamond_arena_floor(arena: Rect2, s: float) -> void:
 	var points := _diamond_arena_points()
 	var rounded_points := _rounded_diamond_points(points, 72.0 * s, 10)
 	_draw_diamond_button_depth(rounded_points, s)
+	# The opaque portrait supplies the entire face and its outline at rest.
+	if not active and cover_open_amount == 0.0:
+		_draw_diamond_depth_corner_connectors(rounded_points, _diamond_depth_offset(s), s)
+		return
 	if arena_floor != null:
-		_draw_diamond_texture_cover(arena_floor, arena, rounded_points, Color("#74bd57"), s)
+		_draw_diamond_texture_cover(arena_floor, arena, rounded_points, Color("#74bd57"))
 	else:
 		draw_colored_polygon(rounded_points, Color("#74bd57"))
 	_draw_diamond_front_and_depth_outline(rounded_points, s)
@@ -3347,7 +3555,7 @@ func _draw_diamond_arena_floor(arena: Rect2, s: float) -> void:
 
 func _draw_diamond_module_backplate(s: float) -> void:
 	var rect := _diamond_stats_plate_draw_rect(s)
-	draw_round_rect(rect, 16.0 * s, Color("#5f090d"))
+	draw_round_rect(rect, 16.0 * s, Color("#80262b"))
 	draw_round_outline(rect, 16.0 * s, INK, 8.0 * s)
 
 
@@ -3355,17 +3563,18 @@ func _diamond_stats_plate_rect(s: float) -> Rect2:
 	var points := _diamond_arena_points()
 	var left := points[3]
 	var bottom := points[2]
-	return Rect2(
-		Vector2(left.x + 56.0 * s, left.y - 38.0 * s),
-		Vector2(maxf(1.0, bottom.x - left.x - 56.0 * s), maxf(1.0, bottom.y - left.y - 4.0 * s))
-	)
+	# Keep the readout inside the arena's rounded bottom tip.
+	var start := Vector2(left.x + 24.0 * s, left.y - 12.0 * s)
+	var end := Vector2(bottom.x - 156.0 * s, bottom.y + _diamond_depth_offset(s).y - 20.0 * s)
+	return Rect2(start, end - start)
 
 
 func _diamond_stats_plate_draw_rect(s: float) -> Rect2:
 	var rect := _diamond_stats_plate_rect(s)
-	if not diamond_stats_tucked:
-		return rect
-	return Rect2(rect.position + Vector2(rect.size.x * 0.31, -rect.size.y * 0.31), rect.size)
+	if not diamond_stats_tucked: return rect
+	# The folded corner only needs the lower part of the plate. Keeping the
+	# original height would expose a second red corner above the wave bar.
+	return Rect2(rect.position + Vector2(rect.size.x * 0.31, 0.0), rect.size * 0.69)
 
 
 func _diamond_arena_points() -> PackedVector2Array:
@@ -3382,8 +3591,7 @@ func _diamond_arena_points() -> PackedVector2Array:
 
 
 func _draw_diamond_button_depth(points: PackedVector2Array, s: float) -> void:
-	if points.size() < 4:
-		return
+	if points.size() < 4: return
 	var offset := _diamond_depth_offset(s)
 	var back := PackedVector2Array()
 	for point in points:
@@ -3396,8 +3604,7 @@ func _draw_diamond_prism_faces(front: PackedVector2Array, back: PackedVector2Arr
 	var depth_color := _arena_depth_color_for_enemy(enemy_id)
 	for i in range(front.size()):
 		var next := (i + 1) % front.size()
-		if not _diamond_depth_edge_visible(front[i], front[next], offset):
-			continue
+		if not _diamond_depth_edge_visible(front[i], front[next], offset): continue
 		draw_colored_polygon(PackedVector2Array([front[i], front[next], back[next], back[i]]), depth_color)
 
 
@@ -3408,8 +3615,7 @@ func _draw_diamond_front_and_depth_outline(front: PackedVector2Array, s: float) 
 
 
 func _draw_diamond_visible_depth_outline(back: PackedVector2Array, s: float) -> void:
-	if back.size() < 4:
-		return
+	if back.size() < 4: return
 	var offset := _diamond_depth_offset(s)
 	for i in range(back.size()):
 		var next := (i + 1) % back.size()
@@ -3424,8 +3630,7 @@ func _draw_diamond_depth_corner_connectors(front: PackedVector2Array, offset: Ve
 		var next := (i + 1) % front.size()
 		var visible := _diamond_depth_edge_visible(front[i], front[next], offset)
 		var previous := _diamond_depth_edge_visible(front[(i - 1 + front.size()) % front.size()], front[i], offset)
-		if visible == previous:
-			continue
+		if visible == previous: continue
 		draw_line(front[i], front[i] + offset, INK, 8.0 * s, true)
 
 
@@ -3435,8 +3640,7 @@ func _diamond_depth_offset(_s: float) -> Vector2:
 
 func _rounded_diamond_points(points: PackedVector2Array, corner_radius: float, segments: int) -> PackedVector2Array:
 	var rounded := PackedVector2Array()
-	if points.size() < 4:
-		return points
+	if points.size() < 4: return points
 	var safe_segments := maxi(2, segments)
 	for i in range(points.size()):
 		var previous := points[(i - 1 + points.size()) % points.size()]
@@ -3456,8 +3660,7 @@ func _rounded_diamond_points(points: PackedVector2Array, corner_radius: float, s
 
 func _diamond_edge_outward_normal(p0: Vector2, p1: Vector2) -> Vector2:
 	var edge := p1 - p0
-	if edge.length_squared() <= 0.001:
-		return Vector2.ZERO
+	if edge.length_squared() <= 0.001: return Vector2.ZERO
 	return Vector2(edge.y, -edge.x).normalized()
 
 
@@ -3493,16 +3696,13 @@ func _polygon_half_width_at_y(y: float, points: PackedVector2Array) -> float:
 	for i in range(points.size()):
 		var a := points[i]
 		var b := points[(i + 1) % points.size()]
-		if is_equal_approx(a.y, b.y):
-			continue
+		if is_equal_approx(a.y, b.y): continue
 		var min_y := minf(a.y, b.y)
 		var max_y := maxf(a.y, b.y)
-		if y < min_y or y >= max_y:
-			continue
+		if y < min_y or y >= max_y: continue
 		var t := (y - a.y) / (b.y - a.y)
 		intersections.append(lerpf(a.x, b.x, t))
-	if intersections.size() < 2:
-		return 0.0
+	if intersections.size() < 2: return 0.0
 	intersections.sort()
 	return maxf(0.0, (float(intersections[intersections.size() - 1]) - float(intersections[0])) * 0.5)
 
@@ -3518,8 +3718,7 @@ func _clamp_stage_point_to_diamond(point: Vector2, margin: float) -> Vector2:
 
 
 func _module_shake_offset(s: float) -> Vector2:
-	if module_shake_timer <= 0.0 or module_shake_duration <= 0.0:
-		return Vector2.ZERO
+	if module_shake_timer <= 0.0 or module_shake_duration <= 0.0: return Vector2.ZERO
 	var t := clampf(module_shake_timer / module_shake_duration, 0.0, 1.0)
 	var strength := module_shake_strength * t * t
 	return Vector2(
@@ -3528,94 +3727,84 @@ func _module_shake_offset(s: float) -> Vector2:
 	)
 
 
+func _wave_seconds_left() -> float:
+	return maxf(0.0, wave_duration_current - wave_elapsed_current)
+
+
+func _final_targets_left() -> int:
+	return maxi(0, wave_spawn_remaining) + _living_chicken_count()
+
+
 func _draw_wave_indicator(s: float) -> void:
-	if not active or hero_ko_timer > 0.0:
+	if not active or hero_ko_timer > 0.0: return
+	var font := _arena_font()
+	var start := Vector2(20, 48) * s
+	if area_clear_restart_timer > 0.0:
+		_draw_left_text(font, "Cleared", start, 60, REWARD_GREEN, 18, INK)
+		if clear_xp > 0:
+			_draw_left_text(font, "+%d XP" % clear_xp, start + Vector2(0, 62), 52, WHITE, 16, INK)
 		return
-	var arena := _arena_rect(s)
-	var progress := clampf(displayed_wave_progress, 0.0, 1.0)
-	var fill_color := _wave_indicator_color(progress)
-	var label := "Cleared" if area_clear_restart_timer > 0.0 else ("Final wave" if end_wave_active else "Wave %d time" % (wave_index + 1))
-	if arena_shape == "diamond":
-		_draw_diamond_wave_indicator(progress, fill_color, label, s)
+	if end_wave_active:
+		_draw_left_text(font, "Final wave", start, 60, Color("#ffdc4b"), 18, INK)
+		_draw_left_text(font, "%d left" % _final_targets_left(), start + Vector2(0, 62), 52, WHITE, 16, INK)
 		return
-	var label_size := int(clampf(arena.size.y * 0.20, 46.0, 58.0))
-	var rail_size := Vector2(maxf(34.0, 44.0 * s), maxf(122.0, arena.size.y * 0.58))
-	var rail := Rect2(Vector2(arena.end.x - rail_size.x - 28.0 * s, arena.end.y - rail_size.y - 30.0 * s), rail_size)
-	var label_center := Vector2(rail.position.x - clampf(arena.size.x * 0.14, 118.0, 166.0), rail.end.y - 44.0 * s)
-	var radius := rail.size.x * 0.5
-	draw_round_rect(Rect2(rail.position + Vector2(0.0, 4.0) * s, rail.size), radius, Color(0, 0, 0, 0.28))
-	draw_round_rect(rail, radius, Color("#211411", 0.94))
-	var fill_height := rail.size.y * progress
-	var fill_rect := Rect2(Vector2(rail.position.x, rail.end.y - fill_height), Vector2(rail.size.x, fill_height))
-	if fill_rect.size.y > 0.5:
-		_draw_rounded_rect_row(rail, fill_rect, radius, fill_color)
-	draw_round_outline(rail, radius, INK, maxf(5.0, 7.0 * s))
-	_draw_centered_text(label, label_center, label_size, WHITE, int(maxf(10.0, 14.0 * s)), INK)
+	_draw_left_text(font, "Wave %d/%d" % [wave_index + 1, NORMAL_WAVE_COUNT + 1], start, 60, WHITE, 18, INK)
+	var left := _wave_seconds_left()
+	var fraction := clampf(left / maxf(wave_duration_current, 0.01), 0.0, 1.0)
+	var rail := Rect2(start.x, start.y + 37, 215, 72)
+	var track := rail.grow(-7)
+	draw_round_rect(rail, 36, INK)
+	draw_round_rect(track, 29, BAR_EMPTY)
+	_draw_meter_fill(track, fraction, Color("#ed9930"))
+	var center := rail.get_center()
+	draw_texture_rect_region(WAVE_HOURGLASS, Rect2(center + Vector2(-79, -24), Vector2(39, 48)), Rect2(98, 80, 294, 364))
+	_draw_centered_text("%ds" % ceili(left), center + Vector2(24, 0), 52, WHITE, 16, INK)
 
 
-func _draw_diamond_wave_indicator(progress: float, fill_color: Color, label: String, s: float) -> void:
-	var points := _diamond_arena_points()
-	var top := points[0]
-	var left := points[3]
-	var edge := top - left
-	if edge.length_squared() <= 1.0:
-		return
-	var direction := edge.normalized()
-	var inward := direction.rotated(PI * 0.5)
-	var angle := direction.angle()
-	var rail_center := left.lerp(top, 0.44) - inward * 30.0 * s
-	var rail_size := Vector2(clampf(edge.length() * 0.48, 160.0 * s, 236.0 * s), 28.0 * s)
-	var radius := rail_size.y * 0.5
-	draw_set_transform(rail_center, angle, Vector2.ONE)
-	var rail := Rect2(-rail_size * 0.5, rail_size)
-	draw_round_rect(Rect2(rail.position + Vector2(0.0, 4.0 * s), rail.size), radius, Color(0, 0, 0, 0.28))
-	draw_round_rect(rail, radius, Color("#211411", 0.94))
-	var fill := Rect2(rail.position, Vector2(rail.size.x * clampf(progress, 0.0, 1.0), rail.size.y))
-	if fill.size.x > 0.5:
-		draw_round_rect(fill, radius, fill_color)
-	draw_round_outline(rail, radius, INK, maxf(5.0, 7.0 * s))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	_draw_centered_fit_text_rotated(label, rail_center - inward * 48.0 * s, rail_size.x * 1.24, int(clampf(50.0 * s, 40.0, 58.0)), WHITE, int(maxf(10.0, 14.0 * s)), INK, angle, 1.0)
+# Slide the leading edge through the actual capsule. A very short fill must
+# stay inside the curved end of its track, even on the last frame.
+func _draw_meter_fill(track: Rect2, fraction: float, color: Color) -> void:
+	if fraction <= 0.0: return
+	var radius := track.size.y * 0.5
+	var edge := track.position.x + track.size.x * minf(1.0, fraction)
+	var mid := track.get_center().y
+	var points := PackedVector2Array()
+	var left := track.position.x + radius
+	var right := track.end.x - radius
+	var angle := acos(clampf((edge - left) / radius, -1.0, 0.0))
+	for i in range(21):
+		points.append(Vector2(left, mid) + Vector2.from_angle(lerpf(angle, TAU - angle, i / 20.0)) * radius)
+	if edge > right:
+		var stop := acos(clampf((edge - right) / radius, 0.0, 1.0))
+		for i in range(11):
+			points.append(Vector2(right, mid) + Vector2.from_angle(lerpf(-PI * 0.5, -stop, i / 10.0)) * radius)
+		for i in range(11):
+			points.append(Vector2(right, mid) + Vector2.from_angle(lerpf(stop, PI * 0.5, i / 10.0)) * radius)
+	elif edge > left:
+		points.append(Vector2(edge, track.position.y))
+		points.append(Vector2(edge, track.end.y))
+	draw_colored_polygon(points, color)
 
 
 func _draw_player_stat_hud(s: float) -> void:
-	if not active:
-		return
-	if arena_shape == "diamond" and diamond_stats_tucked:
-		return
-	var arena := _arena_rect(s)
-	var font := get_theme_default_font()
-	if font == null:
-		return
-	var text_size := int(clampf(arena.size.y * (0.188 if arena_shape == "diamond" else 0.148), 34.0, 57.0))
-	var values := [
-		"HP %d" % int(round(hero_hp)),
-		"SPD %.2f/s" % (1.0 / maxf(0.01, _hero_attack_interval())),
-		"DMG %s" % _hero_attack_damage_range_text()
-	] if arena_shape == "diamond" else [
-		"DMG %s" % _hero_attack_damage_range_text(),
-		"SPD %.2f/s" % (1.0 / maxf(0.01, _hero_attack_interval())),
-		"HP %d" % int(round(hero_hp))
-	]
-	var stats_plate := _diamond_stats_plate_rect(s) if arena_shape == "diamond" else Rect2()
-	var left_x := stats_plate.position.x + 18.0 * s if arena_shape == "diamond" else arena.position.x + clampf(arena.size.x * 0.052, 36.0, 54.0)
-	var row_gap := clampf(arena.size.y * 0.165, 48.0, 58.0) if arena_shape == "diamond" else clampf(arena.size.y * 0.150, 36.0, 46.0)
-	var bottom_pad := 34.0 * s if arena_shape == "diamond" else clampf(arena.size.y * 0.108, 26.0, 36.0)
-	var top_y := stats_plate.end.y - bottom_pad - row_gap * 2.0 if arena_shape == "diamond" else arena.end.y - bottom_pad - row_gap * 2.0
-	var text_stroke := int(maxf(10.0, 14.0 * s))
-	if arena_shape == "diamond":
-		text_size = 32
-		text_stroke = 6
-		row_gap = float(text_size) + 3.0
-		top_y = stats_plate.end.y - 22.0 * s - font.get_descent(text_size) - row_gap * 2.0
+	if not active: return
+	var diamond := arena_shape == "diamond"
+	if diamond and diamond_stats_tucked: return
+	var area := _diamond_stats_plate_rect(s) if diamond else _arena_rect(s)
+	var font: Font = diamond_stats_font if diamond_stats_font != null else _arena_font()
+	var labels := ["HP", "SPD", "DMG"]
+	var values := [str(roundi(hero_hp)), "%.2f/s" % (1.0 / maxf(0.01, _hero_attack_interval())), _hero_attack_damage_range_text()]
+	var x := area.position.x + 14.0
+	var top := area.end.y - 131.0
 	for i in range(3):
-		var y := top_y + row_gap * float(i)
-		_draw_left_text(font, values[i], Vector2(left_x, y), text_size, WHITE, text_stroke, INK)
+		var at := Vector2(x, top + i * 50.0)
+		_draw_left_text(font, labels[i], at, 52, Color("#ffdb85"), 0, INK)
+		var gap := font.get_string_size(labels[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 52).x + 12.0
+		_draw_left_text(font, values[i], at + Vector2(gap, 0), 52, WHITE, 0, INK)
 
 
 func _step_visual_fx(delta: float) -> void:
-	if delta <= 0.0:
-		return
+	if delta <= 0.0: return
 	for i in range(feather_particles.size()):
 		var feather := feather_particles[i]
 		var life := float(feather.get("life", 0.0)) - delta
@@ -3653,8 +3842,7 @@ func _step_visual_fx(delta: float) -> void:
 
 func _queue_effect(effect_name: String, norm_pos: Vector2, direction: Vector2) -> void:
 	var frames: Array = effect_frames.get(effect_name, []) as Array
-	if frames.size() < 4 or frames[0] == null:
-		return
+	if frames.size() < 4 or frames[0] == null: return
 	var life := 1.24 if effect_name == "dragon-breath-fire-tuft" else 0.34
 	active_effects.append({"name": effect_name, "pos": norm_pos, "direction": direction, "life": life, "max_life": life, "wiggle_phase": norm_pos.x * 29.0 + norm_pos.y * 43.0})
 	if active_effects.size() > 24:
@@ -3680,8 +3868,7 @@ func _draw_dragon_breath_fire(s: float) -> void:
 func _draw_effect_item(effect: Dictionary, s: float, size_scale := 1.0, modulate := Color.WHITE) -> void:
 	var effect_name := str(effect.get("name", ""))
 	var frames: Array = effect_frames.get(effect_name, []) as Array
-	if frames.size() < 4:
-		return
+	if frames.size() < 4: return
 	var direction := effect.get("direction", Vector2.ZERO) as Vector2
 	var layout := _effect_layout(effect_name, direction)
 	var life := float(effect.get("life", 0.0))
@@ -3807,28 +3994,18 @@ func _draw_feather_particles(s: float) -> void:
 		draw_polyline(PackedVector2Array([points[0], points[1], points[2], points[3], points[0]]), outline, maxf(1.0, (3.0 if stone else 1.5) * s), true)
 
 
-func _wave_indicator_progress() -> float:
-	return clampf(wave_elapsed_current / maxf(0.01, wave_duration_current), 0.0, 1.0)
-
-
-func _wave_indicator_color(_progress: float) -> Color:
-	if area_clear_restart_timer > 0.0:
-		return REWARD_GREEN
-	if end_wave_active:
-		return ACTIVE_WAVE_BLUE
-	return Color("#38e57e") if wave_elapsed_current >= wave_spawn_phase_duration_current else ACTIVE_WAVE_BLUE
-
-
 func _draw_vampire_bats(s: float) -> void:
-	if enemy_id != "vampires" or vampire_bat_textures.size() < 2:
-		return
+	if enemy_id != "vampires" or vampire_bat_textures.size() < 2: return
 	for bat in vampire_bats:
 		var pos := bat.get("pos", Vector2.ZERO) as Vector2
 		var frame := int(floor(elapsed_seconds * 8.0 + float(bat.get("flap_phase", 0.0)))) % 2
 		var depth_scale := 0.88 + pos.y * 0.20
 		var buff_scale := float(bat.get("buff_scale", 1.0))
 		var buff_count := int(bat.get("buff_count", 0))
-		var draw_pos := _norm_to_stage(pos) + Vector2(0.0, -54.0) * s * depth_scale
+		var footprint := Vector2(31, 8) * s * depth_scale * buff_scale
+		var floor_point := _clamp_shadow_to_floor(_norm_to_stage(pos), footprint, s)
+		_draw_contact_shadow(floor_point, footprint, 0.65, 54.0)
+		var draw_pos := floor_point + Vector2(0.0, -54.0) * s * depth_scale
 		if buff_count > 0:
 			var glow_alpha := minf(0.56, 0.16 + float(buff_count) * 0.10)
 			draw_circle(draw_pos, 50.0 * s * depth_scale * buff_scale, Color(0.58, 0.12, 0.90, glow_alpha))
@@ -3855,14 +4032,11 @@ func _draw_vampire_shockwaves(s: float) -> void:
 
 
 func _draw_giant_boulders(s: float, airborne: bool) -> void:
-	if enemy_id != "giants" or giant_boulder_textures.is_empty():
-		return
+	if enemy_id != "giants" or giant_boulder_textures.is_empty(): return
 	for boulder in giant_boulders:
 		var state := str(boulder.get("state", "ground"))
-		if state not in ["ground", "reserved", "held", "flying"]:
-			continue
-		if airborne != (state in ["held", "flying"]):
-			continue
+		if state not in ["ground", "reserved", "held", "flying"]: continue
+		if airborne != (state in ["held", "flying"]): continue
 		var texture_index := clampi(int(boulder.get("texture_index", 0)), 0, giant_boulder_textures.size() - 1)
 		var texture := giant_boulder_textures[texture_index]
 		var pos := boulder.get("pos", Vector2.ZERO) as Vector2
@@ -3875,11 +4049,10 @@ func _draw_giant_boulders(s: float, airborne: bool) -> void:
 			var content := _texture_content_rect(texture, draw_size)
 			center = Vector2(center.x, center.y - content.end.y)
 			rotation = 0.0
-			_draw_ellipse(_norm_to_stage(pos) - Vector2(0.0, 3.0) * s, Vector2(44.0, 11.0) * s * depth_scale, Color(0, 0, 0, 0.18))
+			_draw_contact_shadow(_norm_to_stage(pos), Vector2(53.0, 12.0) * s * depth_scale, 0.92)
 		elif state == "held":
 			var owner := _giant_boulder_owner(int(boulder.get("owner_id", -1)))
-			if owner.is_empty():
-				continue
+			if owner.is_empty(): continue
 			var face := 1.0 if bool(owner.get("face_right", true)) else -1.0
 			var lift_t := 1.0
 			if str(owner.get("attack_phase", "")) == "windup":
@@ -3890,8 +4063,7 @@ func _draw_giant_boulders(s: float, airborne: bool) -> void:
 			var flight_t := clampf(float(boulder.get("timer", 0.0)) / GIANT_BOULDER_THROW_DURATION, 0.0, 1.0)
 			var launch_lift := 120.0 * (1.0 - _smooth01(flight_t))
 			center += Vector2(0.0, -launch_lift - 72.0 * sin(flight_t * PI)) * s
-			var landing_pos := boulder.get("target", pos) as Vector2
-			_draw_ellipse(_norm_to_stage(landing_pos) - Vector2(0.0, 3.0) * s, Vector2(44.0, 11.0) * s, Color(0, 0, 0, 0.08 + flight_t * 0.10))
+			_draw_contact_shadow(_norm_to_stage(pos), Vector2(53.0, 12.0) * s, 0.92, launch_lift + 72.0 * sin(flight_t * PI))
 		_draw_character_texture(texture, center, draw_size, rotation, 1.0, false, false)
 
 
@@ -3908,6 +4080,23 @@ func _draw_actors(s: float) -> void:
 		return (a.get("render_pos", a.get("pos", Vector2.ZERO)) as Vector2).y < (b.get("render_pos", b.get("pos", Vector2.ZERO)) as Vector2).y
 	)
 	var hero_stage := _norm_to_stage(hero_pos)
+	# The gameplay clock freezes on a knockout. Finish a lethal throw on
+	# the recovery clock and keep the falling fighter in front of the attacker.
+	if hero_toss_timer > 0.0 or hero_ko_timer > 0.0:
+		if hero_toss_timer > 0.0 and hero_ko_timer > 0.0:
+			hero_stage = _norm_to_stage(_hero_toss_position(_hero_toss_elapsed()))
+		var lift := 0.0
+		if hero_ko_timer > 0.0 and hero_ko_timer < HERO_KO_STAND_SECONDS:
+			# Spring back to the next wave's starting point while pushing up.
+			# Keep the actual combat position unchanged until _seed_fight().
+			var start := _norm_to_stage(HERO_START)
+			var hop := smoothstep(0.22, 0.91, 1.0 - hero_ko_timer / HERO_KO_STAND_SECONDS)
+			lift = sin(PI * hop) * minf(44.0 * s, hero_stage.distance_to(start) * 0.23)
+			hero_stage = hero_stage.lerp(start, hop)
+		for chicken in draw_order:
+			_draw_chicken(chicken, s)
+		_draw_hero(hero_stage, s, lift)
+		return
 	if enemy_id == "dragons":
 		_draw_hero(hero_stage, s)
 		for chicken in draw_order:
@@ -3924,103 +4113,161 @@ func _draw_actors(s: float) -> void:
 		_draw_hero(hero_stage, s)
 
 
-func _draw_hero(center: Vector2, s: float) -> void:
+func _hero_toss_elapsed() -> float:
+	var ko_elapsed := HERO_KO_DURATION - hero_ko_timer if hero_ko_timer > 0.0 else 0.0
+	return GIANT_TOSS_DURATION - hero_toss_timer + ko_elapsed
+
+
+func _standing_pose(progress: float) -> int:
+	# Push off the ground once. Cross-fading the two silhouettes would show
+	# a second set of boots and a second hat halfway through recovery.
+	if progress < 0.08: return HeroPose.DOWN
+	if progress < 0.39: return HeroPose.BRACE
+	if progress < 0.66: return HeroPose.BUCKLE
+	if progress < 0.88: return HeroPose.KNEEL
+	return HeroPose.GUARD
+
+
+func _hero_pose() -> int:
+	if hero_ko_timer > 0.0 and hero_ko_timer <= HERO_KO_STAND_SECONDS:
+		return _standing_pose(1.0 - hero_ko_timer / HERO_KO_STAND_SECONDS)
+	if hero_toss_timer > 0.0:
+		var elapsed := _hero_toss_elapsed()
+		if elapsed < 0.05: return HeroPose.KNEEL
+		if elapsed < 0.10: return HeroPose.BUCKLE
+		if elapsed < 0.17: return HeroPose.BRACE
+		if hero_ko_timer > 0.0: return HeroPose.DOWN
+		return _standing_pose(1.0 - hero_toss_timer / (GIANT_TOSS_DURATION - GIANT_TOSS_STAND_START))
+	if hero_ko_timer > 0.0:
+		var fall := (HERO_KO_DURATION - hero_ko_timer) / HERO_KO_FALL_SECONDS
+		return FALL_POSES[clampi(floori(fall * FALL_POSES.size()), 0, FALL_POSES.size() - 1)]
+	if hero_attack_timer > 0.20 * (0.34 if hero_attack_is_uppercut else 0.24):
+		return HeroPose.UPPERCUT if hero_attack_is_uppercut and blue_guy_uppercut != null else HeroPose.JAB
+	return HeroPose.GUARD
+
+
+func _draw_hero(center: Vector2, s: float, recovery_lift := 0.0) -> void:
+	var pose := _hero_pose()
+	var fallen := hero_ko_timer > 0.0 or hero_toss_timer > 0.0
+	var diamond_scale := DIAMOND_HERO_DRAW_SCALE if arena_shape == "diamond" else 1.0
+	var buffed := hero_purple_buff_punches > 0 or (hero_attack_purple_buffed and hero_attack_timer > 0.0)
+	var actor_scale := s * diamond_scale * (1.20 if buffed else 1.0)
 	if arena_shape == "diamond":
 		center = _clamp_stage_point_to_diamond(center, 92.0 * s)
-	var ko := hero_ko_timer > 0.0
-	var attack_duration := 0.34 if hero_attack_is_uppercut else 0.24
-	var pulse := clampf(hero_attack_timer / attack_duration, 0.0, 1.0)
-	var idle_bob := 0.0
-	if hero_bump_timer > 0.0:
-		var bump_elapsed := GIANT_STOMP_BUMP_DURATION - hero_bump_timer
-		idle_bob = -GIANT_STOMP_BUMP_HEIGHT * sin(clampf(bump_elapsed / GIANT_STOMP_BUMP_DURATION, 0.0, 1.0) * PI) * s
-	if ko:
-		_draw_ko_hero(center, s)
-	elif hero_toss_timer > 0.0:
-		_draw_tossed_hero(center, s)
+		# Reserve the raised shield's reach at the far tip. Keep the floor
+		# fixed from guard to fall so the feet don't jump between frames.
+		center.y = maxf(center.y, (284.0 - GUARD_FOOT_Y) * actor_scale + 24.0 * s)
+	var ground := center + Vector2(0, GUARD_FOOT_Y * actor_scale - 12.0 * s)
+	var offset := Vector2.ZERO
+	var rotation := 0.0
+	var settled := 0.0
+	var boot_pressure := 0.0
+	if fallen:
+		if hero_toss_timer > 0.0:
+			var elapsed := _hero_toss_elapsed()
+			var bounce := _enemy_death_bounce_pose(elapsed, hero_facing > 0, 1.0, hero_toss_direction)
+			# Shorten the arc under the top edge without flattening its apex.
+			var room := ground.y - 210.0 * actor_scale - 10.0 * s
+			offset.y = bounce.x * s * clampf(room / (92.0 * s), 0.0, 1.0)
+			# The launch drawings already lean into the throw.
+			rotation = bounce.y * (0.45 if pose != HeroPose.DOWN else 1.0)
+			settled = smoothstep(0.23,0.38,elapsed) * (1.0 - smoothstep(0.63,0.94,elapsed))
+		offset.y -= recovery_lift
+		var breadth := 114.0 if pose == HeroPose.DOWN else 82.0
+		var shadow := Vector2(breadth,17) * actor_scale
+		_draw_ellipse(ground, shadow, Color(0,0,0,0.08))
+		_draw_ellipse(ground, shadow * 0.78, Color(0,0,0,0.10))
 	else:
-		var is_striking := pulse > 0.20
-		var texture := blue_guy_guard
-		if is_striking:
-			texture = blue_guy_uppercut if hero_attack_is_uppercut and blue_guy_uppercut != null else blue_guy_punch
-		var lunge := hero_attack_dir * (pulse * (48.0 if hero_attack_is_uppercut else 32.0) * s)
-		var rise := Vector2(0.0, -28.0 * sin(pulse * PI)) * s if hero_attack_is_uppercut else Vector2.ZERO
-		var rotation := 0.08 * float(hero_facing) * pulse if hero_attack_is_uppercut else 0.02 * float(hero_facing) * pulse
+		var pulse := clampf(hero_attack_timer / (0.34 if hero_attack_is_uppercut else 0.24), 0.0, 1.0)
+		# The back heel drives a jab at contact, then lowers as the arm
+		# recovers. In a rising uppercut the feet tuck most at the apex.
+		boot_pressure = sin(pulse * PI) if hero_attack_is_uppercut else smoothstep(0.0, 0.94, pulse)
+		offset = hero_attack_dir * Vector2(1.0,0.22) * pulse * (48.0 if hero_attack_is_uppercut else 32.0) * s
+		if hero_attack_is_uppercut: offset.y -= 28.0 * sin(pulse * PI) * s
+		if hero_bump_timer > 0.0:
+			offset.y -= GIANT_STOMP_BUMP_HEIGHT * sin(PI * hero_bump_timer / GIANT_STOMP_BUMP_DURATION) * s
+		rotation = (0.08 if hero_attack_is_uppercut else 0.02) * hero_facing * pulse
 		rotation += sin(elapsed_seconds * 4.2) * 0.012 * (1.0 - pulse)
-		var diamond_scale := DIAMOND_HERO_DRAW_SCALE if arena_shape == "diamond" else 1.0
-		var purple_buff_active := hero_purple_buff_punches > 0 or (hero_attack_purple_buffed and hero_attack_timer > 0.0)
-		var purple_buff_scale := 1.20 if purple_buff_active else 1.0
-		var guard_draw_size := Vector2(198, 198) * s * diamond_scale * purple_buff_scale
-		var hero_draw_size := (Vector2(270, 270) if hero_attack_is_uppercut and is_striking else (Vector2(212, 212) if is_striking else Vector2(198, 198))) * s * diamond_scale * purple_buff_scale
-		var guard_content := _texture_content_rect(blue_guy_guard, guard_draw_size)
-		var hero_content := _texture_content_rect(texture, hero_draw_size)
-		var foot_line_y := center.y - 12.0 * s + guard_content.end.y
-		var hero_sprite_center := Vector2(center.x + lunge.x, foot_line_y - hero_content.end.y + idle_bob + lunge.y * 0.22 + rise.y)
-		var shadow_center := center + Vector2(-10, 42) * s
-		if purple_buff_active:
-			var glow_alpha := 0.38 + sin(elapsed_seconds * 5.0) * 0.07
-			draw_circle(hero_sprite_center, 94.0 * s * diamond_scale, Color(0.57, 0.13, 0.88, glow_alpha))
-			draw_circle(hero_sprite_center, 70.0 * s * diamond_scale, Color(0.82, 0.48, 1.0, glow_alpha * 0.82))
-		_draw_ellipse(shadow_center, Vector2(92, 23) * s, Color(0, 0, 0, 0.055))
-		_draw_ellipse(shadow_center, Vector2(78, 19) * s, Color(0, 0, 0, 0.075))
-		_draw_ellipse(shadow_center, Vector2(62, 15) * s, Color(0, 0, 0, 0.095))
-		_draw_character_texture(texture, hero_sprite_center, hero_draw_size, rotation, 1.0, hero_facing < 0, true)
-	if not ko:
-		var hero_health_offset := Vector2(0, -86) * s if arena_shape == "diamond" else Vector2(0, -118) * s
-		var hero_health_width := 94.0 * s if arena_shape == "diamond" else 132.0 * s
-		_draw_local_health(center + hero_health_offset, hero_health_width, hero_hp / _hero_max_hp(), HERO_HP_BLUE, s)
+		var shadow_center := center + Vector2(-10,42) * s
+		_draw_ellipse(shadow_center, Vector2(92,23) * s, Color(0,0,0,0.055))
+		_draw_ellipse(shadow_center, Vector2(78,19) * s, Color(0,0,0,0.075))
+		_draw_ellipse(shadow_center, Vector2(62,15) * s, Color(0,0,0,0.095))
+
+	# Each full source canvas has one fixed box and floor. All six KO frames
+	# share a 640px canvas, including the prone pose used for the giant toss.
+	var texture := blue_guy_guard
+	var box_size := Vector2(153.17, 198)
+	var foot_y := GUARD_FOOT_Y
+	if pose == HeroPose.JAB:
+		texture = blue_guy_punch
+		box_size = Vector2(207.26, 212)
+		foot_y = 92.0
+	elif pose == HeroPose.UPPERCUT:
+		texture = blue_guy_uppercut
+		box_size = Vector2(251.31, 270)
+		foot_y = 113.0
+	elif pose >= HeroPose.KNEEL:
+		var index := pose - HeroPose.KNEEL
+		texture = blue_guy_ko_frames[index] if index < blue_guy_ko_frames.size() else null
+		box_size = Vector2(430, 430)
+		foot_y = 150.5
+		if texture == null:
+			# The original cropped KO is the same prone drawing on a 424px canvas.
+			texture = blue_guy_ko
+			pose = HeroPose.DOWN
+			box_size = Vector2(424, 224) * (430.0 / 640.0)
+			foot_y = 43.0
+
+	# Rotate the sprite and every joint about the same point, including when
+	# facing left. The prone fighter rolls around his torso, not the canvas.
+	var pivot := 43.0 if pose == HeroPose.DOWN else (GUARD_FOOT_Y if fallen else foot_y)
+	var origin := ground + offset - Vector2(0, pivot * actor_scale)
+	var body := Transform2D(rotation, Vector2(hero_facing,1) * actor_scale, 0.0, origin).translated_local(Vector2(0,pivot))
+	var sprite_center := body * Vector2(0,-foot_y)
+	if buffed and not fallen:
+		var glow_alpha := 0.38 + sin(elapsed_seconds * 5.0) * 0.07
+		draw_circle(sprite_center, 94.0 * s * diamond_scale, Color(0.57,0.13,0.88,glow_alpha))
+		draw_circle(sprite_center, 70.0 * s * diamond_scale, Color(0.82,0.48,1.0,glow_alpha * 0.82))
+	var pet_origin := center - Vector2(0,12) * s
+	if hero_toss_timer > 0.0:
+		# Fly below the arc when a throw reverses the fighter's facing.
+		pet_origin.y += 124.0 * (1.0 - companion_side * companion_side) * actor_scale
+	var orbit := 162.0 * (1.20 if buffed else 1.0)
+	GearArt.companion(self, outfit, pet_origin, s * diamond_scale, companion_side, elapsed_seconds, burst_left / BURST_SECONDS, orbit)
+	GearArt.back(self, outfit, body, pose, elapsed_seconds, -offset.y / (92.0 * s))
+	if outfit.has("boots") and texture != null:
+		var box := Rect2(Vector2(0,-foot_y) - box_size * 0.5, box_size)
+		var stroke := maxf(3.0 / actor_scale, minf(box_size.x, box_size.y) * 0.025) if pose < HeroPose.KNEEL else 0.0
+		GearArt.body_with_boots(self, outfit, body, pose, texture, box, Rect2(0,0,1,1), stroke)
+	else:
+		_draw_character_texture(texture, sprite_center, Vector2.ONE * maxf(box_size.x, box_size.y) * actor_scale, rotation, 1.0, hero_facing < 0, pose < HeroPose.KNEEL)
+	GearArt.front(self, outfit, body, pose, boot_pressure)
+	if hero_ko_timer <= 0.0 and hero_hp < _hero_max_hp() - 0.01:
+		var roof := 237.0 if outfit.has("cap") else 185.0
+		if pose == HeroPose.UPPERCUT: roof = 242.0
+		if hero_toss_timer > 0.0:
+			roof = lerpf(240.0 if outfit.has("cap") else 202.0, 126.0, settled)
+		_draw_hero_health(center, ground.y + offset.y - roof * actor_scale, s, settled)
 
 
-func _draw_tossed_hero(center: Vector2, s: float) -> void:
-	var elapsed := GIANT_TOSS_DURATION - hero_toss_timer
-	var bounce := _enemy_death_bounce_pose(elapsed, hero_facing > 0, 1.0, hero_toss_direction)
-	var stand_t := _smooth01(clampf((elapsed - GIANT_TOSS_STAND_START) / (GIANT_TOSS_DURATION - GIANT_TOSS_STAND_START), 0.0, 1.0))
-	var draw_scale := DIAMOND_HERO_DRAW_SCALE if arena_shape == "diamond" else 1.0
-	var guard_size := Vector2(198, 198) * s * draw_scale
-	var knocked_size := guard_size * 1.55
-	var ground_line_y := center.y - 12.0 * s + _texture_content_rect(blue_guy_guard, guard_size).end.y
-	var knocked_center := Vector2(center.x, ground_line_y - _texture_content_rect(blue_guy_ko, knocked_size).end.y + bounce.x * s)
-	var standing_center := Vector2(center.x, ground_line_y - _texture_content_rect(blue_guy_guard, guard_size).end.y)
-	_draw_ellipse(Vector2(center.x + 5.0 * s, ground_line_y + 2.0 * s), Vector2(74, 17) * s * draw_scale, Color(0, 0, 0, 0.16))
-	_draw_character_texture(blue_guy_ko, knocked_center, knocked_size, bounce.y, 1.0 - stand_t, hero_facing < 0, false)
-	if stand_t > 0.0:
-		_draw_character_texture(blue_guy_guard, standing_center, guard_size, 0.0, stand_t, hero_facing < 0, true)
-
-
-func _draw_ko_hero(center: Vector2, s: float) -> void:
-	var draw_scale := DIAMOND_HERO_DRAW_SCALE if arena_shape == "diamond" else 1.0
-	var elapsed_ko := HERO_KO_DURATION - hero_ko_timer
-	var stand_t := _smooth01(clampf((HERO_KO_STAND_SECONDS - hero_ko_timer) / HERO_KO_STAND_SECONDS, 0.0, 1.0))
-	var recovering := hero_ko_timer < HERO_KO_STAND_SECONDS
-	var ko_texture := _blue_guy_ko_frame(elapsed_ko)
-	var down_alpha := 1.0 - stand_t if recovering else 1.0
-	var standing_alpha := stand_t if recovering else 0.0
-	var guard_draw_size := Vector2(198, 198) * s * draw_scale
-	var guard_content := _texture_content_rect(blue_guy_guard, guard_draw_size)
-	var ground_line_y := center.y - 12.0 * s + guard_content.end.y
-	var ko_draw_size := Vector2(430, 430) * s * draw_scale
-	var ko_content := _texture_content_rect(ko_texture, ko_draw_size)
-	var ko_center := Vector2(center.x, ground_line_y - ko_content.end.y)
-	var stand_center := Vector2(center.x, ground_line_y - guard_content.end.y)
-	_draw_ellipse(Vector2(center.x + 5.0 * s, ground_line_y + 2.0 * s), Vector2(74, 17) * s * draw_scale, Color(0, 0, 0, 0.16))
-	if down_alpha > 0.02:
-		_draw_character_texture(ko_texture, ko_center, ko_draw_size, 0.0, down_alpha, hero_facing < 0, false)
-	if standing_alpha > 0.02:
-		_draw_character_texture(blue_guy_guard, stand_center, guard_draw_size, 0.0, standing_alpha, hero_facing < 0, true)
-
-
-func _blue_guy_ko_frame(elapsed_ko: float) -> Texture2D:
-	if blue_guy_ko_frames.is_empty():
-		return blue_guy_ko
-	var progress := clampf(elapsed_ko / HERO_KO_FALL_SECONDS, 0.0, 1.0)
-	var frame_index := clampi(int(floor(progress * blue_guy_ko_frames.size())), 0, blue_guy_ko_frames.size() - 1)
-	return blue_guy_ko_frames[frame_index]
+func _draw_hero_health(center: Vector2, top_y: float, s: float, settled: float) -> void:
+	var height := 86.0 if arena_shape == "diamond" else 118.0
+	if outfit.has("cap"): height += 38.0
+	height = lerpf(height, 73.0, settled)
+	var at := Vector2(center.x, minf(center.y - height * s, top_y - 22.0 * s))
+	# Reserve the same space for an uppercut and a throw. Move the meter
+	# with the fighter's position so it doesn't jump sideways on each jab.
+	var limit := 20.0 * s
+	var dock := 1.0 - smoothstep(220.0 * s, 268.0 * s, center.y)
+	at.x -= 132.0 * s * dock
+	at.y = lerpf(maxf(at.y, limit), limit, dock)
+	var width := 94.0 * s if arena_shape == "diamond" else 132.0 * s
+	_draw_local_health(at, width, hero_hp / _hero_max_hp(), HERO_HP_BLUE, s)
 
 
 func _draw_chicken(chicken: Dictionary, s: float) -> void:
 	var pos := chicken.get("render_pos", chicken.get("pos", Vector2.ZERO)) as Vector2 if is_processing() else chicken.get("pos", Vector2.ZERO) as Vector2
-	if arena_shape == "diamond" and not _diamond_contains_norm(pos):
-		return
+	if arena_shape == "diamond" and not _diamond_contains_norm(pos): return
 	var hp := float(chicken.get("hp", 0.0))
 	var max_hp := maxf(1.0, float(chicken.get("max_hp", CHICKEN_BASE_HP_MAX)))
 	var hit_flash := float(chicken.get("hit_flash", 0.0))
@@ -4067,22 +4314,18 @@ func _draw_chicken(chicken: Dictionary, s: float) -> void:
 		var transform_progress := 1.0 - clampf(float(chicken.get("transform_timer", 0.0)) / VAMPIRE_GIANT_TRANSFORM_DURATION, 0.0, 1.0)
 		actor_sprite_scale *= lerpf(1.0, VAMPIRE_GIANT_SIZE_MULT, transform_progress)
 		actor_sprite_scale *= 1.0 + float(chicken.get("vampire_giant_buff_count", 0)) * VAMPIRE_GIANT_BUFF_SCALE_STEP
-	var scale := (0.82 + pos.y * 0.34) * (DIAMOND_ENEMY_DRAW_SCALE if arena_shape == "diamond" else 1.0) * actor_sprite_scale
-	var center := _norm_to_stage(pos) - Vector2(0, 64) * s * scale
+	var depth := 1.0 if enemy_id in ["guys", "giants"] else 0.82 + pos.y * 0.34
+	var scale := depth * (DIAMOND_ENEMY_DRAW_SCALE if arena_shape == "diamond" else 1.0) * actor_sprite_scale
 	var lunge_dir := chicken.get("lunge_dir", Vector2.ZERO) as Vector2
 	var id_phase := float(int(chicken.get("id", 0))) * 1.71
 	var ko_wiggle_scale := KO_RETREAT_WIGGLE_SCALE if hero_ko_timer > 0.0 else 1.0
-	var teleporting := enemy_id == "vampires" and not str(chicken.get("vampire_teleport_phase", "")).is_empty()
-	var hop := 0.0 if not active or dead or teleporting else sin(elapsed_seconds * 7.0 + id_phase) * 4.0 * s * ko_wiggle_scale
 	var lunge_alpha := 0.0 if dead else sin(clampf((lunge_timer / 0.42) * PI, 0.0, PI))
-	center += lunge_dir * lunge_alpha * 38.0 * s
-	var idle_wobble := 0.0 if not active or dead else sin(elapsed_seconds * 4.4 + id_phase) * 2.0 * s * ko_wiggle_scale
-	center += Vector2(idle_wobble, hop)
+	var ground := _norm_to_stage(pos) + lunge_dir * lunge_alpha * 38.0 * s
+	var sway := 0.0 if not active or dead else sin(elapsed_seconds * 4.4 + id_phase) * 2.0 * s * ko_wiggle_scale
 	if vampire_giant and float(chicken.get("transform_timer", 0.0)) > 0.0:
-		center += Vector2(sin(elapsed_seconds * 39.0 + id_phase), cos(elapsed_seconds * 31.0 + id_phase)) * 7.0 * s
+		sway += sin(elapsed_seconds * 39.0 + id_phase) * 7.0 * s
 	if hit_flash > 0.0 and not dead:
-		center += Vector2(sin(elapsed_seconds * 48.0 + id_phase) * 7.0 * s, 0.0)
-	var ground_center := center
+		sway += sin(elapsed_seconds * 48.0 + id_phase) * 7.0 * s
 	var arc_lift := 0.0
 	var death_rotation := 0.0
 	if dead:
@@ -4102,7 +4345,8 @@ func _draw_chicken(chicken: Dictionary, s: float) -> void:
 	elif uppercut_pop > 0.0:
 		var pop_t := clampf(uppercut_pop / 0.36, 0.0, 1.0)
 		arc_lift = -46.0 * sin(pop_t * PI)
-	center += Vector2(0.0, arc_lift) * s
+	elif enemy_id == "chicken-swarm" and active:
+		arc_lift = -absf(sin(elapsed_seconds * 7.0 + id_phase)) * 4.0 * ko_wiggle_scale
 	var face_right := bool(chicken.get("face_right", pos.x < hero_pos.x))
 	var dead_timer := float(chicken.get("dead_timer", 0.0))
 	var alpha := (1.0 - clampf((dead_timer - ENEMY_DEATH_FADE_DELAY) / ENEMY_DEATH_FADE_SECONDS, 0.0, 1.0) if dead else 1.0) * clampf(float(chicken.get("ko_retreat_alpha", 1.0)), 0.0, 1.0)
@@ -4129,53 +4373,51 @@ func _draw_chicken(chicken: Dictionary, s: float) -> void:
 	if enemy_id == "chicken-swarm" and not dead:
 		state_scale *= 1.15
 	state_scale = _enemy_transient_sprite_scale(state_scale)
-	var shadow_scale := _enemy_shadow_scale_for_id(enemy_id)
 	var target_size := Vector2(172, 156) * s * scale * lunge_scale * state_scale
-	var shadow_center := ground_center + Vector2(0, 64) * s * scale
-	var shadow_radii := Vector2(58, 17) * s * scale * shadow_scale
-	if enemy_id in ["cave-trolls", "giants", "vampires", "dragons"] and not dead:
-		if enemy_id == "giants":
-			target_size *= _giant_head_scale(texture)
-		elif vampire_giant:
-			target_size *= _vampire_giant_head_scale(texture)
-		var content_rect := _texture_content_rect(texture, target_size)
-		center = Vector2(ground_center.x, shadow_center.y - content_rect.end.y + arc_lift * s)
-	if (enemy_id == "guys" or (enemy_id == "werewolves" and not bool(chicken.get("werewolf_transformed", false)))) and not dead:
-		var content_rect := _texture_content_rect(texture, target_size)
-		center = Vector2(ground_center.x, shadow_center.y - content_rect.end.y + arc_lift * s)
-	if dead:
-		var content_rect := _texture_content_rect(texture, target_size)
-		center = Vector2(ground_center.x, shadow_center.y - content_rect.end.y + arc_lift * s)
-		if enemy_id == "giants":
-			center.y += 8.0 * s
-		shadow_radii.x = maxf(shadow_radii.x, content_rect.size.x * 0.38)
+	var guy_punch := enemy_id == "guys" and attack_texture != null and texture == attack_texture
+	if enemy_id == "guys":
+		# Recoil, lunges and launches move the character without zooming it.
+		target_size = GUYS_DRAW_BOX * s * scale * (GUYS_PUNCH_SCALE if guy_punch else 1.0)
+	var giant_uses_lift_frames := enemy_id == "giants" and attack_texture != null and texture == attack_texture and texture != idle_chicken
+	if giant_uses_lift_frames:
+		target_size *= GIANT_LIFT_SCALE
+	elif vampire_giant and not dead:
+		target_size *= _vampire_giant_head_scale(texture)
+	var art_faces_right := false if giant_uses_lift_frames or guy_punch else enemy_art_faces_right
+	var transform_thrash := sin(elapsed_seconds * 35.0 + id_phase) * 0.055 if vampire_giant and float(chicken.get("transform_timer", 0.0)) > 0.0 else 0.0
+	var sprite_rotation := -hit_flash * 0.10 + death_rotation + knock_rotation + transform_thrash
+	var transform := Transform2D(sprite_rotation, Vector2.ZERO)
+	if face_right != art_faces_right:
+		transform.x = -transform.x
+	# The floor owns the shadow. The frame's visible baseline only positions the art.
+	var content := _texture_content_rect(texture, target_size)
+	var visible_bounds := transform * content
+	var shadow_radii := _enemy_footprint(enemy_id, attack_phase == "strike", dead) * s * scale
+	var reach := 0.0
+	if giant_uses_lift_frames and attack_phase == "strike":
+		reach = 40.0 * s * scale * (1.0 if face_right else -1.0)
+	var baseline := content.end.y
+	if arena_shape == "diamond":
+		var arena_bounds := _arena_rect(s).grow(-18.0 * s)
+		ground.y = maxf(ground.y, arena_bounds.position.y + content.size.y)
+		ground = _clamp_shadow_to_floor(ground, shadow_radii, s)
+		var left := arena_bounds.position.x - visible_bounds.position.x - reach
+		var right := arena_bounds.end.x - visible_bounds.end.x - reach
+		ground.x = clampf(ground.x, left, right)
+	var center := ground + Vector2(reach + sway, arc_lift * s - baseline)
+	if arena_shape == "diamond":
+		var arena_bounds := _arena_rect(s).grow(-18.0 * s)
+		center.x = clampf(center.x, arena_bounds.position.x - visible_bounds.position.x, arena_bounds.end.x - visible_bounds.end.x)
+		center.y = clampf(center.y, arena_bounds.position.y - visible_bounds.position.y, arena_bounds.end.y - visible_bounds.end.y)
+	_draw_contact_shadow(ground, shadow_radii, alpha, -arc_lift)
 	var giant_buff_count := int(chicken.get("vampire_giant_buff_count", 0)) if vampire_giant else 0
 	if giant_buff_count > 0 and not dead:
 		var glow_alpha := minf(0.58, 0.18 + float(giant_buff_count) * 0.10)
 		draw_circle(center, maxf(target_size.x, target_size.y) * 0.38, Color(0.58, 0.12, 0.88, glow_alpha))
 		draw_circle(center, maxf(target_size.x, target_size.y) * 0.29, Color(0.82, 0.45, 1.0, glow_alpha * 0.70))
-	_draw_ellipse(shadow_center, shadow_radii, Color(0, 0, 0, 0.17 * alpha))
-	var transform_thrash := sin(elapsed_seconds * 35.0 + id_phase) * 0.055 if vampire_giant and float(chicken.get("transform_timer", 0.0)) > 0.0 else 0.0
-	var sprite_rotation := -hit_flash * 0.10 + death_rotation + knock_rotation + transform_thrash
-	var visible_bounds := Rect2()
-	if arena_shape == "diamond":
-		# Position the rotated visible bounds inside the module; never rescale frames.
-		var content := _texture_content_rect(texture, target_size)
-		var transform := Transform2D(sprite_rotation, Vector2.ZERO)
-		if face_right != enemy_art_faces_right:
-			transform.x = -transform.x
-		var bounds := transform * content
-		visible_bounds = bounds
-		var arena_bounds := _arena_rect(s).grow(-18.0 * s)
-		center.x = clampf(center.x, arena_bounds.position.x - bounds.position.x, arena_bounds.end.x - bounds.end.x)
-		center.y = clampf(center.y, arena_bounds.position.y - bounds.position.y, arena_bounds.end.y - bounds.end.y)
 	var shield_up := enemy_id == "goblins" and bool(chicken.get("shield_up", false))
 	if shield_up:
 		_draw_goblin_shield(chicken, center, s, scale, face_right, alpha)
-	var giant_uses_lift_frames := enemy_id == "giants" and str(chicken.get("giant_attack_kind", "toss")) in ["toss", "boulder"] and not attack_phase.is_empty()
-	var art_faces_right := false if giant_uses_lift_frames else enemy_art_faces_right
-	if enemy_id == "guys" and attack_texture != null:
-		art_faces_right = false
 	var sprite_size := _draw_character_texture(texture, center, target_size, sprite_rotation, alpha, face_right != art_faces_right)
 	if not shield_up:
 		_draw_goblin_shield(chicken, center, s, scale, face_right, alpha)
@@ -4185,9 +4427,24 @@ func _draw_chicken(chicken: Dictionary, s: float) -> void:
 		var health_center := _enemy_health_bar_center(center, sprite_size, sprite_rotation, s, head_side)
 		if arena_shape == "diamond":
 			health_center = center + Vector2(visible_bounds.get_center().x + visible_bounds.size.x * 0.30 * head_side, visible_bounds.position.y - 12.0 * s)
+			if head_side == 0.0:
+				health_center.x = _enemy_meter_x(health_center, _norm_to_stage(hero_pos), visible_bounds.size.x, health_width, s)
 			health_center.x = clampf(health_center.x, health_width * 0.5 + 8.0 * s, size.x - health_width * 0.5 - 8.0 * s)
 			health_center.y = maxf(18.0 * s, health_center.y)
 		_draw_local_health(health_center, health_width, hp / max_hp, DANGER, s)
+
+
+# When a wide enemy passes in front of the fighter, bias its meter toward
+# the free shoulder. Keep the whole bar above that enemy and ease through
+# the center line instead of snapping across when the two pass.
+func _enemy_meter_x(at: Vector2, hero: Vector2, span: float, width: float, s: float) -> float:
+	var room := (span - width) * 0.5
+	if room <= 0.0 or hero_toss_timer > 0.0 or hero_ko_timer > 0.0: return at.x
+	var distance := at - hero
+	var clearance := 64.0 * s + width * 0.5 - absf(distance.x)
+	if clearance <= 0.0: return at.x
+	var overlap := smoothstep(-167.0 * s, -119.0 * s, distance.y) * (1.0 - smoothstep(56.0 * s, 85.0 * s, distance.y))
+	return at.x + clampf(distance.x / (38.0 * s), -1.0, 1.0) * minf(room, clearance) * overlap
 
 
 func _enemy_death_bounce_pose(dead_timer: float, face_right: bool, bounce_scale := 1.0, bounce_direction := Vector2.RIGHT) -> Vector2:
@@ -4207,11 +4464,9 @@ func _enemy_death_bounce_pose(dead_timer: float, face_right: bool, bounce_scale 
 
 
 func _texture_content_rect(texture: Texture2D, target_size: Vector2) -> Rect2:
-	if texture == null:
-		return Rect2()
+	if texture == null: return Rect2()
 	var source_size := Vector2(float(texture.get_width()), float(texture.get_height()))
-	if source_size.x <= 0.0 or source_size.y <= 0.0:
-		return Rect2()
+	if source_size.x <= 0.0 or source_size.y <= 0.0: return Rect2()
 	var used_rect: Rect2i
 	if texture_used_rect_cache.has(texture):
 		used_rect = texture_used_rect_cache[texture] as Rect2i
@@ -4220,6 +4475,8 @@ func _texture_content_rect(texture: Texture2D, target_size: Vector2) -> Rect2:
 		if image != null and image.is_compressed() and image.decompress() != OK:
 			image = null
 		used_rect = image.get_used_rect() if image != null else Rect2i(Vector2i.ZERO, Vector2i(source_size))
+		if texture is AtlasTexture and image != null:
+			used_rect.position += Vector2i((texture as AtlasTexture).margin.position)
 		texture_used_rect_cache[texture] = used_rect
 	var fit_scale := minf(target_size.x / source_size.x, target_size.y / source_size.y)
 	var draw_size := source_size * fit_scale
@@ -4231,14 +4488,11 @@ func _texture_uncompressed_image(texture: Texture2D) -> Image:
 	if texture is AtlasTexture:
 		var atlas_texture := texture as AtlasTexture
 		var source := _texture_uncompressed_image(atlas_texture.atlas)
-		if source == null:
-			return null
+		if source == null: return null
 		return source.get_region(Rect2i(atlas_texture.region))
-	if texture == null:
-		return null
+	if texture == null: return null
 	var image := texture.get_image()
-	if image != null and image.is_compressed() and image.decompress() != OK:
-		return null
+	if image != null and image.is_compressed() and image.decompress() != OK: return null
 	return image
 
 
@@ -4249,12 +4503,6 @@ func _enemy_transient_sprite_scale(scale_amount: float) -> float:
 		"giants": return 1.52
 		"dragons": return 1.30
 	return scale_amount
-
-
-func _giant_head_scale(texture: Texture2D) -> float:
-	var attack_frames := enemy_attack_frames.get("giants-attack", []) as Array
-	var frame_index := attack_frames.find(texture)
-	return float([1.0, 1.0, 1.15, 1.10][frame_index]) if frame_index >= 0 else 1.0
 
 
 func _vampire_giant_head_scale(texture: Texture2D) -> float:
@@ -4273,8 +4521,7 @@ func _vampire_giant_head_scale(texture: Texture2D) -> float:
 
 
 func _draw_goblin_shield(chicken: Dictionary, center: Vector2, s: float, scale: float, face_right: bool, alpha: float) -> void:
-	if enemy_id != "goblins" or goblin_shield == null:
-		return
+	if enemy_id != "goblins" or goblin_shield == null: return
 	var draw_scale := scale
 	var draw_face_right := face_right
 	var shield_center := center
@@ -4285,24 +4532,24 @@ func _draw_goblin_shield(chicken: Dictionary, center: Vector2, s: float, scale: 
 		shield_rotation = -0.08 if face_right else 0.08
 	else:
 		var fall_timer := float(chicken.get("shield_fall_timer", 0.0))
-		if fall_timer <= 0.0:
-			return
+		if fall_timer <= 0.0: return
 		var elapsed := ENEMY_DEATH_LIFETIME - fall_timer
 		var fall_t := clampf(elapsed / 0.63, 0.0, 1.0)
 		var fall_dir := chicken.get("shield_fall_direction", Vector2.ZERO) as Vector2
 		draw_scale = float(chicken.get("shield_drop_scale", scale))
 		draw_face_right = bool(chicken.get("shield_drop_face_right", face_right))
 		var drop_pos := chicken.get("shield_drop_pos", chicken.get("render_pos", chicken.get("pos", Vector2.ZERO))) as Vector2
-		var ground_center := _norm_to_stage(drop_pos) - Vector2(0.0, 64.0) * s * draw_scale
-		ground_center += Vector2(-68.0 if draw_face_right else 68.0, 18.0) * s * draw_scale + fall_dir * 118.0 * fall_t * s
+		var footprint := Vector2(32.0, 9.0) * s * draw_scale
+		var ground := _norm_to_stage(drop_pos) + Vector2(-68.0 if draw_face_right else 68.0, 0.0) * s * draw_scale + fall_dir * 118.0 * fall_t * s
+		ground = _clamp_shadow_to_floor(ground, footprint, s)
 		var bounce := _enemy_death_bounce_pose(elapsed, draw_face_right, 1.0 / 3.0, fall_dir)
-		shield_center = ground_center + Vector2(0.0, bounce.x) * s
+		shield_center = ground + Vector2(0.0, bounce.x - 34.0 * draw_scale) * s
 		shield_rotation = float(chicken.get("shield_fall_rotation", 0.0)) * fall_t + bounce.y
 		shield_alpha = 1.0 - clampf((elapsed - ENEMY_DEATH_FADE_DELAY) / ENEMY_DEATH_FADE_SECONDS, 0.0, 1.0)
-		_draw_ellipse(ground_center + Vector2(0.0, 20.0) * s * draw_scale, Vector2(25.0, 7.0) * s * draw_scale, Color(0.0, 0.0, 0.0, 0.15 * shield_alpha))
+		_draw_contact_shadow(ground, footprint, shield_alpha, -bounce.x)
 	var shield_size := Vector2(76.0, 76.0) * s * draw_scale
 	var shield_margin := shield_size.length() * 0.48
-	if arena_shape == "diamond":
+	if arena_shape == "diamond" and bool(chicken.get("shield_up", false)):
 		shield_center = _clamp_stage_point_to_diamond(shield_center, shield_margin)
 	_draw_character_texture(goblin_shield, shield_center, shield_size, shield_rotation, shield_alpha, not draw_face_right, false)
 
@@ -4313,8 +4560,7 @@ func _enemy_health_bar_center(center: Vector2, sprite_size: Vector2, rotation: f
 
 
 func _draw_food_drops(s: float) -> void:
-	if cooked_chicken_drop == null:
-		return
+	if cooked_chicken_drop == null: return
 	for food_drop in food_drops:
 		_draw_food_drop(food_drop, s)
 
@@ -4346,14 +4592,12 @@ func _draw_food_drop(food_drop: Dictionary, s: float) -> void:
 
 
 func _draw_hero_attack_flash(s: float) -> void:
-	if not active:
-		return
+	if not active: return
 	var attack_duration := 0.34 if hero_attack_is_uppercut else 0.24
 	var pulse := clampf(hero_attack_timer / attack_duration, 0.0, 1.0)
 	var flash_t := 1.0 - pulse
 	var alpha := clampf(sin(flash_t * PI), 0.0, 1.0)
-	if alpha <= 0.02:
-		return
+	if alpha <= 0.02: return
 	var hit_center := _norm_to_stage(hero_pos + hero_attack_dir * _current_attack_range())
 	var radius := (62.0 if hero_attack_is_uppercut else 38.0) * s * (1.0 + flash_t * 0.22)
 	var fill_color: Color = Color(0.31, 0.76, 1.0, 0.20 * alpha) if hero_attack_is_uppercut else Color(0.31, 0.76, 1.0, 0.12 * alpha)
@@ -4396,56 +4640,75 @@ func _draw_inactive_cover(s: float) -> void:
 
 
 func _draw_diamond_inactive_cover(s: float) -> void:
-	var t := _ease_garage_door(cover_open_amount)
-	var points := _rounded_diamond_points(_diamond_arena_points(), 72.0 * s, 10)
-	var offset := _diamond_depth_offset(s)
-	var closed_points := PackedVector2Array()
-	for point in points:
-		closed_points.append(point.lerp(point + offset, t))
-	draw_colored_polygon(closed_points, Color("#8d171d"))
-	for i in range(7):
-		var line_y := size.y * (0.29 + float(i) * 0.065)
-		var half_width := _diamond_half_width_at_y(line_y, closed_points)
-		var center_x := size.x * 0.5
-		draw_line(Vector2(center_x - half_width + 26.0 * s, line_y), Vector2(center_x + half_width - 26.0 * s, line_y), Color(0.12, 0.018, 0.02, 0.20), 3.0 * s, true)
-	draw_polyline(closed_points, INK, 8.0 * s, true)
-	var cover_chicken := cover_clean_chicken if cover_clean_chicken != null else idle_chicken
-	if cover_chicken == null:
-		return
-	var badge_alpha := clampf(1.0 - t * 1.8, 0.0, 1.0)
-	_draw_enemy_portrait(cover_chicken, closed_points, badge_alpha)
-	draw_polyline(closed_points, INK, 8.0 * s, true)
+	# Slide one opaque shutter behind the fixed rim. The board, its artwork
+	# and its leading edge move together until the field is fully revealed.
+	var rim := _rounded_diamond_points(_diamond_arena_points(), 72.0 * s, 10)
+	var travel := smoothstep(0.0, 1.0, cover_open_amount) * size.y
+	var edge := size.y - travel
+	var visible_panel := rim
+	if travel > 0.0:
+		var gate := PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), Vector2(size.x, edge), Vector2(0, edge)])
+		var clipped := Geometry2D.intersect_polygons(rim, gate)
+		if clipped.is_empty(): return
+		visible_panel = clipped[0]
+	draw_colored_polygon(visible_panel, Color("#8d171d"))
+	var center_x := size.x * 0.5
+	for i in range(10):
+		var y := size.y * (0.25 + float(i) * 0.068) - travel
+		var reach := _diamond_half_width_at_y(y, visible_panel) - 10.0 * s
+		if reach > 0.0:
+			draw_line(Vector2(center_x - reach, y), Vector2(center_x + reach, y), Color(0.12, 0.018, 0.02, 0.20), 3.0 * s, true)
+	var portrait := cover_clean_chicken if cover_clean_chicken != null else idle_chicken
+	if portrait != null:
+		_draw_enemy_portrait(portrait, visible_panel, travel)
+	if travel > 0.0:
+		_draw_shutter_strip(rim, edge - 18 * s, edge - 10 * s, Color("#f25a4f"))
+		_draw_shutter_strip(rim, edge - 10 * s, edge, INK)
+	_draw_diamond_front_and_depth_outline(rim, s)
 
 
-func _draw_enemy_portrait(texture: Texture2D, mask: PackedVector2Array, alpha: float) -> void:
+func _draw_shutter_strip(rim: PackedVector2Array, top: float, bottom: float, color: Color) -> void:
+	var strip := PackedVector2Array([Vector2(0,top), Vector2(size.x,top), Vector2(size.x,bottom), Vector2(0,bottom)])
+	for part in Geometry2D.intersect_polygons(rim, strip):
+		draw_colored_polygon(part, color)
+
+
+func _draw_enemy_portrait(texture: Texture2D, mask: PackedVector2Array, travel: float) -> void:
 	# Authored framing of the static cover art, independent of animation-frame bounds.
 	var framing := {
-		"chicken-swarm": Vector3(0.55, 0.65, 1.30),
-		"goblins": Vector3(0.48, 0.30, 0.82),
-		"rouses": Vector3(0.59, 0.60, 1.45),
+		"chicken-swarm": Vector3(0.565, 0.415, 0.545),
+		"goblins": Vector3(0.50, 0.438, 0.56),
+		"rouses": Vector3(0.54, 0.436, 0.61),
 		"guys": Vector3(0.51, 0.27, 0.70),
-		"werewolves": Vector3(0.60, 0.35, 1.00),
-		"cave-trolls": Vector3(0.52, 0.47, 1.30),
+		"werewolves": Vector3(0.50, 0.39, 0.565),
+		"cave-trolls": Vector3(0.59, 0.39, 0.60),
 		"giants": Vector3(0.54, 0.28, 1.00),
 		"vampires": Vector3(0.50, 0.27, 1.00),
-		"dragons": Vector3(0.70, 0.53, 1.10),
+		"dragons": Vector3(0.52, 0.415, 0.57),
 	}.get(enemy_id, Vector3(0.5, 0.35, 1.35)) as Vector3
 	var draw_size := texture.get_size() * (size.x * framing.z / texture.get_width())
-	var target := Rect2(size * Vector2(0.5, 0.49) - Vector2(framing.x, framing.y) * draw_size, draw_size)
+	var target := Rect2(size * Vector2(0.5, 0.49) - Vector2(0, travel) - Vector2(framing.x, framing.y) * draw_size, draw_size)
 	var quad := PackedVector2Array([target.position, Vector2(target.end.x, target.position.y), target.end, Vector2(target.position.x, target.end.y)])
+	for polygon in Geometry2D.intersect_polygons(mask, quad):
+		_draw_arena_texture_polygon(texture, polygon, target, 1.0)
+
+
+func _draw_arena_texture_polygon(texture: Texture2D, polygon: PackedVector2Array, target: Rect2, alpha: float) -> void:
 	var source_texture := texture
 	var source_rect := Rect2(Vector2.ZERO, texture.get_size())
 	if texture is AtlasTexture:
 		source_texture = (texture as AtlasTexture).atlas
 		source_rect = (texture as AtlasTexture).region
-	for polygon in Geometry2D.intersect_polygons(mask, quad):
-		var uvs := PackedVector2Array()
-		for point in polygon:
-			uvs.append((source_rect.position + (point - target.position) / target.size * source_rect.size) / source_texture.get_size())
-		draw_polygon(polygon, PackedColorArray([Color(1, 1, 1, alpha)]), uvs, source_texture)
+	var source_size := source_texture.get_size()
+	var uvs := PackedVector2Array()
+	for point in polygon:
+		uvs.append((source_rect.position + (point - target.position) / target.size * source_rect.size) / source_size)
+	draw_polygon(polygon, PackedColorArray([Color(1, 1, 1, alpha)]), uvs, source_texture)
 
 
-func _layout_title_label(s: float) -> void:
+func _layout_title_label() -> void:
+	if title_label == null: return
+	var s := _stage_scale()
 	var top_rect := _cover_top_rect(s)
 	title_label.position = top_rect.position + Vector2(30.0, 12.0) * s
 	title_label.size = Vector2(maxf(0.0, top_rect.size.x - 60.0 * s), maxf(60.0, 108.0 * s))
@@ -4541,8 +4804,7 @@ func _draw_cover_seam(arena: Rect2, seam_y: float, seam_gap: float, s: float) ->
 	draw_line(Vector2(left, top_y), Vector2(right, top_y), Color("#2d0b0f", 0.66), 4.0 * s, true)
 	draw_line(Vector2(left, bottom_y), Vector2(right, bottom_y), Color("#5a141a", 0.52), 3.0 * s, true)
 	var latch_alpha := clampf(1.0 - seam_gap / maxf(1.0, arena.size.y * 0.22), 0.0, 1.0)
-	if latch_alpha <= 0.02:
-		return
+	if latch_alpha <= 0.02: return
 	var latch_width := minf(190.0 * s, (right - left) * 0.28)
 	var latch_rect := Rect2(
 		Vector2(arena.get_center().x - latch_width * 0.5, seam_y - 12.0 * s),
@@ -4577,8 +4839,7 @@ func _draw_cover_panel_row(full_rect: Rect2, row_rect: Rect2, radius: float, col
 		left += inset_bottom
 		right -= inset_bottom
 	var clipped_width := maxf(0.0, right - left)
-	if clipped_width <= 0.5:
-		return
+	if clipped_width <= 0.5: return
 	draw_rect(Rect2(Vector2(left, row_rect.position.y), Vector2(clipped_width, row_rect.size.y + 0.75)), color)
 
 
@@ -4616,27 +4877,6 @@ func _append_cover_arc_points(points: PackedVector2Array, center: Vector2, radiu
 		points.append(center + Vector2(cos(angle), sin(angle)) * radius)
 
 
-func _draw_rounded_rect_row(full_rect: Rect2, row_rect: Rect2, radius: float, color: Color) -> void:
-	var mid_y := row_rect.position.y + row_rect.size.y * 0.5
-	var r := minf(radius, minf(full_rect.size.x, full_rect.size.y) * 0.5)
-	var left := full_rect.position.x
-	var right := full_rect.end.x
-	if mid_y < full_rect.position.y + r:
-		var dy_top := full_rect.position.y + r - mid_y
-		var inset_top := r - sqrt(maxf(0.0, r * r - dy_top * dy_top))
-		left += inset_top
-		right -= inset_top
-	elif mid_y > full_rect.end.y - r:
-		var dy_bottom := mid_y - (full_rect.end.y - r)
-		var inset_bottom := r - sqrt(maxf(0.0, r * r - dy_bottom * dy_bottom))
-		left += inset_bottom
-		right -= inset_bottom
-	var clipped_width := maxf(0.0, right - left)
-	if clipped_width <= 0.5:
-		return
-	draw_rect(Rect2(Vector2(left, row_rect.position.y), Vector2(clipped_width, row_rect.size.y + 0.75)), color)
-
-
 func _draw_local_health(center: Vector2, width: float, pct: float, color: Color, s: float) -> void:
 	var rect := Rect2(center - Vector2(width * 0.5, 13.0 * s), Vector2(width, 26.0 * s))
 	draw_round_rect(rect, 13.0 * s, INK)
@@ -4649,8 +4889,7 @@ func _draw_local_health(center: Vector2, width: float, pct: float, color: Color,
 func _draw_rounded_texture_cover(texture: Texture2D, rect: Rect2, radius: float, fallback_color: Color, s: float) -> void:
 	draw_round_rect(rect, radius, fallback_color)
 	var texture_size := Vector2(float(texture.get_width()), float(texture.get_height()))
-	if texture_size.x <= 1.0 or texture_size.y <= 1.0:
-		return
+	if texture_size.x <= 1.0 or texture_size.y <= 1.0: return
 	var cover_scale := maxf(rect.size.x / texture_size.x, rect.size.y / texture_size.y)
 	var source_size := rect.size / cover_scale
 	var source_origin := (texture_size - source_size) * 0.5
@@ -4680,67 +4919,44 @@ func _draw_rounded_texture_cover(texture: Texture2D, rect: Rect2, radius: float,
 		y = next_y
 
 
-func _draw_diamond_texture_cover(texture: Texture2D, rect: Rect2, points: PackedVector2Array, fallback_color: Color, s: float) -> void:
+func _draw_diamond_texture_cover(texture: Texture2D, rect: Rect2, points: PackedVector2Array, fallback_color: Color) -> void:
 	draw_colored_polygon(points, fallback_color)
-	var texture_size := Vector2(float(texture.get_width()), float(texture.get_height()))
-	if texture_size.x <= 1.0 or texture_size.y <= 1.0:
-		return
+	var texture_size := texture.get_size()
+	if texture_size.x <= 1.0 or texture_size.y <= 1.0: return
+	# Fit the same centered crop to the exact perimeter used by the outline.
 	var cover_scale := maxf(rect.size.x / texture_size.x, rect.size.y / texture_size.y)
-	var source_size := rect.size / cover_scale
-	var source_origin := (texture_size - source_size) * 0.5
-	var center_x := rect.get_center().x
-	var strip_h := maxf(1.0, 3.0 * s)
-	var y := rect.position.y
-	while y < rect.end.y:
-		var next_y := minf(rect.end.y, y + strip_h)
-		var mid_y := (y + next_y) * 0.5
-		var half_width := _diamond_half_width_at_y(mid_y, points)
-		var dest := Rect2(Vector2(center_x - half_width, y), Vector2(half_width * 2.0, next_y - y))
-		if dest.size.x > 0.5 and dest.size.y > 0.5:
-			var source := Rect2(source_origin + (dest.position - rect.position) / cover_scale, dest.size / cover_scale)
-			draw_texture_rect_region(texture, dest, source, Color.WHITE, false, true)
-		y = next_y
+	var draw_size := texture_size * cover_scale
+	var target := Rect2(rect.get_center() - draw_size * 0.5, draw_size)
+	_draw_arena_texture_polygon(texture, points, target, 1.0)
 
 
 func _draw_punishment_overlay(s: float) -> void:
 	var arena := _arena_rect(s)
-	var screen_alpha := _ko_screen_alpha()
-	var message_center := Vector2(arena.get_center().x, arena.position.y + arena.size.y * 0.28)
-	var wiggle := sin(elapsed_seconds * 2.0) * 0.035
-	var pop := 1.0 + sin(elapsed_seconds * 2.0 + 0.7) * 0.018
-	_draw_centered_fit_text_rotated(
-		"KNOCKED OUT",
-		message_center,
-		arena.size.x * 0.58,
-		60,
-		_fade_color(Color("#fff8db"), screen_alpha),
-		12,
-		_fade_color(INK, screen_alpha),
-		wiggle,
-		pop
-	)
-	var fill_pct := 1.0 - clampf(hero_ko_timer / HERO_KO_DURATION, 0.0, 1.0)
-	var meter_size := Vector2(arena.size.x * 0.42, 32.0 * s)
-	var meter_radius := meter_size.y * 0.5
-	var meter := Rect2(Vector2(arena.get_center().x - meter_size.x * 0.5, arena.position.y + arena.size.y * 0.38), meter_size)
-	draw_round_rect(Rect2(meter.position + Vector2(0.0, 5.0) * s, meter.size), meter_radius, Color(0, 0, 0, 0.30 * screen_alpha))
-	draw_round_rect(meter, meter_radius, _fade_color(Color("#351814"), screen_alpha))
-	var fill_rect := Rect2(meter.position, Vector2(meter.size.x * fill_pct, meter.size.y))
-	draw_round_rect(fill_rect, meter_radius, _fade_color(Color("#20d47a"), screen_alpha))
-	draw_round_outline(meter, meter_radius, _fade_color(INK, screen_alpha), maxf(4.0, 6.0 * s))
-	_draw_centered_text("Restart in %ds" % int(ceil(hero_ko_timer)), Vector2(arena.get_center().x, meter.end.y + 36.0 * s), 52, _fade_color(WHITE, screen_alpha), 8, _fade_color(INK, screen_alpha))
-
-
-func _ko_banner_rect(s: float) -> Rect2:
-	var width := clampf(size.x * 0.68, 420.0, size.x - 76.0 * s)
-	var height := clampf(size.y * 0.58, 132.0, 158.0)
-	return Rect2(Vector2((size.x - width) * 0.5, size.y * 0.24), Vector2(width, height))
+	var center := Vector2(arena.get_center().x, arena.position.y + arena.size.y * 0.26)
+	var duration := HERO_KO_DURATION
+	if arena_shape == "diamond":
+		# Keep the pill in one place, clear of both the fall and the get-up.
+		var finish_y := hero_toss_target.y if hero_toss_timer > 0.0 else hero_pos.y
+		var reach := 194.0 if hero_toss_timer > 0.0 else 162.0
+		var above := minf(hero_pos.y, finish_y) * size.y - reach * s - 72.0
+		if hero_toss_timer > 0.0 and above < 68.0 and maxf(hero_pos.y, finish_y) > HERO_START.y:
+			# A steep fatal throw can cross both timer positions. Reveal the
+			# remaining countdown on landing without delaying the next wave.
+			duration -= maxf(0.0, GIANT_TOSS_TRAVEL_SECONDS - (GIANT_TOSS_DURATION - hero_toss_timer))
+			if hero_ko_timer > duration: return
+			above = finish_y * size.y - 162.0 * s - 72.0
+		if above >= 68.0:
+			center.y = minf(above, HERO_START.y * size.y - 162.0 * s - 72.0)
+		else:
+			# Below the recovery, between the stats plate and the Gear button.
+			center.x = minf(size.x - 277.0, _diamond_stats_plate_rect(s).end.x + 277.0)
+			center.y = size.y - 138.0
+	knockout_timer.draw(self, _arena_font(), center, hero_ko_timer, duration)
 
 
 func _draw_centered_text(text: String, center: Vector2, font_size: int, fill: Color, outline_size: int, outline: Color) -> void:
-	var font := get_theme_default_font()
-	if font == null:
-		return
+	var font := _arena_font()
+	if font == null: return
 	var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size)
 	var baseline := center.y + (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5
 	var position := Vector2(center.x - text_size.x * 0.5, baseline)
@@ -4751,36 +4967,15 @@ func _draw_centered_text(text: String, center: Vector2, font_size: int, fill: Co
 func _draw_left_text(font: Font, text: String, anchor: Vector2, font_size: int, fill: Color, outline_size: float, outline: Color) -> void:
 	var baseline := anchor.y + (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5
 	var position := Vector2(anchor.x, baseline)
-	draw_string_outline(font, position, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, int(round(outline_size)), outline)
+	if outline_size > 0:
+		draw_string_outline(font, position, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, int(round(outline_size)), outline)
 	draw_string(font, position, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, fill)
-
-
-func _draw_centered_fit_text_rotated(text: String, center: Vector2, max_width: float, max_font_size: int, fill: Color, outline_size: int, outline: Color, rotation: float, scale_amount: float) -> void:
-	var font := get_theme_default_font()
-	if font == null:
-		return
-	var font_size := max_font_size
-	while font_size > 24:
-		var measured := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size)
-		if measured.x <= max_width:
-			break
-		font_size -= 2
-	var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size)
-	var baseline := (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5
-	var position := Vector2(-text_size.x * 0.5, baseline)
-	draw_set_transform(center, rotation, Vector2(scale_amount, scale_amount))
-	draw_string_outline(font, position, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, outline_size, outline)
-	draw_string_outline(font, position + Vector2(0.0, 5.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, maxf(1.0, outline_size * 0.45), Color(0, 0, 0, 0.28))
-	draw_string(font, position, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, fill)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_character_texture(texture: Texture2D, center: Vector2, target_size: Vector2, rotation: float, alpha: float, flip_h := false, force_outline := false, modulate := Color.WHITE) -> Vector2:
-	if texture == null:
-		return Vector2.ZERO
+	if texture == null: return Vector2.ZERO
 	var source_size := Vector2(float(texture.get_width()), float(texture.get_height()))
-	if source_size.x <= 0.0 or source_size.y <= 0.0:
-		return Vector2.ZERO
+	if source_size.x <= 0.0 or source_size.y <= 0.0: return Vector2.ZERO
 	var fit_scale := minf(target_size.x / source_size.x, target_size.y / source_size.y)
 	var draw_size := source_size * fit_scale
 	var rect := Rect2(-draw_size * 0.5, draw_size)
@@ -4823,43 +5018,28 @@ func _smooth01(t: float) -> float:
 	return clamped * clamped * (3.0 - 2.0 * clamped)
 
 
-func _ko_screen_alpha() -> float:
-	if hero_ko_timer <= 0.0:
-		return 0.0
-	var elapsed_ko := HERO_KO_DURATION - hero_ko_timer
-	var fade_in := _smooth01(elapsed_ko / HERO_KO_FADE_SECONDS)
-	var fade_out := _smooth01(hero_ko_timer / HERO_KO_FADE_SECONDS)
-	return clampf(minf(fade_in, fade_out), 0.0, 1.0)
-
-
-func _fade_color(color: Color, alpha: float) -> Color:
-	return Color(color.r, color.g, color.b, color.a * clampf(alpha, 0.0, 1.0))
-
-
 func _ease_garage_door(t: float) -> float:
-	var clamped := clampf(t, 0.0, 1.0)
-	var smooth := clamped * clamped * (3.0 - 2.0 * clamped)
-	return 1.0 - pow(1.0 - smooth, 2.2)
+	return 1.0 - pow(1.0 - _smooth01(t), 2.2)
 
 
 func _hero_max_hp() -> float:
-	return HERO_BASE_MAX_HP * _hero_level_multiplier()
+	return HERO_BASE_MAX_HP * _hero_level_multiplier() * gear_health
 
 
 func _hero_attack_damage_min() -> float:
-	return HERO_BASE_ATTACK_DAMAGE_MIN * _hero_level_multiplier()
+	return HERO_BASE_ATTACK_DAMAGE_MIN * _hero_level_multiplier() * gear_power
 
 
 func _hero_attack_damage_max() -> float:
-	return HERO_BASE_ATTACK_DAMAGE_MAX * _hero_level_multiplier()
+	return HERO_BASE_ATTACK_DAMAGE_MAX * _hero_level_multiplier() * gear_power
 
 
 func _hero_uppercut_damage_min() -> float:
-	return HERO_BASE_UPPERCUT_DAMAGE_MIN * _hero_level_multiplier()
+	return HERO_BASE_UPPERCUT_DAMAGE_MIN * _hero_level_multiplier() * gear_power
 
 
 func _hero_uppercut_damage_max() -> float:
-	return HERO_BASE_UPPERCUT_DAMAGE_MAX * _hero_level_multiplier()
+	return HERO_BASE_UPPERCUT_DAMAGE_MAX * _hero_level_multiplier() * gear_power
 
 
 func _roll_hero_attack_damage() -> float:
@@ -4909,16 +5089,52 @@ func _enemy_death_scale_for_id(id: String) -> float:
 	return 1.0
 
 
-func _enemy_shadow_scale_for_id(id: String) -> float:
+func _enemy_footprint(id: String, striking: bool, fallen: bool) -> Vector2:
 	match id:
-		"chicken-swarm": return 0.30
-		"goblins": return 0.62
-		"rouses": return 0.38
-		"guys", "werewolves": return 0.52
-		"cave-trolls", "giants": return 0.70
-		"vampires": return 0.48
-		"dragons": return 0.78
-	return 0.55
+		"chicken-swarm": return Vector2(28 if fallen else 22, 7)
+		"goblins": return Vector2(47 if fallen else 38, 10)
+		"rouses": return Vector2(55 if striking or fallen else 40, 10)
+		"guys": return Vector2(53 if fallen else 38, 10)
+		"werewolves": return Vector2(48 if fallen else 33, 9)
+		"cave-trolls": return Vector2(65 if fallen else 46, 12)
+		"giants": return Vector2(92 if fallen else (85 if striking else 68), 15)
+		"vampires": return Vector2(46 if fallen else 33, 10)
+		"dragons": return Vector2(61 if fallen else 47, 11)
+	return Vector2(34, 9)
+
+
+func _clamp_shadow_to_floor(ground: Vector2, radii: Vector2, s: float) -> Vector2:
+	if arena_shape != "diamond": return ground
+	var half := size * 0.5 - Vector2(maxf(16.0 * s, 12.0), maxf(12.0 * s, 10.0))
+	if half.x <= 0.0 or half.y <= 0.0: return size * 0.5
+	# Project the ellipse onto each sloping edge. Keep the soft rim off the border.
+	var slope := half.x / half.y
+	var inset := Vector2(radii.x, slope * radii.y).length() + 18.0 * s
+	var room := maxf(0.0, half.x - inset)
+	var offset := ground - size * 0.5
+	offset.y = clampf(offset.y, -room / slope, room / slope)
+	var extent := maxf(0.0, room - absf(offset.y) * slope)
+	offset.x = clampf(offset.x, -extent, extent)
+	return size * 0.5 + offset
+
+
+func _draw_contact_shadow(ground: Vector2, radii: Vector2, alpha: float, height := 0.0) -> void:
+	if alpha <= 0.0: return
+	if contact_shadow == null:
+		var gradient := Gradient.new()
+		gradient.offsets = PackedFloat32Array([0.0, 0.42, 0.76, 1.0])
+		gradient.colors = PackedColorArray([Color(0, 0, 0, 0.36), Color(0, 0, 0, 0.29), Color(0, 0, 0, 0.15), Color(0, 0, 0, 0)])
+		contact_shadow = GradientTexture2D.new()
+		contact_shadow.width = 160
+		contact_shadow.height = 48
+		contact_shadow.fill = GradientTexture2D.FILL_RADIAL
+		contact_shadow.fill_from = Vector2(0.5, 0.5)
+		contact_shadow.fill_to = Vector2(1.0, 0.5)
+		contact_shadow.gradient = gradient
+	var air := clampf(height / 92.0, 0.0, 1.0)
+	var center := ground - Vector2(0.0, radii.y * 0.24)
+	var radius := radii * (1.0 - air * 0.21)
+	draw_texture_rect(contact_shadow, Rect2(center - radius, radius * 2.0), false, Color(1, 1, 1, alpha * (1.0 - air * 0.60)))
 
 
 func _hero_attack_damage_range_text() -> String:
@@ -4926,7 +5142,7 @@ func _hero_attack_damage_range_text() -> String:
 
 
 func _hero_attack_interval() -> float:
-	return maxf(0.34, HERO_BASE_ATTACK_INTERVAL / pow(HERO_LEVEL_MULT, maxf(0.0, _hero_combat_level() - enemy_unlock_level)))
+	return maxf(0.34, HERO_BASE_ATTACK_INTERVAL / pow(HERO_LEVEL_MULT, maxf(0.0, _hero_combat_level() - enemy_unlock_level))) / gear_speed
 
 
 func _hero_combat_level() -> float:
@@ -4966,7 +5182,6 @@ func _clamp_norm_to_diamond(pos: Vector2, margin: float) -> Vector2:
 
 
 func _diamond_contains_norm(pos: Vector2) -> bool:
-	if pos.y < 0.07 or pos.y > 0.93:
-		return false
+	if pos.y < 0.07 or pos.y > 0.93: return false
 	var half_width := 0.5 * (1.0 - absf(pos.y - 0.5) / 0.43)
 	return absf(pos.x - 0.5) <= half_width

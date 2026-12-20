@@ -8,6 +8,7 @@ const IDS := ["grove-birch","grove-pine","grove-oak","grove-maple","grove-ancien
 const TREE_COUNT := 2
 const FIELD_DEPTH := 360.0
 var host
+var chop_rules: Dictionary = {}
 var axe_xp := 0
 var felled := 0
 var upgrades := {"handle":0,"head":0,"grip":0,"sharpening":0,"gem":0}
@@ -16,12 +17,16 @@ var groves: Dictionary = {}
 var field_sizes: Dictionary = {}
 var worker_presence: Dictionary = {}
 var active_grove_id := ""
+var approach_origin := Vector2.INF
 var harvest_bursts: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()
 
 func _init(owner) -> void:
 	host=owner
 	rng.randomize()
+
+func configure(database: Dictionary) -> void:
+	chop_rules=database.get("global_rules",{}).get("woodcutting_groves",{}).duplicate(true)
 
 func applies(skill: String,id: String) -> bool:
 	return skill=="woodcutting" and id in IDS
@@ -133,7 +138,7 @@ func new_tree(id: String,trees: Array,spawn_age: float=1.0,ignore_index: int=-1)
 	var rare:=rng.randf()*100<rare_chance(id)
 	var bountiful:=rare and str(rules(id).get("rare_variant",""))=="bountiful"
 	var source:=id if bountiful or not rare else str(rules(id).get("rare_tree",id))
-	var tree: Dictionary={"x":point.x,"y":point.y,"source_id":source,"rare":rare,"bountiful":bountiful,"phase":"standing","age":0.0,"spawn_age":spawn_age,"hit":0.0,"fall_direction":1.0}
+	var tree: Dictionary={"x":point.x,"y":point.y,"source_id":source,"rare":rare,"bountiful":bountiful,"phase":"standing","age":0.0,"spawn_age":spawn_age,"hit":0.0,"fall_direction":1.0,"chops":0}
 	tree.gold_leaves=roll_bountiful_level(id) if bountiful else 0
 	tree.hp=tree_health(id,tree)
 	return tree
@@ -208,6 +213,20 @@ func walking_destination(s: Dictionary,point: Vector2,destination: Vector2) -> V
 		return waypoint
 	return destination
 
+func nearest_standing_tree(s: Dictionary,point:=Vector2.INF) -> int:
+	if point==Vector2.INF: point=Vector2(float(s.x),float(s.y)*FIELD_DEPTH)
+	var nearest: int=-1
+	var distance_squared: float=INF
+	for index in s.trees.size():
+		var tree: Dictionary=s.trees[index]
+		if tree.phase!="standing": continue
+		var trunk:=Vector2(float(tree.x),float(tree.y)*FIELD_DEPTH)
+		var candidate_distance:=point.distance_squared_to(trunk)
+		if candidate_distance<distance_squared:
+			nearest=index
+			distance_squared=candidate_distance
+	return nearest
+
 func axe_level() -> int:
 	return 1+int(sqrt(float(axe_xp)/20.0))
 
@@ -216,10 +235,23 @@ func level_progress() -> float:
 	return float(axe_xp-20*(level-1)*(level-1))/float(20*(level*level-(level-1)*(level-1)))
 
 func swing_seconds(id: String) -> float:
-	return float(rules(id).get("swing_seconds",1))/(1.0+float(upgrades.handle)*.12)
+	var action: Dictionary = host._action_data("woodcutting", id)
+	var seconds := float(action.get("grove", {}).get("swing_seconds", 1)) / (1.0 + float(upgrades.handle) * 0.12)
+	return seconds * (1.0 - AchievementState.activity_tier_time_reduction(host, "woodcutting", action))
 
-func accuracy(id: String) -> float:
-	return minf(100,float(rules(id).get("accuracy",95))+float(upgrades.grip)*2+float(axe_level()-1)*.25)
+func felling_chance(id: String,tree: Dictionary,chops: int=-1) -> float:
+	var count:=int(tree.get("chops",0)) if chops<0 else chops
+	if count<=0: return 0.0
+	var curve: Array=chop_rules.get("felling_chances",[5,9,14,21,27,33,39,45,50])
+	var base:=float(curve[mini(count,curve.size())-1])
+	base+=maxi(0,count-curve.size())*float(chop_rules.get("felling_chance_step",5))
+	var axe_bonus:=1.0+maxi(0,axe_level()-1)*float(chop_rules.get("axe_level_felling_bonus",.04))
+	axe_bonus*=1.0+int(upgrades.grip)*float(chop_rules.get("grip_felling_bonus",.02))
+	# Apply the grove's bonus like grip. A flat addition would more than
+	# triple first-swing odds and erase the difference between tree types.
+	axe_bonus *= 1.0 + AchievementState.activity_tier_accuracy_bonus(host, "woodcutting", host._action_data("woodcutting", id)) / 100.0
+	var resistance:=sqrt(float(tree_health(id,tree))/float(chop_rules.get("reference_tree_strength",3)))
+	return minf(float(chop_rules.get("felling_chance_cap",50)),base*axe_bonus/resistance)
 
 func minimum_yield(id: String) -> int:
 	return mini(maximum_yield(id),int(rules(id).get("minimum",1))+int(upgrades.sharpening))
@@ -254,6 +286,7 @@ func advance(delta: float) -> void:
 	var current_id: String=host.running_action_id if applies(host.running_skill_id,host.running_action_id) else ""
 	if current_id!=active_grove_id:
 		active_grove_id=current_id
+		approach_origin=Vector2.INF
 		if not current_id.is_empty():
 			var entry:=state(current_id)
 			entry.x=450.0
@@ -273,7 +306,6 @@ func advance(delta: float) -> void:
 	for id in groves:
 		var s: Dictionary = groves[id]
 		s.reward_age=float(s.reward_age)+dt
-		s.miss_age=float(s.miss_age)+dt
 		for index in s.trees.size():
 			var tree: Dictionary=s.trees[index]
 			tree.hit=maxf(0,float(tree.hit)-dt)
@@ -282,11 +314,23 @@ func advance(delta: float) -> void:
 				tree.age=float(tree.age)+dt
 				if float(tree.age)>=regrowth_seconds(id):
 					s.trees[index]=new_tree(id,s.trees,0.0,index)
+					if id==active_grove_id: approach_origin=Vector2.INF
 					host._mark_save_dirty("grove tree respawn")
 	if not applies(host.running_skill_id,host.running_action_id): return
 	var id: String=host.running_action_id
 	var s := state(id)
 	if worker_entering(id): return
+	var needs_payment: bool=s.phase!="falling" or float(s.age)>=1.1
+	var cost: float=host._action_runtime()._effective_stamina("woodcutting",host._action_data("woodcutting",id))
+	var enough_stamina: bool=SkillState.host_stamina_value("woodcutting",host)+.0001>=cost
+	if needs_payment and not enough_stamina:
+		enough_stamina=host._action_runtime()._auto_eat_fish_for_action("woodcutting",cost,null,false)
+	if needs_payment and not enough_stamina:
+		s.rest_age=float(s.get("rest_age",0))+dt if bool(s.get("resting",false)) else 0.0
+		s.resting=true
+		return
+	s.resting=false
+	s.rest_age=0.0
 	var target := int(s.target)
 	var tree: Dictionary=s.trees[target]
 	# Also correct an already-running chop restored from an older save, or a
@@ -296,16 +340,19 @@ func advance(delta: float) -> void:
 		s.x=stance.x
 		s.y=stance.y/FIELD_DEPTH
 	if s.phase=="walking":
-		if tree.phase!="standing":
-			var found := false
-			for offset in range(1,s.trees.size()+1):
-				var candidate: int = (target+offset)%s.trees.size()
-				if s.trees[candidate].phase=="standing":
-					s.target=candidate
-					found=true
-					break
-			if not found: return
-			target=int(s.target)
+		# Stepping back for axe clearance can cross the midpoint between
+		# two trunks. Rank from the start of this approach until regrowth.
+		if approach_origin==Vector2.INF or tree.phase!="standing":
+			approach_origin=Vector2(float(s.x),float(s.y)*FIELD_DEPTH)
+		var nearest:=nearest_standing_tree(s,approach_origin)
+		if nearest<0:
+			approach_origin=Vector2.INF
+			s.detour=false
+			return
+		if nearest!=target:
+			s.target=nearest
+			s.detour=false
+			target=nearest
 			tree=s.trees[target]
 		var trunk: float=tree.x
 		var destination:=chopping_destination(id,tree,float(s.x))
@@ -318,6 +365,7 @@ func advance(delta: float) -> void:
 		s.y=point.y/FIELD_DEPTH
 		s.age=float(s.age)+dt
 		if point.distance_to(destination)<.1:
+			approach_origin=Vector2.INF
 			s.direction=1.0 if trunk>float(s.x) else -1.0
 			s.phase="chopping"
 			s.age=0.0
@@ -328,18 +376,17 @@ func advance(delta: float) -> void:
 		if float(s.age)>=interval*.54 and not bool(s.contact):
 			s.contact=true
 			s.swings=int(s.swings)+1
-			if rng.randf()*100<=accuracy(source_id(id,tree)):
-				tree.hp=maxi(0,int(tree.hp)-1)
-				tree.hit=.22
-				host._audio_director()._play_grove_hit_sfx(id)
-				if int(tree.hp)==0:
-					s.phase="falling"
-					s.age=0.0
-					tree.phase="falling"
-					tree.age=0.0
-					tree.fall_direction=s.direction
-				host._mark_save_dirty("tree damage")
-			else: s.miss_age=0.0
+			tree.chops=int(tree.get("chops",0))+1
+			tree.hit=.22
+			host._audio_director()._play_grove_hit_sfx(id)
+			if rng.randf()*100<felling_chance(id,tree):
+				tree.hp=0
+				s.phase="falling"
+				s.age=0.0
+				tree.phase="falling"
+				tree.age=0.0
+				tree.fall_direction=s.direction
+			host._mark_save_dirty("grove chop")
 		if s.phase=="chopping" and float(s.age)>=interval:
 			s.age=0.0
 			s.contact=false
@@ -347,7 +394,7 @@ func advance(delta: float) -> void:
 		s.age=minf(1.1,float(s.age)+dt)
 		tree.age=s.age
 		if float(s.age)>=1.1: harvest(id)
-	host.action_progress=1.0-float(tree.hp)/float(tree_health(id,tree))
+	host.action_progress=1.0 if tree.phase=="falling" else felling_chance(id,tree)/float(chop_rules.get("felling_chance_cap",50))
 
 func worker_opacity(id: String) -> float:
 	return float(worker_presence.get(id,{}).get("alpha",0.0))
@@ -366,9 +413,13 @@ func harvest(id: String) -> bool:
 	# Transition before grants makes repeated harvest calls harmless.
 	tree.phase="stump"
 	tree.age=0.0
-	var count := roll_tree_yield(id,tree)
 	var material:=tree_material(id,tree)
-	host.material_runtime.set_amount(material,host.material_runtime.amount(material)+count)
+	# Only the Totem applies here; groves have their own yield upgrades. Fractions
+	# stay in the wallet as they do for ordinary wood, and the animation shows the
+	# whole logs that the visible total gained.
+	var wood_before: float=host.material_runtime.amount(material)
+	host.material_runtime.set_amount(material,wood_before+roll_tree_yield(id,tree)*host._hub_runtime().wood_collection_multiplier())
+	var count:=floori(host.material_runtime.amount(material)+.0001)-floori(wood_before+.0001)
 	var rewards:=tree_xp_rewards(id,tree)
 	for skill in rewards:
 		host.skills[skill].xp=int(host.skills[skill].xp)+int(rewards[skill])
@@ -385,9 +436,9 @@ func harvest(id: String) -> bool:
 	s.reward_y=tree.y
 	harvest_bursts.append({"id":id,"x":float(tree.x),"y":float(tree.y),"amount":count,"material":material,"age":0.0})
 	host._audio_director()._play_grove_collect_sfx(id)
-	s.target=(int(s.target)+1)%s.trees.size()
 	s.detour=false
 	s.phase="walking"
+	approach_origin=Vector2.INF
 	s.age=0.0
 	host._mark_save_dirty("grove harvest")
 	host._update_ui(0,false)
@@ -402,10 +453,11 @@ func reset() -> void:
 	field_sizes.clear()
 	worker_presence.clear()
 	active_grove_id=""
+	approach_origin=Vector2.INF
 	harvest_bursts.clear()
 
 func for_save() -> Dictionary:
-	return {"version":5,"axe_xp":axe_xp,"felled":felled,"upgrades":upgrades.duplicate(),"arena_upgrades":arena_upgrades.duplicate(true),"groves":groves.duplicate(true)}
+	return {"version":6,"axe_xp":axe_xp,"felled":felled,"upgrades":upgrades.duplicate(),"arena_upgrades":arena_upgrades.duplicate(true),"groves":groves.duplicate(true)}
 
 func restore(raw) -> void:
 	reset()
@@ -449,6 +501,8 @@ func restore(raw) -> void:
 					s.trees[index].x=number(t.get("x",s.trees[index].x),110,790)
 					s.trees[index].y=number(t.get("y",s.trees[index].y),.32,.91)
 				s.trees[index].hp=integer(t.get("hp",tree_health(id,s.trees[index])),0,tree_health(id,s.trees[index]))
+				var previous_hits:=tree_health(id,s.trees[index])-int(s.trees[index].hp)
+				s.trees[index].chops=integer(t.get("chops",previous_hits),0,1000000)
 				s.trees[index].phase=str(t.get("phase","standing")) if str(t.get("phase","standing")) in ["standing","stump","falling"] else "standing"
 				s.trees[index].age=number(t.get("age",0),0,float(rules(id).respawn_seconds))
 				s.trees[index].fall_direction=1.0 if number(t.get("fall_direction",1),-1,1)>=0 else -1.0

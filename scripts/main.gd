@@ -25,6 +25,7 @@ func _production_runtime():
 		production_runtime = preload("res://scripts/production/runtime.gd").new(self)
 	return production_runtime
 
+var christmas = preload("res://scripts/seasonal/christmas.gd").new()
 var halloween_runtime
 
 func _halloween_runtime():
@@ -54,6 +55,9 @@ const PassiveFirepitSurface = preload("res://scripts/ui/passive_firepit_surface.
 const InputRoutingShell = preload("res://scripts/ui/input_routing_shell.gd")
 const NavigationShell = preload("res://scripts/ui/navigation_shell.gd")
 const SkillDetailSurface = preload("res://scripts/ui/skill_detail_surface.gd")
+const ActivityQueueSurface = preload("res://scripts/ui/activity_queue_surface.gd")
+const ActivityCardFeedback = preload("res://scripts/ui/activity_card_feedback.gd")
+const ActivityCardSurface = preload("res://scripts/ui/activity_card_surface.gd")
 const SkillSwipeActivitySurface = preload("res://scripts/ui/skill_swipe_activity_surface.gd")
 const ActivityUnlockCeremonySurface = preload("res://scripts/ui/activity_unlock_ceremony_surface.gd")
 const TutorialOverlaySurface = preload("res://scripts/ui/tutorial_overlay_surface.gd")
@@ -152,14 +156,14 @@ const SKILL_DETAIL_BOTTOM_SCROLL_PAD := 24
 const THIEVING_SKILL_DETAIL_BOTTOM_SCROLL_PAD := 24
 const SKILL_DETAIL_TITLE_FONT_SIZE := 64
 const SKILL_DETAIL_WOODCUTTING_TITLE_FONT_SIZE := 64
-const SKILL_DETAIL_FISHING_TITLE_FONT_SIZE := 52
-const SKILL_DETAIL_XP_FONT_SIZE := 40
+const SKILL_DETAIL_FISHING_TITLE_FONT_SIZE := 60
+const SKILL_DETAIL_XP_FONT_SIZE := 48
 const SKILL_DETAIL_XP_BAR_HEIGHT := 48
 const DETAIL_RESTORE_SCROLL_BOTTOM := -2
 const MODULE_TITLE_OVER_PIN_Z_INDEX := 390
 const SKILL_DETAIL_TEXT_SEPARATION := 12.5
-const SKILL_DETAIL_LEFT_SEPARATION := 33.5
-const SKILL_DETAIL_XP_BAR_WIDTH := 360
+const SKILL_DETAIL_LEFT_SEPARATION := 23
+const SKILL_DETAIL_XP_BAR_WIDTH := 408
 const SKILL_DETAIL_ICON_SIZE := Vector2(200, 200)
 const SKILL_DETAIL_ICON_BORDER_WIDTH := 9.0
 const SKILL_DETAIL_ICON_Y_OFFSET := 8.0
@@ -180,8 +184,6 @@ const DIRECT_SKILL_NAV_COVER_FADE_SECONDS := 0.18
 const PAGE_SWITCH_SCROLL_COVER_FADE_IN_SECONDS := 0.22
 const PAGE_SWITCH_SCROLL_COVER_HOLD_SECONDS := 0.34
 const PAGE_SWITCH_SCROLL_COVER_FADE_SECONDS := 0.18
-const SKILL_SWIPE_LIGHT_PREVIEW_ENABLED := true
-const SKILL_SWIPE_LIGHT_PREVIEW_HEADER_ENABLED := true
 const SKILL_SWIPE_HIDDEN_PREVIEW_MAX_CARDS := 1
 const SKILL_SWIPE_REAL_CARD_PREWARM_COUNT := 4
 const SKILL_SWIPE_REAL_PREVIEW_TEXTURE_PREWARM_ENABLED := true
@@ -445,9 +447,6 @@ var skill_cards := {}
 var action_cards := {}
 var action_card_keys := []
 var module_ui_runtime := ModuleUiRuntime.new()
-var module_ui_animating_collapse_key:
-	get: return _skill_detail_surface().module_ui_animating_collapse_key
-	set(value): _skill_detail_surface().module_ui_animating_collapse_key = value
 var module_ui_pending_pin_scroll_anchor:
 	get: return _skill_detail_surface().module_ui_pending_pin_scroll_anchor
 	set(value): _skill_detail_surface().module_ui_pending_pin_scroll_anchor = value
@@ -522,6 +521,9 @@ var leaderboard_state: LeaderboardState = LeaderboardState.new(self)
 var leaderboard_profile: LeaderboardProfile = LeaderboardProfile.new(PROFILE_GUEST_NAME_PREFIX)
 var button_press_runtime: ButtonPressState = ButtonPressState.new(self)
 var skill_detail_surface: SkillDetailSurface
+var activity_queue_surface := ActivityQueueSurface.new(self)
+var activity_card_feedback := ActivityCardFeedback.new(self)
+var activity_card_surface := ActivityCardSurface.new(self)
 var skill_swipe_activity_surface: SkillSwipeActivitySurface
 var navigation_shell: NavigationShell
 var input_routing_shell: InputRoutingShell
@@ -559,6 +561,8 @@ var app_resume_repair_pending := false
 var web_fishing_perf_probe_enabled := false
 var desktop_layout = preload("res://scripts/ui/desktop_layout.gd").new(self)
 func _ready() -> void:
+	if get_tree().current_scene == self:
+		get_tree().auto_accept_quit = false
 	desktop_layout.configure_window()
 	trace_process_slow_enabled = OS.get_environment("IDLE_ELITE_TRACE_PROCESS_SLOW") == "1"
 	texture_work_report_enabled = OS.is_debug_build()
@@ -600,16 +604,12 @@ func _ready() -> void:
 	deferred_selected_skill_mastery_pending = true
 	await _build_ui_boot_async()
 	var boot_ready_for_play := await _boot_warmup_runtime()._finish_boot_render_async()
-	if not boot_ready_for_play:
-		return
+	if not boot_ready_for_play: return
 	var timer := Timer.new()
 	timer.wait_time = SaveRuntime.AUTOSAVE_INTERVAL_SECONDS
 	timer.autostart = true
 	timer.timeout.connect(Callable(_save_runtime(), "_autosave_if_needed"))
 	add_child(timer)
-	# The queue page's button textures are slow to draw; do it now, off this thread.
-	if visual_texture_cache._can_create_image_textures():
-		PaperButtonStyles.prewarm_chunky_images(_skill_swipe_activity_surface().chunky_button_prewarm_specs())
 	if _performance_runtime()._performance_overlay_enabled_on_boot():
 		_performance_runtime()._set_performance_overlay_enabled(true)
 	if DisplayServer.get_name() == "headless":
@@ -622,33 +622,30 @@ func _finish_boot_skill_detail_extras() -> void:
 	if _skill_detail_surface().detail_actions_scroll == null or not is_instance_valid(_skill_detail_surface().detail_actions_scroll):
 		return
 	var actions_clip := _skill_detail_surface().detail_actions_scroll.get_parent()
-	if actions_clip == null or not is_instance_valid(actions_clip):
-		return
+	if not is_instance_valid(actions_clip): return
 	_skill_detail_surface()._build_detail_jump_arrows(actions_clip)
 	_skill_detail_surface()._add_skill_detail_shadow_overlay(_skill_detail_surface()._skill_detail_shadow_top_y())
 
 func _skill_swipe_loading_transition_active() -> bool:
+	if current_screen != "skill": return false
+	var swipe := _skill_swipe_activity_surface()
 	return (
-		current_screen == "skill"
-		and (
-			_skill_swipe_activity_surface().skill_swipe_tracking
-			or _skill_swipe_activity_surface().skill_swipe_animating
-			or _skill_swipe_activity_surface().skill_swipe_pending_full_finalize
-			or _skill_swipe_activity_surface().skill_swipe_defer_initial_lazy_mount
-			or _skill_swipe_activity_surface().direct_skill_nav_cover_active
-			or _navigation_shell()._page_switch_scroll_cover_active()
-			or _skill_swipe_activity_surface().skill_swipe_outgoing_cover_active
-			or _skill_swipe_activity_surface().skill_swipe_rebuild_cover_active
-			or _skill_swipe_activity_surface().skill_swipe_queued_offset != 0
-		)
+		swipe.skill_swipe_tracking
+		or swipe.skill_swipe_animating
+		or swipe.skill_swipe_pending_full_finalize
+		or swipe.skill_swipe_defer_initial_lazy_mount
+		or swipe.direct_skill_nav_cover_active
+		or _navigation_shell()._page_switch_scroll_cover_active()
+		or swipe.skill_swipe_outgoing_cover_active
+		or swipe.skill_swipe_rebuild_cover_active
+		or swipe.skill_swipe_queued_offset != 0
 	)
 
 func _process(delta: float) -> void:
 	_save_runtime().poll_background_save()
 	# Hidden browser tabs may still receive throttled frames. Do not move the
 	# save timestamp forward while waiting to account for the suspended interval.
-	if _app_lifecycle_runtime().suspended_at_unix >= 0:
-		return
+	if _app_lifecycle_runtime().suspended_at_unix >= 0: return
 	if not startup_initialized or _app_lifecycle_runtime().recover_suspended_process() or (boot_detail_render_in_progress and not boot_lazy_background_mount_allowed):
 		return
 	_halloween_runtime().process_launch_greeting()
@@ -687,11 +684,18 @@ func _process(delta: float) -> void:
 		var now_usec := Time.get_ticks_usec()
 		trace_background_us = now_usec - trace_last_usec
 		trace_last_usec = now_usec
+	# Settle the saved activity before a live tick can spend its inputs or
+	# change it. An idle launch can keep waiting for the detail cards.
+	if not running_action_id.is_empty() and save_runtime != null and save_runtime.pending_post_load_saved_at >= 0:
+		save_runtime.settle_launch_absence()
 	_action_runtime()._process_stamina_gauge_regen_boost(delta)
 	_action_runtime()._process_action_opportunity_regen(delta)
 	_action_runtime()._apply_stamina_regen_seconds(delta, true)
 	_fighting_runtime().apply_blue_guy_health_regen_seconds(delta)
 	_hub_surface()._process_hub_hotspot_hold(delta)
+	# The Waterwheel and orchard run on wall time whatever activity is selected,
+	# so they are paid once per frame here and never enter the bank below.
+	_production_runtime().advance_queue(delta)
 	# Completions are held back while the Fishing list is touched or scrolling.
 	# The time still counts: bank it and repay it once the list is at rest. The
 	# bank belongs to the activity that was running; it never carries to another.
@@ -704,7 +708,8 @@ func _process(delta: float) -> void:
 	else:
 		var repaid_seconds := minf(deferred_action_process_seconds, delta * 2.0)
 		deferred_action_process_seconds -= repaid_seconds
-		_action_runtime()._process_action(delta + repaid_seconds)
+		_action_runtime()._process_action(delta + repaid_seconds, false)
+	_project_runtime().advance_barrier(delta)
 	_action_stop_hold().process_action(delta)
 	_passive_firepit_surface()._process_firepit_stop_hold(delta)
 	_temporary_event_runtime()._process_temporary_event_scheduler(delta)
@@ -761,21 +766,24 @@ func _process(delta: float) -> void:
 				str(_skill_swipe_activity_surface()._skill_detail_has_visible_lazy_placeholders() if current_screen == "skill" else false)
 			])
 func _input(event: InputEvent) -> void:
+	# These panels own the whole screen. Let their buttons receive the
+	# pointer before the desktop columns try to focus or drag underneath.
+	if christmas.picker_visible() or _material_collection_surface().lens_picker_visible() or _fighting_runtime().gear.showing():
+		if _input_routing_shell()._route_system_back_input(event): get_viewport().set_input_as_handled()
+		return
 	if _settings_surface().privacy().visible():
 		_input_routing_shell().input(event)
 		return
 	if _halloween_runtime().greeting_visible():
 		_input_routing_shell().input(event)
 		return
-	_skill_detail_surface()._dismiss_module_collapse_badges_on_outside_press(event)
 	if _halloween_runtime().route_input(event):
 		get_viewport().set_input_as_handled()
 		return
-	if desktop_layout.route_input(event):
-		return
+	if desktop_layout.route_input(event): return
 	_input_routing_shell().input(event)
 func _action_stop_hold() -> StopHoldCircle:
-	if action_stop_hold_circle != null and is_instance_valid(action_stop_hold_circle) and not action_stop_hold_circle.is_queued_for_deletion() and action_stop_hold_circle.is_inside_tree():
+	if is_instance_valid(action_stop_hold_circle) and not action_stop_hold_circle.is_queued_for_deletion() and action_stop_hold_circle.is_inside_tree():
 		return action_stop_hold_circle
 	var layer := get_node_or_null("ActionStopHoldLayer") as CanvasLayer
 	if layer == null:
@@ -817,7 +825,7 @@ func _build_ui_boot_async():
 	await boot_warmup._boot_progress_step("Preparing first frame...", 0.64)
 	await boot_warmup._boot_progress_step("Almost ready...", 0.66)
 func _online_runtime() -> OnlineRuntime:
-	if online_runtime == null or not is_instance_valid(online_runtime):
+	if not is_instance_valid(online_runtime):
 		online_runtime = OnlineRuntime.new()
 		online_runtime.name = "OnlineRuntime"
 		online_runtime.setup(self)
@@ -838,7 +846,7 @@ func _skill_swipe_frame_content_width(skill_id: String = "") -> float:
 		skill_id = selected_skill_id
 	return _skill_content_width()
 func _skill_column_host_width() -> float:
-	if skills_content != null and is_instance_valid(skills_content) and skills_content.size.x > 1.0:
+	if is_instance_valid(skills_content) and skills_content.size.x > 1.0:
 		return skills_content.size.x
 	return _current_canvas_size().x
 func _add_centered_skill_column(control: Control, drag_x: float = 0.0) -> void:
@@ -846,17 +854,17 @@ func _add_centered_skill_column(control: Control, drag_x: float = 0.0) -> void:
 	_skill_swipe_activity_surface()._apply_skill_column_layout(control, content_width, drag_x)
 	skills_content.add_child(control)
 func _suppress_detail_auto_scroll_for_first_module() -> bool:
-	if not _skill_detail_surface().onboarding_first_module_center_active():
-		return false
+	if not _skill_detail_surface().onboarding_first_module_center_active(): return false
 	if _skill_detail_surface().detail_actions_scroll != null and is_instance_valid(_skill_detail_surface().detail_actions_scroll):
 		_skill_detail_surface().detail_actions_scroll.drag_scroll_position = 0.0
 		_skill_detail_surface().detail_actions_scroll.scroll_vertical = 0
 	return true
 func _on_detail_actions_user_scroll_direction(direction: int) -> void:
-	if current_screen != "skill":
-		return
+	if current_screen != "skill": return
 	if _action_stop_hold().active():
 		_action_stop_hold().cancel_action()
+	if is_instance_valid(thieving_surface):
+		thieving_surface.clear_button_press_state()
 	_audio_director()._focus_chain_scroll(direction)
 	if _skill_detail_surface()._detail_unlock_scroll_spacer_height(selected_skill_id) > 1.0:
 		_skill_detail_surface().detail_unlock_auto_scroll_interrupted = true
@@ -872,13 +880,11 @@ func _on_detail_actions_user_scroll_direction(direction: int) -> void:
 # main thread spent a noticeable time loading or drawing textures.
 func _report_main_thread_texture_work(delta: float) -> void:
 	texture_work_report_elapsed += delta
-	if texture_work_report_elapsed < TEXTURE_WORK_REPORT_INTERVAL_SECONDS:
-		return
+	if texture_work_report_elapsed < TEXTURE_WORK_REPORT_INTERVAL_SECONDS: return
 	texture_work_report_elapsed = 0.0
 	var loads: Dictionary = visual_texture_cache.take_main_thread_load_stats()
 	var drawn: Dictionary = PaperButtonStyles.take_main_thread_draw_stats()
-	if int(loads.usec) + int(drawn.usec) < TEXTURE_WORK_REPORT_MIN_USEC:
-		return
+	if int(loads.usec) + int(drawn.usec) < TEXTURE_WORK_REPORT_MIN_USEC: return
 	print("TEXTURE_WORK screen=%s skill=%s loads=%d load_ms=%.1f drawn=%d draw_ms=%.1f" % [
 		current_screen,
 		selected_skill_id,
@@ -887,6 +893,8 @@ func _report_main_thread_texture_work(delta: float) -> void:
 		int(drawn.count),
 		float(drawn.usec) / 1000.0,
 	])
+
+var last_list_refresh_frame := -1
 
 func _update_ui(delta: float, instant := false) -> void:
 	var static_refresh := _performance_runtime()._consume_ui_static_refresh(delta, instant)
@@ -904,15 +912,17 @@ func _update_ui(delta: float, instant := false) -> void:
 		_navigation_shell()._update_module_utility_buttons_row_motion()
 	if static_refresh and current_screen == "skill":
 		_skill_detail_surface()._refresh_mounted_tier_banners()
-	_skill_swipe_activity_surface()._sync_queue_selection_banner()
+	activity_queue_surface._sync_queue_selection_banner()
 	var skill_frame_refresh := instant or static_refresh or _performance_runtime()._skill_detail_needs_high_frequency_ui_update()
 	var header_gauge_frame_refresh := skill_frame_refresh or _skill_detail_surface()._visible_detail_regen_gauge_needs_header_refresh()
 	var detail_header_gauge_refresh := _skill_detail_surface()._consume_detail_header_gauge_refresh(delta, instant, static_refresh, header_gauge_frame_refresh)
 	var passive_card_progress_refresh := _skill_detail_surface()._consume_passive_card_progress_refresh(delta, instant, static_refresh, skill_frame_refresh)
-	_skill_swipe_activity_surface()._sync_action_art_animations_for_running_state(instant or static_refresh)
-	if static_refresh and not boot_detail_render_in_progress and not _navigation_shell().screen_render_in_progress and _skill_detail_surface()._skill_detail_needs_action_list_refresh():
-		var refresh_restore_scroll := _skill_detail_surface().detail_actions_scroll.scroll_vertical if _skill_detail_surface().detail_actions_scroll != null else -1
-		_skill_detail_surface().call_deferred("_refresh_visible_skill_detail_action_list", refresh_restore_scroll, selected_skill_id)
+	activity_card_surface._sync_action_art_animations_for_running_state(instant or static_refresh)
+	# Rendering calls _update_ui again. Never chain another list rebuild in the same frame.
+	if static_refresh and last_list_refresh_frame != Engine.get_process_frames() and _skill_detail_surface()._skill_detail_needs_action_list_refresh():
+		last_list_refresh_frame = Engine.get_process_frames()
+		var scroll = _skill_detail_surface().detail_actions_scroll
+		_skill_detail_surface().call_deferred("_refresh_visible_skill_detail_action_list", scroll.scroll_vertical if is_instance_valid(scroll) else -1, selected_skill_id)
 	if trace_static_refresh:
 		var trace_now := Time.get_ticks_usec()
 		trace_static_shell_us = trace_now - trace_static_last
@@ -931,12 +941,12 @@ func _update_ui(delta: float, instant := false) -> void:
 		_navigation_shell()._sync_pinned_active_shelf(delta, instant)
 		_skill_detail_surface()._update_skill_detail_shadow(delta, instant)
 	if static_refresh or instant:
-		_skill_swipe_activity_surface()._sync_queue_overlays_for_visible_cards()
+		activity_queue_surface._sync_queue_overlays_for_visible_cards()
 	if trace_static_refresh:
 		var trace_now := Time.get_ticks_usec()
 		trace_static_header_us = trace_now - trace_static_last
 		trace_static_last = trace_now
-	var visible_cards_refreshed := _skill_swipe_activity_surface()._refresh_visible_action_cards(delta, instant, static_refresh, skill_frame_refresh, passive_card_progress_refresh)
+	var visible_cards_refreshed := activity_card_surface._refresh_visible_action_cards(delta, instant, static_refresh, skill_frame_refresh, passive_card_progress_refresh)
 	if trace_static_refresh and visible_cards_refreshed:
 		var trace_now := Time.get_ticks_usec()
 		trace_static_cards_us = trace_now - trace_static_last
@@ -945,6 +955,7 @@ func _update_ui(delta: float, instant := false) -> void:
 		_settings_surface()._refresh_audio_volume_controls()
 	if static_refresh:
 		_halloween_runtime().sync_expiry()
+		christmas.sync_expiry(self)
 		_shop_surface().sync_bonus_display()
 	_settings_surface()._expire_reset_data_confirm_if_needed()
 	if static_refresh:
@@ -967,8 +978,7 @@ func _stamina_gauge_event_hits_auto_eat_toggle(event: InputEvent) -> bool:
 	var event_position := Vector2.ZERO
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
-		if mouse_event.button_index != MOUSE_BUTTON_LEFT:
-			return false
+		if mouse_event.button_index != MOUSE_BUTTON_LEFT: return false
 		event_position = _input_routing_shell()._global_event_position(mouse_event.position, mouse_event.global_position, self)
 	elif event is InputEventScreenTouch:
 		var touch_event := event as InputEventScreenTouch
@@ -977,15 +987,13 @@ func _stamina_gauge_event_hits_auto_eat_toggle(event: InputEvent) -> bool:
 		return false
 	for node in get_tree().get_nodes_in_group("auto_eat_fish_toggle") + get_tree().get_nodes_in_group("auto_eat_candy_toggle"):
 		var button := node as TextureButton
-		if button == null or not is_instance_valid(button) or not button.is_inside_tree() or not button.is_visible_in_tree():
+		if not is_instance_valid(button) or not button.is_inside_tree() or not button.is_visible_in_tree():
 			continue
-		if button.get_global_rect().grow(8.0).has_point(event_position):
-			return true
+		if button.get_global_rect().grow(8.0).has_point(event_position): return true
 	return false
 
 func _consume_skill_menu_gauge_parent_suppression(skill_id: String) -> bool:
-	if not skill_cards.has(skill_id):
-		return false
+	if not skill_cards.has(skill_id): return false
 	var card := skill_cards.get(skill_id, {}) as Dictionary
 	var button := card.get("button") as BaseButton
 	if not button_press_runtime._button_has_active_stamina_gauge_parent_suppression(button):
@@ -1008,8 +1016,7 @@ func _apply_empty_button_style(button: Button) -> void:
 	ThemeStyles.apply_empty_button_style(button)
 
 func _request_current_skill_detail_unlock_refresh(skill_id: String) -> void:
-	if current_screen != "skill" or skill_id != selected_skill_id:
-		return
+	if current_screen != "skill" or skill_id != selected_skill_id: return
 	_activity_unlock_ceremony_surface().detail_refresh_done = false
 	call_deferred("_refresh_skill_detail_after_activity_unlock_ceremony")
 
@@ -1018,8 +1025,7 @@ func _refresh_skill_detail_after_activity_unlock_ceremony() -> void:
 
 func _skill_index(skill_id: String) -> int:
 	for i in range(skill_defs.size()):
-		if str(skill_defs[i]["id"]) == skill_id:
-			return i
+		if str(skill_defs[i]["id"]) == skill_id: return i
 	return -1
 
 func _fit_scale_to_canvas(base_size: Vector2, margin: Vector2) -> float:
@@ -1051,8 +1057,8 @@ func save_game() -> bool:
 	return _save_runtime().save_game_in_background()
 
 # For callers that need the file on disk before they carry on.
-func save_game_now() -> bool:
-	return _save_runtime().save_game()
+func save_game_now(refresh_recent_backup := false) -> bool:
+	return _save_runtime().save_game(refresh_recent_backup)
 
 func _unix_now() -> int:
 	return int(floor(Time.get_unix_time_from_system()))
@@ -1067,6 +1073,10 @@ func _restore_fishing_state_from_save(data: Dictionary) -> void:
 		Callable(fishing_runtime, "area_metadata_loaded"),
 		Callable(fishing_runtime, "location_id_valid").bind(FishingState.FISHING_LOCATION_DEFS)
 	)
+	# On a non-Fishing return the first skill and cached menu can be built
+	# before the fishing wallet is restored. Rebind their existing buttons.
+	if is_inside_tree():
+		_fishing_ui_surface()._sync_auto_eat_fish_toggle_buttons()
 
 func _is_event_action(action: Dictionary) -> bool:
 	var active_event = action.get("active_event", {})
@@ -1076,8 +1086,7 @@ func _action_data(skill_id: String, action_id: String) -> Dictionary:
 	if typeof(cached) == TYPE_DICTIONARY:
 		return cached as Dictionary
 	var active_event := _temporary_event_runtime()._active_event_action_data(skill_id, action_id)
-	if not active_event.is_empty():
-		return active_event
+	if not active_event.is_empty(): return active_event
 	return {}
 func _action_key(skill_id: String, action_id: String) -> String:
 	return "%s:%s" % [skill_id, ModuleUiRuntime.canonical_action_id(skill_id, action_id, FISHING_ACTION_ID_ALIASES)]
@@ -1106,7 +1115,7 @@ func _paper_button_style(color: Color, radius: int, margin := 36, pressed := fal
 func _surface_style(color: Color, radius: int, margin := 28, elevated := false) -> StyleBoxFlat:
 	return ThemeStyles.surface_style(color, radius, margin, elevated, dark_mode_enabled, 0, COLOR_PAPER, COLOR_DARK_PAPER, COLOR_PANEL, COLOR_DARK_PANEL, COLOR_LINE, COLOR_DARK_LINE, COLOR_DARK_PANEL_ALT)
 func _audio_director() -> AudioDirector:
-	if audio_director == null or not is_instance_valid(audio_director):
+	if not is_instance_valid(audio_director):
 		audio_director = AudioDirector.new()
 		audio_director.name = "AudioDirector"
 		audio_director.setup(self)
@@ -1136,7 +1145,7 @@ func _hub_surface() -> HubSurface:
 		add_child(hub_surface)
 	return hub_surface
 func _thieving_surface() -> ThievingSurface:
-	if thieving_surface == null or not is_instance_valid(thieving_surface):
+	if not is_instance_valid(thieving_surface):
 		thieving_surface = ThievingSurface.new()
 		thieving_surface.name = "ThievingSurface"
 		thieving_surface.setup(self)
@@ -1293,17 +1302,18 @@ func _clear(node: Node) -> void:
 
 func _clear_page_transient_input_state(clear_transition := false) -> void:
 	button_press_runtime.release_all_depressed_buttons()
-	_skill_swipe_activity_surface().release_all_depressed_activity_shell_buttons()
+	activity_card_feedback.release_all_depressed_activity_shell_buttons()
 	_navigation_shell()._clear_page_switch_input_state(clear_transition)
 	_hub_surface()._clear_hub_hotspot_hold()
 	_settings_surface()._clear_active_audio_slider()
 	_passive_firepit_surface()._clear_passive_button_press()
+	if is_instance_valid(thieving_surface):
+		thieving_surface.clear_button_press_state()
 	_skill_swipe_activity_surface()._clear_skill_swipe_button_suppression()
 	_skill_detail_surface()._release_current_action_card_press_state()
 	var stop_hold := get_node_or_null("ActionStopHoldLayer/ActionStopHoldCircle") as StopHoldCircle
 	if stop_hold != null:
 		stop_hold.cancel_action()
-	_skill_detail_surface()._clear_detail_back_button_input_state()
 	_skill_detail_surface()._clear_detail_jump_arrow_input_state()
 	_input_routing_shell()._clear_activity_lock_input_state()
 	_action_runtime()._release_current_stamina_gauge_press_state()

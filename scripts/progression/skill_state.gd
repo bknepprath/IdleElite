@@ -43,8 +43,7 @@ static func max_stamina(host, skill_id: String = "") -> int:
 		cached_max_stamina = BASE_MAX_STAMINA + int(floor(float(global_level(host.skills)) / 10.0)) + int(round(AchievementState.global_reward_bonus(host, "max_stamina")))
 		cached_max_stamina_by_skill.clear()
 		max_stamina_cache_valid = true
-	if skill_id.is_empty():
-		return cached_max_stamina
+	if skill_id.is_empty(): return cached_max_stamina
 	if cached_max_stamina_by_skill.has(skill_id):
 		return int(cached_max_stamina_by_skill[skill_id])
 	var skill_max := cached_max_stamina + AchievementState.skill_medal_max_stamina_bonus(host, skill_id)
@@ -80,22 +79,18 @@ static func skill_short_code(skill_defs: Array, skill_id: String) -> String:
 
 
 static func skill_detail_title_font_size(skill_id: String, default_size: int, woodcutting_size: int, fishing_size: int = -1) -> int:
-	if skill_id == "woodcutting":
-		return woodcutting_size
-	if skill_id == "fishing" and fishing_size > 0:
-		return fishing_size
+	if skill_id == "woodcutting": return woodcutting_size
+	if skill_id == "fishing" and fishing_size > 0: return fishing_size
 	return default_size
 
 
 static func skills_for_save(skill_defs: Array, skills: Dictionary) -> Dictionary:
 	var normalized := {}
 	for raw_def in skill_defs:
-		if typeof(raw_def) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_def) != TYPE_DICTIONARY: continue
 		var skill_def := raw_def as Dictionary
 		var skill_id := str(skill_def.get("id", ""))
-		if skill_id.is_empty():
-			continue
+		if skill_id.is_empty(): continue
 		var skill_state = skills.get(skill_id, {})
 		var xp := 0
 		if typeof(skill_state) == TYPE_DICTIONARY:
@@ -107,14 +102,11 @@ static func skills_for_save(skill_defs: Array, skills: Dictionary) -> Dictionary
 	return normalized
 
 static func has_skill_id(skill_defs: Array, skill_id: String) -> bool:
-	if skill_id.is_empty():
-		return false
+	if skill_id.is_empty(): return false
 	for raw_def in skill_defs:
-		if typeof(raw_def) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_def) != TYPE_DICTIONARY: continue
 		var skill_def := raw_def as Dictionary
-		if str(skill_def.get("id", "")) == skill_id:
-			return true
+		if str(skill_def.get("id", "")) == skill_id: return true
 	return false
 
 static func stamina_for_save(skill_defs: Array, stamina: Dictionary, max_stamina: Callable) -> Dictionary:
@@ -132,12 +124,14 @@ static func stamina_bank_for_save(skill_defs: Array, stamina: Dictionary, stamin
 			normalized[skill_id] = clampf(float(stamina_bank.get(skill_id, 0.0)), 0.0, STAMINA_REGEN_SECONDS)
 	return normalized
 
-static func stamina_value(stamina: Dictionary, skill_id: String, max_stamina: Callable) -> float:
-	var maximum := int(max_stamina.call(skill_id))
+static func stamina_with_capacity(stamina: Dictionary, skill_id: String, maximum: int) -> float:
 	return clampf(float(stamina.get(skill_id, maximum)), 0.0, float(maximum) + 15.0)
 
+static func stamina_value(stamina: Dictionary, skill_id: String, max_stamina: Callable) -> float:
+	return stamina_with_capacity(stamina, skill_id, int(max_stamina.call(skill_id)))
+
 static func host_stamina_value(skill_id: String, host) -> float:
-	return stamina_value(host.stamina, skill_id, Callable(SkillState, "host_max_stamina").bind(host))
+	return stamina_with_capacity(host.stamina, skill_id, max_stamina(host, skill_id))
 
 static func stamina_int(stamina: Dictionary, skill_id: String, max_stamina: Callable) -> int:
 	return clampi(int(floor(stamina_value(stamina, skill_id, max_stamina))), 0, int(max_stamina.call(skill_id)) + 15)
@@ -147,8 +141,7 @@ static func host_stamina_int(skill_id: String, host) -> int:
 
 static func stamina_fraction(stamina: Dictionary, skill_id: String, max_stamina: Callable) -> float:
 	var value := stamina_value(stamina, skill_id, max_stamina)
-	if value >= float(max_stamina.call(skill_id)) - 0.0001:
-		return 0.0
+	if value >= float(max_stamina.call(skill_id)) - 0.0001: return 0.0
 	return clampf(value - floorf(value), 0.0, 1.0)
 
 static func stamina_regen_fraction(stamina: Dictionary, stamina_bank: Dictionary, skill_id: String, max_stamina: Callable) -> float:
@@ -169,9 +162,9 @@ static func host_sync_stamina_bank(skill_id: String, host) -> void:
 static func stamina_regen_needs_honey(skill_defs: Array, stamina: Dictionary, max_stamina: Callable, excluded_skill_id := "") -> bool:
 	for raw_def in skill_defs:
 		var skill_id := str((raw_def as Dictionary).get("id", ""))
-		if skill_id.is_empty() or skill_id == excluded_skill_id:
-			continue
-		if stamina_value(stamina, skill_id, max_stamina) < float(max_stamina.call(skill_id)) - 0.0001:
+		if skill_id.is_empty() or skill_id == excluded_skill_id: continue
+		var capacity := int(max_stamina.call(skill_id))
+		if stamina_with_capacity(stamina, skill_id, capacity) < float(capacity) - 0.0001:
 			return true
 	return false
 
@@ -182,8 +175,7 @@ static func honey_adjusted_stamina_regen_seconds(seconds: float, skill_defs: Arr
 	var boosted_seconds := 0.0
 	while remaining_seconds > 0.0001:
 		if honey_seconds_remaining <= 0.0001:
-			if not bool(honey_available.call()) or not bool(consume_honey.call()):
-				break
+			if not bool(honey_available.call()) or not bool(consume_honey.call()): break
 			honey_seconds_remaining = HONEY_STAMINA_SECONDS_PER_CONSUMPTION
 		var consumed_seconds := minf(remaining_seconds, honey_seconds_remaining)
 		honey_seconds_remaining = maxf(0.0, honey_seconds_remaining - consumed_seconds)
@@ -195,18 +187,15 @@ static func honey_adjusted_stamina_regen_seconds(seconds: float, skill_defs: Arr
 	}
 
 static func spend_action_stamina(stamina: Dictionary, stamina_bank: Dictionary, skill_id: String, stamina_cost: float, max_stamina: Callable) -> bool:
-	if skill_id.is_empty() or stamina_cost <= 0.0:
-		return true
+	if skill_id.is_empty() or stamina_cost <= 0.0: return true
 	var current := stamina_value(stamina, skill_id, max_stamina)
-	if current + 0.0001 < stamina_cost:
-		return false
+	if current + 0.0001 < stamina_cost: return false
 	stamina[skill_id] = maxf(0.0, current - stamina_cost)
 	sync_stamina_bank(stamina, stamina_bank, skill_id, max_stamina)
 	return true
 
 static func restore_action_stamina(stamina: Dictionary, stamina_bank: Dictionary, skill_id: String, amount: float, max_stamina: Callable) -> float:
-	if skill_id.is_empty() or amount <= 0.0 or not stamina.has(skill_id):
-		return 0.0
+	if skill_id.is_empty() or amount <= 0.0 or not stamina.has(skill_id): return 0.0
 	var before := stamina_value(stamina, skill_id, max_stamina)
 	var restored := maxf(before, minf(float(max_stamina.call(skill_id)), before + amount))
 	stamina[skill_id] = restored
@@ -218,8 +207,7 @@ static func restore_action_stamina(stamina: Dictionary, stamina_bank: Dictionary
 static var _xp_for_level_table := PackedInt64Array()
 
 static func xp_for_level(level: int) -> int:
-	if level <= 1:
-		return 0
+	if level <= 1: return 0
 	if level > 4096:
 		return _computed_xp_for_level(level)
 	while _xp_for_level_table.size() <= level:
@@ -227,14 +215,12 @@ static func xp_for_level(level: int) -> int:
 	return _xp_for_level_table[level]
 
 static func _computed_xp_for_level(level: int) -> int:
-	if level <= 1:
-		return 0
+	if level <= 1: return 0
 	var base_xp := SKILL_XP_CURVE_BASE * pow(float(level - 1), SKILL_XP_CURVE_EXPONENT)
 	return int(round(base_xp * xp_curve_stretch_for_level(level)))
 
 static func xp_curve_stretch_for_level(level: int) -> float:
-	if level <= SKILL_XP_STRETCH_START_LEVEL:
-		return 1.0
+	if level <= SKILL_XP_STRETCH_START_LEVEL: return 1.0
 	var stretch_range := maxi(1, SKILL_XP_STRETCH_TARGET_LEVEL - SKILL_XP_STRETCH_START_LEVEL)
 	var progress := clampf(float(level - SKILL_XP_STRETCH_START_LEVEL) / float(stretch_range), 0.0, 1.0)
 	return 1.0 + (SKILL_XP_STRETCH_TARGET_MULTIPLIER - 1.0) * pow(progress, SKILL_XP_STRETCH_POWER)
@@ -248,7 +234,10 @@ static func xp_progress(skills: Dictionary, skill_id: String, level: int) -> Dic
 	var needed := maxi(1, end)
 	var level_current := clampi(xp_total - start, 0, end - start)
 	var level_needed := maxi(1, end - start)
-	return {"current": current, "needed": needed, "level_current": level_current, "level_needed": level_needed, "pct": clampf(float(level_current) / float(level_needed) * 100.0, 0.0, 100.0)}
+	# At the level cap the next threshold is unreachable. Keep displaying
+	# lifetime XP and a completed bar, without modifying any earned XP.
+	var pct := 100.0 if level >= 99 else clampf(float(level_current) / float(level_needed) * 100.0, 0.0, 100.0)
+	return {"current": current, "needed": needed, "level_current": level_current, "level_needed": level_needed, "pct": pct}
 
 static func level_xp_text(skills: Dictionary, skill_id: String, level: int) -> String:
 	var xp := xp_progress(skills, skill_id, level)
@@ -278,8 +267,7 @@ static func skill_level_for_xp(xp_total: int) -> int:
 
 static func recalculate_level(host, skill_id: String, apply_unlocks := true) -> void:
 	var raw_state = host.skills.get(skill_id, null)
-	if typeof(raw_state) != TYPE_DICTIONARY:
-		return
+	if typeof(raw_state) != TYPE_DICTIONARY: return
 	var state := raw_state as Dictionary
 	var xp_total := int(state.get("xp", 0))
 	var old_level := int(state.get("level", 1))
@@ -301,8 +289,7 @@ static func recalculate_level(host, skill_id: String, apply_unlocks := true) -> 
 static func _skill_ids(skill_defs: Array) -> Array:
 	var ids := []
 	for raw_def in skill_defs:
-		if typeof(raw_def) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_def) != TYPE_DICTIONARY: continue
 		var skill_def := raw_def as Dictionary
 		var skill_id := str(skill_def.get("id", ""))
 		if not skill_id.is_empty():

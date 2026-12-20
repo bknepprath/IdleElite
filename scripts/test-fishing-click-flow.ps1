@@ -201,7 +201,7 @@ func _click_page_switch_button(scene: Node, target_skill_id: String, label: Stri
 	if pop == null or not is_instance_valid(pop):
 		push_error("Fishing %s page-switch button has no animated shell pop control." % label)
 		return false
-	var pressed_offset := scene.call("_skill_swipe_activity_surface").call("_activity_button_pop_depth_offset", pop) as Vector2
+	var pressed_offset := scene.get("activity_card_feedback").call("_activity_button_pop_depth_offset", pop) as Vector2
 	if pressed_offset.length() <= 0.5:
 		push_error("Fishing %s page-switch button did not show press animation. offset=%s target=%s" % [
 			label,
@@ -656,6 +656,9 @@ func _run() -> void:
 		if OS.get_environment("IDLE_ELITE_FISHING_CLICK_FLOW_FAILED") == "1":
 			return
 		print("fishing-click-flow-ok")
+		await scene._app_lifecycle_runtime().shutdown()
+		scene.queue_free()
+		await process_frame
 		quit(0)
 		return
 	await _check_full_fishing_unlock_sequence(scene)
@@ -737,19 +740,26 @@ func _run() -> void:
 		push_error("Fishing click flow could not find the Shallows image hit control.")
 		quit(1)
 		return
-	var method_rect := method_hit_control.get_global_rect()
+	var method_rect := button.get_global_rect()
 	var image_rect := image_hit_control.get_global_rect()
-	if method_rect.size.y <= image_rect.size.y + 32.0:
+	var ring := method_card.get("mastery_ring") as Control
+	var title := method_card.get("method_title") as Control
+	if not is_instance_valid(ring) or not is_instance_valid(title):
+		push_error("Fishing click flow could not find the Shallows title and mastery ring.")
+		quit(1)
+		return
+	if not method_rect.encloses(method_hit_control.get_global_rect()) or not method_rect.encloses(ring.get_global_rect()) or method_rect.size.y <= image_rect.size.y + 32.0:
 		push_error("Fishing click flow Shallows method button does not cover the whole visible column. method=%s image=%s" % [
 			str(method_rect),
 			str(image_rect)
 		])
 		quit(1)
 		return
-	var title_click_point := Vector2(method_rect.position.x + method_rect.size.x * 0.5, method_rect.position.y + 28.0)
-	var mastery_click_point := Vector2(method_rect.position.x + method_rect.size.x * 0.5, method_rect.end.y - 28.0)
-	for point in [title_click_point, mastery_click_point]:
-		var method_hit := fishing_ui.call("_fishing_method_button_hit", point, true) as Dictionary
+	var title_click_point := title.get_global_rect().get_center()
+	var mastery_click_point := Vector2(image_rect.get_center().x, image_rect.end.y + 8.0)
+	var side_click_point := Vector2(image_rect.position.x - 8.0, image_rect.get_center().y)
+	for point in [title_click_point, mastery_click_point, side_click_point]:
+		var method_hit := fishing_ui.call("_fishing_method_button_hit", point) as Dictionary
 		if method_hit.is_empty():
 			push_error("Fishing click flow Shallows visible column point is outside the method hit route: %s method=%s image=%s" % [
 				str(point),
@@ -764,7 +774,7 @@ func _run() -> void:
 			return
 	var top_image_click_point := Vector2(image_rect.position.x + image_rect.size.x * 0.5, image_rect.position.y + 18.0)
 	var upper_left_image_click_point := Vector2(image_rect.position.x + 52.0, image_rect.position.y + 52.0)
-	var top_image_hit := fishing_ui.call("_fishing_method_button_hit", top_image_click_point, true) as Dictionary
+	var top_image_hit := fishing_ui.call("_fishing_method_button_hit", top_image_click_point) as Dictionary
 	if top_image_hit.is_empty():
 		push_error("Fishing click flow top-image point is outside the fishing method hit route: %s" % str(top_image_click_point))
 		quit(1)
@@ -836,7 +846,7 @@ func _run() -> void:
 		])
 		quit(1)
 		return
-	if bool(fishing_ui.call("_route_fishing_location_image_priority_press", _mouse_button_event(pin_point, true))):
+	if not (fishing_ui.call("_fishing_method_button_hit", pin_point) as Dictionary).is_empty():
 		push_error("Fishing click flow fishing area pin corner was consumed by the fishing priority press path.")
 		quit(1)
 		return
@@ -856,7 +866,8 @@ func _run() -> void:
 	await process_frame
 	test_state.call("_clear_running_activity_for_test_mode")
 	swipe_surface.set("skill_swipe_tracking", false)
-	if not bool(fishing_ui.call("_route_fishing_location_image_priority_press", _screen_touch_event(upper_left_image_click_point, true))):
+	root.push_input(_screen_touch_event(upper_left_image_click_point, true), true)
+	if not root.is_input_handled():
 		push_error("Fishing click flow upper-left Shallows image point did not route through the fishing priority press path.")
 		quit(1)
 		return
@@ -872,8 +883,10 @@ func _run() -> void:
 		quit(1)
 		return
 	var drag_point := upper_left_image_click_point + Vector2(0, 180)
-	var method_drag_routed := bool(fishing_ui.call("_route_fishing_method_button_global_input", _screen_drag_event(drag_point)))
-	if not method_drag_routed:
+	var method_drag := _screen_drag_event(drag_point)
+	method_drag.relative = drag_point - upper_left_image_click_point
+	root.push_input(method_drag, true)
+	if not root.is_input_handled():
 		push_error("Fishing method vertical drag did not hand off to the scroll container.")
 		quit(1)
 		return
@@ -886,7 +899,7 @@ func _run() -> void:
 		push_error("Fishing method vertical drag started skill-swipe tracking.")
 		quit(1)
 		return
-	fishing_ui.call("_route_fishing_method_button_global_input", _screen_touch_event(drag_point, false))
+	root.push_input(_screen_touch_event(drag_point, false), true)
 	await process_frame
 	if str(scene.get("running_skill_id")) != "" or str(scene.get("running_action_id")) != "":
 		push_error("Fishing drag from Shallows image started an action. running=%s:%s" % [
@@ -896,7 +909,7 @@ func _run() -> void:
 		quit(1)
 		return
 	test_state.call("_clear_running_activity_for_test_mode")
-	method_rect = method_hit_control.get_global_rect()
+	method_rect = button.get_global_rect()
 	image_rect = image_hit_control.get_global_rect()
 	click_point = method_rect.get_center()
 	upper_left_image_click_point = image_rect.position + Vector2(52.0, 52.0)
@@ -910,10 +923,10 @@ func _run() -> void:
 		return
 
 	swipe_surface.call("_clear_skill_swipe_button_suppression")
-	scene.call("_input", _mouse_button_event(upper_left_image_click_point, true))
+	root.push_input(_mouse_button_event(upper_left_image_click_point, true), true)
 	for _frame in range(3):
 		await process_frame
-	scene.call("_input", _mouse_button_event(upper_left_image_click_point, false))
+	root.push_input(_mouse_button_event(upper_left_image_click_point, false), true)
 	scene.call("_update_ui", 0.016, false)
 	await process_frame
 	var active_location_art := method_card.get("art", null) as Control
@@ -939,7 +952,7 @@ func _run() -> void:
 		scene.call("_update_ui", 0.016, false)
 		await process_frame
 	var active_layer := area_card.get("active_tool_layer") as Control
-	var water := area_card.get("water_strip_host") as Control
+	var water := active_layer.get("pool_surface") as Control if is_instance_valid(active_layer) else null
 	var selected_locations := fishing_runtime.get("selected_locations") as Dictionary
 	if str(scene.get("running_skill_id")) != "fishing" or str(scene.get("running_action_id")) != "shallows":
 		push_error("Fishing click flow did not start Shallows. running=%s:%s" % [str(scene.get("running_skill_id")), str(scene.get("running_action_id"))])
@@ -953,8 +966,8 @@ func _run() -> void:
 		push_error("Fishing click flow did not show the active fishing tool animation layer.")
 		quit(1)
 		return
-	if water == null or not is_instance_valid(water) or not water.visible:
-		push_error("Fishing click flow did not show the water animation strip.")
+	if not is_instance_valid(water) or not water.is_visible_in_tree() or water.material == null:
+		push_error("Fishing click flow did not show the animated water surface.")
 		quit(1)
 		return
 	var warning_box := area_card.get("area_warning_box") as Control
@@ -1283,40 +1296,27 @@ func _run() -> void:
 		scene.call("_update_ui", 0.016, false)
 		await process_frame
 		if bool(unlock_runtime.call("_is_action_unlocked", "fishing", level_gain_dock_action)) and _ceremony_count(scene) <= 0:
-			var piling_after_level_gain_auto := fishing_ui.call("_fishing_area_card_for_action", "fishing", "piling-line") as Dictionary
-			if not piling_after_level_gain_auto.is_empty():
+			var barrier_after_level_gain := detail_surface.call("_detail_lazy_entry_for_track_id", "project:fishing-piling-line") as Dictionary
+			if not barrier_after_level_gain.is_empty():
 				break
 	if not bool(unlock_runtime.call("_is_action_unlocked", "fishing", level_gain_dock_action)):
 		push_error("Fishing level-gain auto-unlock did not unlock Dock Edge after training from Lv 6 to Lv 7 with auto unlock enabled.")
 		quit(1)
 		return
-	var piling_after_level_gain_auto_unlock := fishing_ui.call("_fishing_area_card_for_action", "fishing", "piling-line") as Dictionary
-	if piling_after_level_gain_auto_unlock.is_empty():
-		push_error("Fishing level-gain auto-unlock unlocked Dock Edge but did not reveal Piling Line afterward.")
+	# This profile was reset after the level sequence. Dock Edge reveals
+	# the intact barrier first, with the other half of Pier still hidden.
+	var pier_plan := detail_surface.get("detail_lazy_plan") as Array
+	if pier_plan.is_empty() or pier_plan.back().get("track_id", "") != "project:fishing-piling-line":
+		push_error("Fishing level-gain auto-unlock did not reveal the Piling Line barrier after Dock Edge.")
+		quit(1)
+		return
+	if not (detail_surface.call("_detail_lazy_entry_for_track_id", "piling-line") as Dictionary).is_empty() or not (fishing_ui.call("_fishing_area_card_for_action", "fishing", "piling-line") as Dictionary).is_empty():
+		push_error("Fishing level-gain auto-unlock exposed Piling Line before clearing its barrier.")
 		quit(1)
 		return
 
-	var multi_area_teaser_skills := scene.get("skills") as Dictionary
-	var multi_area_teaser_fishing := (multi_area_teaser_skills.get("fishing", {}) as Dictionary).duplicate(true)
-	multi_area_teaser_fishing["level"] = 14
-	multi_area_teaser_fishing["xp"] = SkillState.xp_for_level(14)
-	multi_area_teaser_skills["fishing"] = multi_area_teaser_fishing
-	scene.set("skills", multi_area_teaser_skills)
-	var multi_area_manual := scene.get("manual_activity_unlocks") as Dictionary
-	for raw_key in multi_area_manual.keys().duplicate():
-		if str(raw_key).begins_with("fishing:"):
-			multi_area_manual.erase(raw_key)
-	scene.set("manual_activity_unlocks", multi_area_manual)
-	unlock_runtime.call("_invalidate_manual_activity_unlock_trust")
-	for unlocked_action_id in ["shallows", "rocks", "dock-edge", "river-bend"]:
-		unlock_runtime.call("_mark_action_manually_unlocked", "fishing", unlocked_action_id)
+	_configure_fishing_unlock_state(scene, 14, false, ["shallows", "rocks", "dock-edge", "river-bend"])
 	unlock_runtime.call("clear_pending_readiness_for_skill", "fishing")
-	test_state.call("_clear_running_activity_for_test_mode")
-	scene.set("current_screen", "skill")
-	scene.set("selected_skill_id", "fishing")
-	scene.set("module_ui_sort_mode", "level")
-	scene.set("module_ui_pinned_order", [])
-	scene.set("module_ui_collapsed", {})
 	scene.set("_last_rendered_screen_key", "")
 	var multi_area_render_result = navigation.call("_render_screen", false, -1, false)
 	if multi_area_render_result != null:
@@ -1562,7 +1562,7 @@ func _run() -> void:
 		])
 		quit(1)
 		return
-	if (fishing_ui.call("_fishing_method_button_hit", piling_click_point, true) as Dictionary).is_empty():
+	if (fishing_ui.call("_fishing_method_button_hit", piling_click_point) as Dictionary).is_empty():
 		push_error("Fishing Piling Line click point is outside the fishing method hit route: %s rect=%s" % [
 			str(piling_click_point),
 			str(piling_image.get_global_rect())
@@ -1573,8 +1573,9 @@ func _run() -> void:
 	var advanced_detail_scroll := scene.get("detail_actions_scroll") as ScrollContainer
 	if advanced_detail_scroll != null and advanced_detail_scroll.has_method("prepare_child_tap"):
 		advanced_detail_scroll.call("prepare_child_tap")
-	var piling_press_routed := bool(fishing_ui.call("_route_fishing_method_button_global_input", _mouse_button_event(piling_click_point, true)))
-	fishing_ui.call("_route_fishing_method_button_global_input", _mouse_button_event(piling_click_point, false))
+	root.push_input(_mouse_button_event(piling_click_point, true), true)
+	var piling_press_routed := root.is_input_handled()
+	root.push_input(_mouse_button_event(piling_click_point, false), true)
 	for _frame in range(20):
 		scene.call("_update_ui", 0.016, false)
 		await process_frame
@@ -1615,6 +1616,9 @@ func _run() -> void:
 		quit(1)
 		return
 	print("fishing-click-flow-ok")
+	await scene._app_lifecycle_runtime().shutdown()
+	scene.queue_free()
+	await process_frame
 	quit(0)
 '@ | Set-Content -LiteralPath $testScript -Encoding UTF8
 
@@ -1626,6 +1630,7 @@ func _run() -> void:
     }
     $output = & $runner @runnerArgs 2>&1
     $output | Out-Host
+    Assert-NoUnexpectedGodotErrors $output "fishing click flow" -RequireCleanShutdown
     if ($LASTEXITCODE -ne 0) {
         exit $LASTEXITCODE
     }

@@ -412,7 +412,7 @@ func _bottom_nav_row_visible(scene: Node) -> bool:
 
 
 func _all_nav_buttons_visible(scene: Node) -> bool:
-	for raw_name in ["hero_tab", "hub_tab", "skills_tab", "settings_tab", "shop_tab"]:
+	for raw_name in ["hero_tab", "hub_tab", "skills_tab", "inventory_tab", "settings_tab"]:
 		var button := _nav_button(scene, raw_name) as Control
 		if button == null or not button.is_visible_in_tree() or _effective_canvas_alpha(button) <= 0.01:
 			return false
@@ -430,7 +430,7 @@ func _skills_nav_button_enabled(scene: Node) -> bool:
 
 
 func _non_settings_nav_buttons_locked(scene: Node) -> bool:
-	for raw_name in ["hero_tab", "hub_tab", "shop_tab"]:
+	for raw_name in ["hero_tab", "hub_tab", "inventory_tab"]:
 		var button := _nav_button(scene, raw_name) as Button
 		if button == null or not button.is_visible_in_tree() or _effective_canvas_alpha(button) <= 0.01:
 			return false
@@ -443,7 +443,7 @@ func _non_settings_nav_buttons_locked(scene: Node) -> bool:
 
 func _nav_button(scene: Node, button_name: String) -> Button:
 	match button_name:
-		"hero_tab", "hub_tab", "shop_tab":
+		"hero_tab", "hub_tab", "inventory_tab":
 			return scene._navigation_shell().get(button_name) as Button
 		_:
 			return scene.get(button_name) as Button

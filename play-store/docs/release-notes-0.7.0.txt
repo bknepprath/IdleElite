@@ -1,3 +1,10 @@
+added Steal the Whole Street at Thieving level 10
+redesigned tier banners and rewards
+rebalanced activity success rates
+shortened Thieving jail times
+fixed Rockslide upgrade buttons
+fixed Auto Eat disappearing after returning to the game
+fixed Spyglass location after reloading
 - Build a Halloween doorstep and unlock Trick or Treat at Thieving level 8
 - Collect candy to restore 10-15 stamina, with one piece allowed above your maximum
 v0.7.0
@@ -196,3 +203,43 @@ Added Fishing XP to Gather Sand
 Reordered early Building activities
 Added optional honey bottling and automatic bottled honey use
 Improved page swiping and factory quantity placement
+Improved tree targeting and added increasing per-chop fall chances
+Moved Waterwheel clearance into its requirement block
+Matched Fight the Current to the standard activity height
+Restored square Honey inventory boxes with controls inside
+Added visible axe upgrades and a low-stamina rest animation
+Removed the unused candle and exploration branch
+
+Fixed tutorial restarts and disappearing activity artwork
+Improved chat contrast, profile controls and pinned activity spacing
+
+Pack Santa's Gifts at Building level 5 to earn candy and XP lamps on Normal and Hard
+
+Fixed save backup restore and export reliability, delayed background save flushing, and fractional medal XP preservation
+Refunded verified prepaid materials from retired candle and lantern recipes once on load
+Preserved partial fishing net and boat batches and earned food value across tool switches, locations, bait and offline play
+Fixed offline Santa's Workshop midnight rollovers, December 31 expiry and offline unlock-project eligibility
+Improved skill page swipe responsiveness, neighbour freshness updates and touch scrolling stability
+
+Unreleased
+added offline arena drops at 30% speed
+added KC to each arena's Drop Log
+added a River Net to the Waterwheel
+added two Hive upgrades
+added a medal XP boost from Polished Lenses
+redesigned the skill menu and tier banners
+made every medal count toward tier bonuses
+made ranks above Gold boost medal XP
+fixed Spyglass and Selective Net controls
+fixed stamina gauges overlapping skill buttons
+fixed the idle frame rate while Fishing
+fixed browser save recovery
+fixed a rounding issue when comparing saves
+fixed offline progress and bonus timers
+fixed Firepit warmth after running out of fuel
+fixed Fighting stamina loss after switching activities
+fixed activity queues stalling on missing materials
+fixed Waterwheel progress while Fishing
+fixed Woodcutting Totem bonuses in groves
+renamed Harvest Ironwood to Harvest Hardwood
+renamed Bait to Honeyberry Hook

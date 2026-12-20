@@ -59,7 +59,7 @@ func _run() -> void:
 				_fail("adjacent swipe did not travel left: release=%.2f last=%.2f" % [release_x, previous_x])
 				return
 			print("skill-swipe-release-no-snapback-ok adjacent=true release_x=%.2f last_x=%.2f landed=%s frame=%s" % [release_x, previous_x, str(scene.get("selected_skill_id")), str(frame)])
-			quit(0)
+			await _finish(scene)
 			return
 		var holder_id := int(cover.get_meta("swipe_outgoing_page_holder_id", 0))
 		var holder := _valid_control(instance_from_id(holder_id))
@@ -74,8 +74,14 @@ func _run() -> void:
 			_fail("outgoing holder did not remain left/offscreen after left swipe: holder_x=%.2f center_x=%.2f frame=%s" % [holder.position.x, centered_x, str(frame)])
 			return
 		print("skill-swipe-release-no-snapback-ok holder_x=%.2f center_x=%.2f frame=%s" % [holder.position.x, centered_x, str(frame)])
-		quit(0)
+		await _finish(scene)
+		return
 	_fail("release handoff holder was not observed before transition settled")
+
+func _finish(scene: Node) -> void:
+	await scene._app_lifecycle_runtime().shutdown()
+	scene.queue_free()
+	await process_frame
 	quit(0)
 
 func _valid_control(value) -> Control:

@@ -1,19 +1,21 @@
 $ErrorActionPreference = "Stop"
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
+$previewOutput = if ($env:IDLE_ELITE_ANDROID_OUTPUT) { $env:IDLE_ELITE_ANDROID_OUTPUT } else { Join-Path $projectRoot "builds\android" }
 . (Join-Path $PSScriptRoot "lib\godot-processes.ps1")
 $runner = Join-Path $projectRoot "run-godot-safe.ps1"
 $exportPresetsPath = Join-Path $projectRoot "export_presets.cfg"
 $projectSettingsPath = Join-Path $projectRoot "project.godot"
-$buildGradlePath = Join-Path $projectRoot "android\build\build.gradle"
-$debugTemplateAar = Join-Path $projectRoot "android\build\libs\debug\godot-lib.template_debug.aar"
-$assetPackGradlePath = Join-Path $projectRoot "android\build\assetPackInstallTime\build.gradle"
-$assetPackManifestPath = Join-Path $projectRoot "android\build\assetPackInstallTime\src\main\AndroidManifest.xml"
+$templateRoot = if ($env:IDLE_ELITE_ANDROID_TEMPLATE) { $env:IDLE_ELITE_ANDROID_TEMPLATE } else { Join-Path $projectRoot "android" }
+$buildGradlePath = Join-Path $templateRoot "build\build.gradle"
+$debugTemplateAar = Join-Path $templateRoot "build\libs\debug\godot-lib.template_debug.aar"
+$assetPackGradlePath = Join-Path $templateRoot "build\assetPackInstallTime\build.gradle"
+$assetPackManifestPath = Join-Path $templateRoot "build\assetPackInstallTime\src\main\AndroidManifest.xml"
 $androidSdk = Join-Path $env:LOCALAPPDATA "Android\Sdk"
 $javaHome = "C:\Program Files\Android\Android Studio\jbr"
-$output = Join-Path $projectRoot "builds\android\idle-elite-preview-debug.aab"
-$stdoutLogPath = Join-Path $projectRoot "builds\android\last-preview-build.stdout.log"
-$stderrLogPath = Join-Path $projectRoot "builds\android\last-preview-build.stderr.log"
+$output = Join-Path $previewOutput "idle-elite-preview-debug.aab"
+$stdoutLogPath = Join-Path $previewOutput "last-preview-build.stdout.log"
+$stderrLogPath = Join-Path $previewOutput "last-preview-build.stderr.log"
 $presetName = "Android Release"
 
 foreach ($path in @($runner, $exportPresetsPath, $projectSettingsPath, $buildGradlePath, $debugTemplateAar, $assetPackGradlePath, $assetPackManifestPath, $androidSdk, $javaHome)) {
@@ -42,6 +44,10 @@ $originalBuildGradle = Get-Content -Raw -LiteralPath $buildGradlePath
 $patchedExportPresets = $originalExportPresets `
     -replace '(?m)^package/unique_name="com\.idleelite\.game"\r?$', 'package/unique_name="com.idleelite.game.preview"' `
     -replace '(?m)^package/name="Idle Elite"\r?$', 'package/name="Idle Elite Preview"'
+if ($env:IDLE_ELITE_ANDROID_TEMPLATE) {
+    $templatePath = $templateRoot.Replace('\', '/')
+    $patchedExportPresets = $patchedExportPresets.Replace('gradle_build/gradle_build_directory=""', ('gradle_build/gradle_build_directory="' + $templatePath + '"'))
+}
 $patchedBuildGradle = $originalBuildGradle -replace 'applicationId getExportPackageName\(\)', 'applicationId "com.idleelite.game.preview"'
 
 if ($patchedExportPresets -eq $originalExportPresets) {

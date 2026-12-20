@@ -345,6 +345,9 @@ foreach ($skill in $skills) {
 
         $unlock = [int]$action.unlock
         $stamina = [int]$action.stamina
+        if ($null -ne $action.costs.stamina -and $action.costs.stamina -ne $stamina) {
+            Add-Finding $errors "$label has conflicting stamina and costs.stamina values."
+        }
         $xp = [int]$action.xp
         $seconds = [double]$action.seconds
         $success = [double]$action.success
@@ -572,8 +575,11 @@ if ($null -ne $globalRules) {
         } else {
             $seenSupportStats[$stat] = $true
         }
-        if ([string]$goal.target -ne "all_tier_activities") {
-            Add-Finding $errors "Tier support goals must target all_tier_activities so every tier remains attainable."
+        if ([string]$goal.target -ne "cumulative_medals") {
+            Add-Finding $errors "Tier goals must use the cumulative count of medals."
+        }
+        if ($medalLevel -eq 2 -and [string]$goal.fishing_stat -ne "food") {
+            Add-Finding $errors "Fishing Silver must reward food."
         }
         if (-not (Test-PositiveNumber $goal.amount)) {
             Add-Finding $errors "Tier support goal amounts must be positive."
@@ -876,9 +882,11 @@ if (-not [string]::IsNullOrWhiteSpace($mainScript)) {
 foreach ($skill in $skills) {
     $actions = @($skill.actions)
     if ($actions.Count -gt 0) {
-        $first = $actions[0]
-        $last = $actions[$actions.Count - 1]
-        Add-Finding $notes ("{0}: {1} actions, Lv {2}-{3}, XP {4}-{5}, success {6}%-{7}%." -f $skill.id, $actions.Count, $first.unlock, $last.unlock, $first.xp, $last.xp, $first.success, $last.success)
+        # Special activities can appear after the highest-level unlock.
+        $levels = $actions | Measure-Object -Property unlock -Minimum -Maximum
+        $xpRange = $actions | Measure-Object -Property xp -Minimum -Maximum
+        $rates = $actions | Measure-Object -Property success -Minimum -Maximum
+        Add-Finding $notes ("{0}: {1} actions, Lv {2}-{3}, XP {4}-{5}, success {6}%-{7}%." -f $skill.id, $actions.Count, $levels.Minimum, $levels.Maximum, $xpRange.Minimum, $xpRange.Maximum, $rates.Minimum, $rates.Maximum)
     }
 }
 
@@ -903,7 +911,7 @@ if ($warnings.Count -gt 0) {
     Write-Output ""
 }
 
-Write-Output "Skill curves:"
+Write-Output "Skill ranges:"
 foreach ($note in $notes) {
     Write-Output "  - $note"
 }

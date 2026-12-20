@@ -87,6 +87,7 @@ var cast_progress := 0.0
 var rod_lift := 0.0
 var location_entry_seconds := 0.0
 var location_entry_started_msec := 0
+var last_entry_frame := -1
 var location_entry_start := Vector2.ZERO
 var location_entry_scale := Vector2.ONE
 var flying_icon: TextureRect
@@ -192,6 +193,20 @@ func set_tool(next_id: String, texture: Texture2D, next_fluid: String) -> void:
 	active_splashes.clear()
 	splash_age = 99.0
 
+func _ready() -> void:
+	set_process(location_entry_seconds > 0.0)
+
+# A newly mounted card can go several frames without its first activity
+# update. Keep just the incoming tool moving until that update takes over.
+func _process(_delta: float) -> void:
+	if location_entry_seconds <= 0.0:
+		set_process(false)
+		return
+	if not is_visible_in_tree() or last_entry_frame == Engine.get_process_frames(): return
+	_advance_location_entry(0.0)
+	sync_hit()
+	queue_redraw()
+
 func begin_manual_haul() -> void:
 	if tool_id in ["hands", "mirror"]: manual_haul_seconds = MANUAL_HAUL_SECONDS
 
@@ -204,6 +219,12 @@ func begin_location_entry(source: TextureRect, elapsed_seconds := 0.0) -> void:
 	(flying_tool.material as ShaderMaterial).set_shader_parameter("shaft_width",ROD_WIDTH_SCALE if tool_id in ["line","reinforced_rod","star_rod"] else 1.0)
 	location_entry_seconds = maxf(0.0,LOCATION_ENTRY_SECONDS-elapsed_seconds)
 	location_entry_started_msec = Time.get_ticks_msec()-int(elapsed_seconds*1000.0)
+	# A card restored after the flight has ended skips the last flight
+	# frame, so explicitly restore the live art and retire both overlays.
+	if location_entry_seconds <= 0.0:
+		cancel_location_entry()
+	else:
+		set_process(true)
 	entry_seconds = 0.0
 	pose_initialized = false
 	active_splashes.clear()
@@ -211,13 +232,18 @@ func begin_location_entry(source: TextureRect, elapsed_seconds := 0.0) -> void:
 	front_splash_layer.queue_redraw()
 
 func cancel_location_entry() -> void:
+	set_process(false)
 	location_entry_seconds = 0.0
 	flying_icon.visible = false
 	flying_tool.visible = false
 	art.visible = true
 
 func _advance_location_entry(delta: float) -> void:
+	last_entry_frame = Engine.get_process_frames()
 	location_entry_seconds = maxf(0.0,minf(location_entry_seconds-delta,LOCATION_ENTRY_SECONDS-float(Time.get_ticks_msec()-location_entry_started_msec)/1000.0))
+	if location_entry_seconds <= 0.0:
+		cancel_location_entry()
+		return
 	var progress := 1.0 - location_entry_seconds / LOCATION_ENTRY_SECONDS
 	var eased := 1.0 - pow(1.0 - progress, 3.0)
 	var destination := art.position + TOOL_DRAW_BOX * .5
@@ -228,13 +254,13 @@ func _advance_location_entry(delta: float) -> void:
 	var morph := smoothstep(.25,.75,progress)
 	if flying_icon.texture == flying_tool.texture: morph = 1.0
 	for flying in [flying_icon,flying_tool]:
-		flying.visible = location_entry_seconds > 0.0
+		flying.visible = true
 		flying.position = center - TOOL_DRAW_BOX * .5
 		flying.scale = zoom
 		flying.rotation = turn
 	flying_icon.modulate.a = 1.0-morph
 	flying_tool.modulate.a = morph
-	art.visible = location_entry_seconds <= 0.0
+	art.visible = false
 
 func advance(progress: float, haul_progress: float, delta: float, instant: bool) -> void:
 	var arriving := location_entry_seconds > 0.0
@@ -491,8 +517,7 @@ func catch_origin() -> Vector2:
 	return global_position + water_center + Vector2(0, -3) * layout_scale
 
 func _draw() -> void:
-	if not visible or size.x <= 0.0:
-		return
+	if not visible or size.x <= 0.0: return
 	var radii := Vector2(92, 11) * layout_scale
 	for index in range(3):
 		var phase := fposmod(elapsed * 0.65 + float(index) / 3.0, 1.0)

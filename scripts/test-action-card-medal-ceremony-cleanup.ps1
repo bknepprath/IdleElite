@@ -69,7 +69,7 @@ func _run() -> void:
 	stale_tap_effect.free()
 	stale_medal.free()
 
-	scene.call("_skill_swipe_activity_surface").call("_clear_action_card_medal_ceremony", card)
+	scene.get("activity_card_feedback").call("_clear_action_card_medal_ceremony", card)
 	if card.has("medal_ceremony_tween"):
 		_record("medal_ceremony_tween was not erased")
 	if card.has("medal_outgoing_tween"):
@@ -81,7 +81,7 @@ func _run() -> void:
 	if card.has("medal_tap_effects"):
 		_record("medal_tap_effects was not erased")
 
-	var medal_surface: RefCounted = scene.call("_skill_swipe_activity_surface")
+	var medal_surface: RefCounted = scene.get("activity_card_feedback")
 	if not (medal_surface.call("_action_card_medal_size", 1) as Vector2).is_equal_approx(Vector2(92.34, 92.34)):
 		_record("Standard action-card medal did not use its expected size")
 
@@ -151,7 +151,7 @@ func _run() -> void:
 	fishing_medal.position = Vector2.ZERO
 	fishing_medal.size = Vector2(190, 190)
 	fishing_medal.visible = true
-	root.add_child(fishing_medal)
+	fishing_button.add_child(fishing_medal)
 	var fishing_action_id := "test-fishing-medal"
 	var fishing_mastery_state := scene.get("mastery") as Dictionary
 	fishing_mastery_state[scene.call("_action_key", "fishing", fishing_action_id)] = {"level": 20, "xp": 0}
@@ -165,7 +165,7 @@ func _run() -> void:
 		"method_button": fishing_button,
 		"method_hit_control": fishing_button,
 	}
-	scene.call("_skill_swipe_activity_surface").call("_place_action_card_medal", fishing_method_card, fishing_medal, 20)
+	scene.get("activity_card_feedback").call("_place_action_card_medal", fishing_method_card, fishing_medal, 20)
 	var fishing_medal_corner_center := fishing_medal.position + fishing_medal.size * 0.5
 	if not fishing_medal_corner_center.is_equal_approx(Vector2(12, 9)):
 		_record("Fishing medal did not use the normal action-card corner alignment: center=%s position=%s size=%s" % [fishing_medal_corner_center, fishing_medal.position, fishing_medal.size])
@@ -177,9 +177,33 @@ func _run() -> void:
 	medal_button.pressed.emit()
 	if not fishing_method_card.has("medal_tap_tweens"):
 		_record("Fishing medal release did not start medal tap ceremony")
+	# A location can live inside an area row. The active column can also
+	# change before the medal lands, leaving a different card at this key.
+	var feedback = scene.get("activity_card_feedback")
+	scene.set("action_cards", {})
+	_finish_shine(fishing_method_card)
+	feedback._play_new_medal_ceremony(fishing_method_card, fishing_medal, fishing_medal.texture, true, 20)
+	var other := {"medal_ceremony_tween": "other column", "medal_outgoing": "other column"}
+	scene.set("action_cards", {"": other})
+	for key in ["medal_outgoing_tween", "medal_ceremony_tween"]:
+		if not fishing_method_card.has(key):
+			_record("Location award did not start " + key)
+			continue
+		fishing_method_card[key].custom_step(1.0)
+	for key in ["medal_ceremony_tween", "medal_outgoing", "medal_outgoing_tween"]:
+		if fishing_method_card.has(key): _record("Location award retained " + key)
+	if not fishing_method_card.has("medal_tap_tweens"):
+		_record("Location medal did not shine on landing")
+	if not other.has("medal_ceremony_tween") or not other.has("medal_outgoing"):
+		_record("Location medal affected the other column")
+	_finish_shine(fishing_method_card)
+	feedback._play_new_medal_ceremony(fishing_method_card, fishing_medal, fishing_medal.texture, true, 20)
+	feedback._clear_action_card_medal_ceremony(fishing_method_card)
+	if fishing_medal.has_meta("medal_feedback_owner"):
+		_record("Cancelled medal retained its card")
+	scene.set("action_cards", {})
 	detail_scroll.queue_free()
 	fishing_button.queue_free()
-	fishing_medal.queue_free()
 	if failures.is_empty():
 		print("action-card-medal-ceremony-cleanup-ok")
 		quit(0)
@@ -187,6 +211,16 @@ func _run() -> void:
 		for failure in failures:
 			push_error(failure)
 		quit(1)
+
+
+func _finish_shine(card: Dictionary) -> void:
+	for effect in card.get("medal_tap_effects", []):
+		if effect.get_parent() != card.medal and effect.size.x > card.medal.size.y * 0.4:
+			_record("Sparkle obscures the medal")
+	for tween in card.get("medal_tap_tweens", []).duplicate():
+		tween.custom_step(3.0)
+	if card.has("medal_tap_effects") or card.has("medal_tap_tweens"):
+		_record("Finished medal retained effects or tweens")
 
 
 func _record(message: String) -> void:

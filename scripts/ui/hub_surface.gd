@@ -1,5 +1,6 @@
 extends Node
 
+const UiLayout = preload("res://scripts/ui/ui_layout.gd")
 const HubRuntime = preload("res://scripts/gameplay/hub_runtime.gd")
 const FishCircle = preload("res://scripts/ui/fish_circle.gd")
 const ActivityCardStyles = preload("res://scripts/ui/activity_card_styles.gd")
@@ -77,8 +78,7 @@ class HubPathDots:
 	func _rebuild_dots() -> void:
 		path_dots.clear()
 		var routes := _path_routes()
-		if routes.is_empty():
-			return
+		if routes.is_empty(): return
 		var trunk_top_y := _central_trunk_top_y(routes)
 		routes.sort_custom(func(a, b): return _route_destination_y(a) > _route_destination_y(b))
 		var route_entries := []
@@ -152,8 +152,7 @@ class HubPathDots:
 			var entry := raw_entry as Dictionary
 			var join := entry.get("join", origin) as Vector2
 			_append_trunk_node_with_detour(trunk_nodes, join, trunk_seed + float(trunk_nodes.size()) * 13.0)
-		if trunk_nodes.size() < 2:
-			return
+		if trunk_nodes.size() < 2: return
 		for i in range(trunk_nodes.size() - 1):
 			var start := trunk_nodes[i] as Vector2
 			var destination := trunk_nodes[i + 1] as Vector2
@@ -239,14 +238,12 @@ class HubPathDots:
 
 	func _obstacle_rect_for_segment(start: Vector2, destination: Vector2) -> Variant:
 		for raw_obstacle_rect in obstacle_rects:
-			if not raw_obstacle_rect is Rect2:
-				continue
+			if not raw_obstacle_rect is Rect2: continue
 			var rect := (raw_obstacle_rect as Rect2).grow(dot_radius * 0.72)
 			for i in range(1, 18):
 				var t := float(i) / 18.0
 				var point := start.lerp(destination, t)
-				if rect.has_point(point):
-					return raw_obstacle_rect
+				if rect.has_point(point): return raw_obstacle_rect
 		return null
 
 	func _obstacle_rect_near_point(point: Vector2) -> Variant:
@@ -297,8 +294,7 @@ class HubPathDots:
 	func _add_or_merge_dot(dot_list: Array, dot: Dictionary) -> void:
 		var center := dot.get("center", Vector2.ZERO) as Vector2
 		var radius := float(dot.get("radius", dot_radius))
-		if _dot_hits_obstacle_rect(center, radius):
-			return
+		if _dot_hits_obstacle_rect(center, radius): return
 		_add_or_merge_unblocked_dot(dot_list, dot)
 
 	func _add_terminal_dot(center: Vector2, route_seed: float, next_dots: Array) -> void:
@@ -309,8 +305,7 @@ class HubPathDots:
 
 	func _path_dot_color(route_seed: float, dot_index: int) -> Color:
 		var dot_seed := route_seed + float(dot_index) * 29.33
-		if _unit(dot_seed) > 0.88:
-			return stone_color
+		if _unit(dot_seed) > 0.88: return stone_color
 		return _varied_path_color(dot_seed)
 
 	func _varied_path_color(noise_seed: float) -> Color:
@@ -319,8 +314,7 @@ class HubPathDots:
 		return low.lerp(high, _unit(noise_seed + 7.17))
 
 	func _add_path_clump_dots(next_dots: Array, center: Vector2, radius: float, direction: Vector2, normal: Vector2, route_seed: float, dot_index: int) -> void:
-		if _unit(route_seed + float(dot_index) * 23.61) < 0.28:
-			return
+		if _unit(route_seed + float(dot_index) * 23.61) < 0.28: return
 		var count := 1 + int(_unit(route_seed + float(dot_index) * 47.31) > 0.62)
 		for clump_index in range(count):
 			var clump_seed := route_seed + float(dot_index) * 71.29 + float(clump_index) * 17.41
@@ -329,13 +323,11 @@ class HubPathDots:
 			offset += direction * radius * lerpf(-0.46, 0.54, _unit(clump_seed + 3.0))
 			var clump_center := center + offset
 			var clump_radius := radius * lerpf(0.58, 0.88, _unit(clump_seed + 4.0))
-			if _dot_hits_obstacle_rect(clump_center, clump_radius):
-				continue
+			if _dot_hits_obstacle_rect(clump_center, clump_radius): continue
 			_add_unmerged_dot(next_dots, {"center": clump_center, "radius": clump_radius, "fill": _varied_path_color(clump_seed + 5.0), "keep_separate": true})
 
 	func _add_tiny_path_dots(next_dots: Array, center: Vector2, radius: float, route_seed: float, dot_index: int) -> void:
-		if _unit(route_seed + float(dot_index) * 31.7) < 0.38:
-			return
+		if _unit(route_seed + float(dot_index) * 31.7) < 0.38: return
 		var count := 1 + int(_unit(route_seed + float(dot_index) * 43.9) > 0.72)
 		for tiny_index in range(count):
 			var tiny_seed := route_seed + float(dot_index) * 67.3 + float(tiny_index) * 19.1
@@ -343,8 +335,7 @@ class HubPathDots:
 			var distance := radius * lerpf(0.72, 1.34, _unit(tiny_seed + 3.0))
 			var tiny_radius := radius * lerpf(0.18, 0.31, _unit(tiny_seed + 5.0))
 			var tiny_center := center + Vector2(cos(angle), sin(angle) * dot_height_scale * 1.6) * distance
-			if _dot_hits_obstacle_rect(tiny_center, tiny_radius):
-				continue
+			if _dot_hits_obstacle_rect(tiny_center, tiny_radius): continue
 			var fill := stone_color if _unit(tiny_seed + 11.0) > 0.82 else _varied_path_color(tiny_seed + 13.0)
 			_add_unmerged_dot(next_dots, {"center": tiny_center, "radius": tiny_radius, "fill": fill, "keep_separate": true})
 
@@ -360,8 +351,7 @@ class HubPathDots:
 				continue
 			var existing_center := existing.get("center", Vector2.ZERO) as Vector2
 			var existing_radius := float(existing.get("radius", dot_radius))
-			if not _dot_rect(dot, 5.0).intersects(_dot_rect(existing, 5.0)):
-				continue
+			if not _dot_rect(dot, 5.0).intersects(_dot_rect(existing, 5.0)): continue
 			if center.distance_to(existing_center) > maxf(radius, existing_radius) * 0.84:
 				continue
 			var radius_weight := radius * radius
@@ -486,8 +476,7 @@ class HubBuildProgressBar:
 
 	func set_countdown(seconds: int) -> void:
 		var clamped := maxi(0, seconds)
-		if remaining_seconds == clamped:
-			return
+		if remaining_seconds == clamped: return
 		remaining_seconds = clamped
 		text = "%ss" % remaining_seconds
 
@@ -576,68 +565,9 @@ var action_cards:
 	get: return host.action_cards
 	set(value): host.action_cards = value
 
-var ACTION_CARD_FACE_BORDER_Z_INDEX:
-	get: return host.ACTION_CARD_FACE_BORDER_Z_INDEX
-	set(value): host.ACTION_CARD_FACE_BORDER_Z_INDEX = value
-
-var BOTTOM_NAV_HEIGHT:
-	get: return NavigationShell.BOTTOM_NAV_HEIGHT
-
-var COLOR_INK:
-	get: return host.COLOR_INK
-	set(value): host.COLOR_INK = value
-
-var COLOR_MUTED:
-	get: return host.COLOR_MUTED
-	set(value): host.COLOR_MUTED = value
-
-var COLOR_PANEL:
-	get: return host.COLOR_PANEL
-	set(value): host.COLOR_PANEL = value
-
 var current_screen:
 	get: return host.current_screen
 	set(value): host.current_screen = value
-
-var HUB_BARN_FAILURE_GAP_FACTORS:
-	get: return HubRuntime.HUB_BARN_FAILURE_GAP_FACTORS
-
-var HUB_BUILD_SECONDS:
-	get: return HubRuntime.HUB_BUILD_SECONDS
-
-var HUB_MISSION_COOLDOWN_SECONDS_BY_LEVEL:
-	get: return HubRuntime.HUB_MISSION_COOLDOWN_SECONDS_BY_LEVEL
-
-var HUB_MISSION_SLOT_COUNT_BY_LEVEL:
-	get: return HubRuntime.HUB_MISSION_SLOT_COUNT_BY_LEVEL
-
-var HUB_MISSION_STAMINA_REDUCTION_BY_LEVEL:
-	get: return HubRuntime.HUB_MISSION_STAMINA_REDUCTION_BY_LEVEL
-
-var HUB_MISSION_TIME_REDUCTION_BY_LEVEL:
-	get: return HubRuntime.HUB_MISSION_TIME_REDUCTION_BY_LEVEL
-
-var HUB_MISSION_XP_BONUS_BY_LEVEL:
-	get: return HubRuntime.HUB_MISSION_XP_BONUS_BY_LEVEL
-
-var HUB_MODULE_DEFS:
-	get: return HubRuntime.HUB_MODULE_DEFS
-
-var HUB_MODULE_MAX_LEVEL:
-	get: return HubRuntime.HUB_MODULE_MAX_LEVEL
-
-var HUB_MODULE_ORDER:
-	get: return HubRuntime.HUB_MODULE_ORDER
-
-var HUB_OVERLAY_Z:
-	get: return host.HUB_OVERLAY_Z
-	set(value): host.HUB_OVERLAY_Z = value
-
-var HUB_POND_REGEN_BONUS_BY_LEVEL:
-	get: return HubRuntime.HUB_POND_REGEN_BONUS_BY_LEVEL
-
-var HUB_POSITION_ORDER:
-	get: return HubRuntime.HUB_POSITION_ORDER
 
 var last_hub_mission_completion_ceremony_text:
 	get: return host.last_hub_mission_completion_ceremony_text
@@ -647,20 +577,9 @@ var leaderboard_player_id:
 	get: return host.leaderboard_profile.player_id
 	set(value): host.leaderboard_profile.player_id = value
 
-var MIN_MOBILE_BODY_FONT_SIZE:
-	get: return host.MIN_MOBILE_BODY_FONT_SIZE
-	set(value): host.MIN_MOBILE_BODY_FONT_SIZE = value
-
-var MIN_MOBILE_INFO_TITLE_FONT_SIZE:
-	get: return host.MIN_MOBILE_INFO_TITLE_FONT_SIZE
-	set(value): host.MIN_MOBILE_INFO_TITLE_FONT_SIZE = value
-
 var selected_skill_id:
 	get: return host.selected_skill_id
 	set(value): host.selected_skill_id = value
-
-var SKILL_REWARD_FLOAT_GROUP:
-	get: return RewardFeedbackSurface.SKILL_REWARD_FLOAT_GROUP
 
 var skills_content:
 	get: return host.skills_content
@@ -682,7 +601,7 @@ func _label(text: String, font_size: int, color: Color, align: HorizontalAlignme
 	var label: Label = host._label(text, font_size, color, align)
 	# The stroke is for light text drawn over the hub's art. Theme ink on a paper
 	# panel takes none: the stroke is black, and ink under it reads as a black smear.
-	if not ThemeStyles.color_close(color, COLOR_INK) and not ThemeStyles.color_close(color, COLOR_MUTED):
+	if not ThemeStyles.color_close(color, host.COLOR_INK) and not ThemeStyles.color_close(color, host.COLOR_MUTED):
 		label.add_theme_constant_override("outline_size", maxi(12, roundi(font_size * 0.24)))
 	return label
 
@@ -726,9 +645,6 @@ func save_game() -> void:
 # End host method proxies.
 
 
-
-
-
 func _get(property: StringName):
 	if host != null:
 		return host.get(property)
@@ -758,8 +674,7 @@ func _valid_hub_module_progress_bar(module_id: String) -> HubBuildProgressBar:
 	return progress
 
 func _valid_hub_module_smoke_layers(module_id: String) -> Array:
-	if not hub_module_smoke_layers.has(module_id):
-		return []
+	if not hub_module_smoke_layers.has(module_id): return []
 	var raw_layers = hub_module_smoke_layers.get(module_id)
 	if typeof(raw_layers) != TYPE_ARRAY:
 		hub_module_smoke_layers.erase(module_id)
@@ -806,10 +721,7 @@ func _render_hub_page() -> void:
 	hub_frame.anchor_right = 0.5
 	hub_frame.anchor_top = 0.0
 	hub_frame.anchor_bottom = 1.0
-	hub_frame.offset_left = -_hub_display_width() * 0.5
-	hub_frame.offset_right = _hub_display_width() * 0.5
-	hub_frame.offset_top = 0.0
-	hub_frame.offset_bottom = 0.0
+	UiLayout.offsets(hub_frame, -_hub_display_width() * 0.5, 0.0, _hub_display_width() * 0.5, 0.0)
 	hub_frame.clip_contents = true
 	hub_frame.mouse_filter = Control.MOUSE_FILTER_PASS
 	skills_content.add_child(hub_frame)
@@ -821,7 +733,7 @@ func _render_hub_page() -> void:
 	grass_bg.color = Color("#a7cb72")
 	grass_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hub_frame.add_child(grass_bg)
-	var hub_viewport_height := maxf(1.0, host._current_canvas_size().y - float(BOTTOM_NAV_HEIGHT))
+	var hub_viewport_height := maxf(1.0, host._current_canvas_size().y - float(NavigationShell.BOTTOM_NAV_HEIGHT))
 	var hub_render_size := Vector2(_hub_display_width(), maxf(HUB_FIELD_SIZE.y, hub_viewport_height))
 	var field := Control.new()
 	field.position = Vector2.ZERO
@@ -838,7 +750,7 @@ func _render_hub_page() -> void:
 	field.add_child(hub_path_dots)
 	_update_hub_path_dots()
 	_add_hub_trophy_display(field)
-	var sorted_modules = HUB_MODULE_ORDER.duplicate()
+	var sorted_modules = HubRuntime.HUB_MODULE_ORDER.duplicate()
 	sorted_modules.sort_custom(func(a, b): return _hub_module_center(str(a)).y < _hub_module_center(str(b)).y)
 	for module_id in sorted_modules:
 		_add_hub_module(field, str(module_id))
@@ -850,21 +762,14 @@ func _render_hub_page() -> void:
 	if host.desktop_layout.enabled(): host.desktop_layout.dock_hub_panel()
 
 func _add_hub_tutorial_info_button(parent: Control) -> void:
-	if parent == null or not is_instance_valid(parent):
-		return
+	if not is_instance_valid(parent): return
 	var button := Button.new()
 	hub_tutorial_info_button = button
 	button.text = "i"
 	button.tooltip_text = ""
-	button.anchor_left = 1.0
-	button.anchor_right = 1.0
-	button.anchor_top = 0.0
-	button.anchor_bottom = 0.0
-	button.offset_left = -66
-	button.offset_right = -22
-	button.offset_top = 25
-	button.offset_bottom = 69
-	button.z_index = HUB_OVERLAY_Z + 70
+	button.set_anchors_preset(Control.PRESET_TOP_RIGHT, true)
+	UiLayout.offsets(button, -66, 25, -22, 69)
+	button.z_index = host.HUB_OVERLAY_Z + 70
 	button.z_as_relative = false
 	button.focus_mode = Control.FOCUS_NONE
 	button.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -876,7 +781,7 @@ func _add_hub_tutorial_info_button(parent: Control) -> void:
 	button.add_theme_color_override("font_color", Color.WHITE)
 	button.add_theme_color_override("font_hover_color", Color.WHITE)
 	button.add_theme_color_override("font_pressed_color", Color.WHITE)
-	button.add_theme_color_override("font_outline_color", COLOR_INK)
+	button.add_theme_color_override("font_outline_color", host.COLOR_INK)
 	button.add_theme_constant_override("outline_size", 4)
 	button.add_theme_stylebox_override("normal", _hub_tutorial_info_button_style())
 	button.add_theme_stylebox_override("hover", _hub_tutorial_info_button_style(false, true))
@@ -895,18 +800,16 @@ func _maybe_show_hub_tutorial_tip() -> void:
 	_show_hub_tutorial_tip(true)
 
 func _show_hub_tutorial_tip(_auto_show := false) -> void:
-	if current_screen != "hub":
-		return
+	if current_screen != "hub": return
 	var parent = hub_tutorial_host if hub_tutorial_host != null and is_instance_valid(hub_tutorial_host) else skills_content
-	if parent == null or not is_instance_valid(parent):
-		return
+	if not is_instance_valid(parent): return
 	if not hub_tutorial_tip_seen:
 		hub_tutorial_tip_seen = true
 		save_game()
-	if hub_tutorial_tip_root == null or not is_instance_valid(hub_tutorial_tip_root):
+	if not is_instance_valid(hub_tutorial_tip_root):
 		hub_tutorial_tip_root = _hub_tutorial_tip_control()
 		parent.add_child(hub_tutorial_tip_root)
-	if hub_tutorial_tip_root == null or not is_instance_valid(hub_tutorial_tip_root) or hub_tutorial_tip_root.is_queued_for_deletion():
+	if not is_instance_valid(hub_tutorial_tip_root) or hub_tutorial_tip_root.is_queued_for_deletion():
 		hub_tutorial_tip_root = null
 		return
 	_kill_hub_tutorial_tip_tween()
@@ -921,12 +824,12 @@ func _hub_tutorial_tip_control() -> Control:
 	root.name = "HubTutorialTip"
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.z_index = HUB_OVERLAY_Z + 80
+	root.z_index = host.HUB_OVERLAY_Z + 80
 	root.z_as_relative = false
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.offset_bottom = -BOTTOM_NAV_HEIGHT
+	center.offset_bottom = -NavigationShell.BOTTOM_NAV_HEIGHT
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(center)
 
@@ -936,10 +839,7 @@ func _hub_tutorial_tip_control() -> Control:
 	var card_style := StyleBoxFlat.new()
 	card_style.bg_color = Color(0.08, 0.1, 0.14, 0.88)
 	card_style.set_corner_radius_all(32)
-	card_style.content_margin_left = 44
-	card_style.content_margin_right = 44
-	card_style.content_margin_top = 34
-	card_style.content_margin_bottom = 38
+	UiLayout.content_margins(card_style, 44, 34, 44, 38)
 	card.add_theme_stylebox_override("panel", card_style)
 	center.add_child(card)
 
@@ -952,7 +852,7 @@ func _hub_tutorial_tip_control() -> Control:
 
 	var title := _label(HUB_TUTORIAL_TITLE, 63, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_color_override("font_outline_color", COLOR_INK)
+	title.add_theme_color_override("font_outline_color", host.COLOR_INK)
 	title.add_theme_constant_override("outline_size", 12)
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_child(title)
@@ -966,8 +866,7 @@ func _hub_tutorial_tip_control() -> Control:
 	return root
 
 func _maybe_dismiss_hub_tutorial_tip_for_input(event: InputEvent) -> void:
-	if current_screen != "hub" or not _hub_tutorial_tip_visible():
-		return
+	if current_screen != "hub" or not _hub_tutorial_tip_visible(): return
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
 		if mouse_event.button_index == MOUSE_BUTTON_LEFT and mouse_event.pressed:
@@ -978,7 +877,7 @@ func _maybe_dismiss_hub_tutorial_tip_for_input(event: InputEvent) -> void:
 		_dismiss_hub_tutorial_tip()
 
 func _dismiss_hub_tutorial_tip() -> void:
-	if hub_tutorial_tip_root == null or not is_instance_valid(hub_tutorial_tip_root) or hub_tutorial_tip_root.is_queued_for_deletion():
+	if not is_instance_valid(hub_tutorial_tip_root) or hub_tutorial_tip_root.is_queued_for_deletion():
 		hub_tutorial_tip_root = null
 		return
 	var root = hub_tutorial_tip_root
@@ -1018,8 +917,7 @@ func _add_hub_decor(parent: Control) -> void:
 	var sorted_layout = hub_decor_layout.duplicate()
 	sorted_layout.sort_custom(func(a, b): return _hub_decor_entry_base_y(a) < _hub_decor_entry_base_y(b))
 	for raw_entry in sorted_layout:
-		if typeof(raw_entry) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_entry) != TYPE_DICTIONARY: continue
 		var entry := raw_entry as Dictionary
 		var decor_type := str(entry.get("type", "decor"))
 		var index := int(entry.get("index", 0))
@@ -1036,8 +934,7 @@ func _add_hub_decor(parent: Control) -> void:
 		_register_hub_decor_item(item)
 
 func _ensure_hub_decor_layout() -> void:
-	if not hub_decor_layout.is_empty():
-		return
+	if not hub_decor_layout.is_empty(): return
 	hub_decor_layout = _generate_hub_decor_layout()
 	save_game()
 
@@ -1075,8 +972,7 @@ func _hub_decor_entry(decor_type: String, index: int, decor_position: Vector2, d
 	}
 
 func _hub_decor_entry_base_y(raw_entry: Variant) -> float:
-	if typeof(raw_entry) != TYPE_DICTIONARY:
-		return 0.0
+	if typeof(raw_entry) != TYPE_DICTIONARY: return 0.0
 	var entry := raw_entry as Dictionary
 	return float(entry.get("y", 0.0)) + float(entry.get("h", 85.0)) * 0.86
 
@@ -1125,15 +1021,13 @@ func _hub_find_decor_position(existing_layout: Array, decor_type: String, displa
 func _hub_decor_position_clear(existing_layout: Array, decor_type: String, decor_position: Vector2, display_size: Vector2) -> bool:
 	var rect := _hub_decor_block_rect(decor_type, decor_position, display_size)
 	for raw_entry in existing_layout:
-		if typeof(raw_entry) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_entry) != TYPE_DICTIONARY: continue
 		var entry := raw_entry as Dictionary
 		var other_type := str(entry.get("type", "decor"))
 		var other_size := Vector2(float(entry.get("w", 85.0)), float(entry.get("h", 85.0)))
 		var other_position := Vector2(float(entry.get("x", 0.0)), float(entry.get("y", 0.0)))
 		var other_rect := _hub_decor_block_rect(other_type, other_position, other_size)
-		if rect.intersects(other_rect):
-			return false
+		if rect.intersects(other_rect): return false
 	return true
 
 func _hub_decor_block_rect(decor_type: String, decor_position: Vector2, display_size: Vector2) -> Rect2:
@@ -1160,17 +1054,14 @@ func _restore_hub_decor_layout(raw_layout: Variant, pre_migration_layout := fals
 
 func _normalized_hub_decor_layout(raw_layout: Variant, pre_migration_layout := false) -> Array:
 	var normalized := []
-	if typeof(raw_layout) != TYPE_ARRAY:
-		return normalized
+	if typeof(raw_layout) != TYPE_ARRAY: return normalized
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _hub_decor_seed() + 101
 	for raw_entry in raw_layout as Array:
-		if typeof(raw_entry) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_entry) != TYPE_DICTIONARY: continue
 		var entry := raw_entry as Dictionary
 		var decor_type := str(entry.get("type", "decor"))
-		if decor_type != "tree" and decor_type != "decor":
-			continue
+		if decor_type != "tree" and decor_type != "decor": continue
 		var max_index := 5 if decor_type == "tree" else 15
 		var layout_scale := 0.5 if pre_migration_layout else 1.0
 		var display_size := Vector2(
@@ -1238,9 +1129,8 @@ func _hub_module_build_remaining_seconds(module_id: String) -> int:
 	return _hub_runtime().module_build_remaining_seconds(module_id)
 
 func _add_hub_module(parent: Control, module_id: String) -> void:
-	var def := HUB_MODULE_DEFS.get(module_id, {}) as Dictionary
-	if def.is_empty():
-		return
+	var def := HubRuntime.HUB_MODULE_DEFS.get(module_id, {}) as Dictionary
+	if def.is_empty(): return
 	var level := _hub_module_level(module_id)
 	var building := _hub_module_building(module_id)
 	var sprite_index := int(def.get("sprite_index", clampi(level, 0, int(def.get("cell_count", 5)) - 1)))
@@ -1287,7 +1177,7 @@ func _add_hub_module(parent: Control, module_id: String) -> void:
 			smoke_layers.append(smoke)
 		hub_module_smoke_layers[module_id] = smoke_layers
 		var progress := HubBuildProgressBar.new()
-		progress.set_total_seconds(HUB_BUILD_SECONDS)
+		progress.set_total_seconds(HubRuntime.HUB_BUILD_SECONDS)
 		progress.set_countdown(_hub_module_build_remaining_seconds(module_id))
 		var progress_rect := _hub_module_build_progress_rect(module_id)
 		progress.position = progress_rect.position
@@ -1305,8 +1195,7 @@ func _on_hub_module_gui_input(event: InputEvent, module_id: String) -> void:
 		return
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
-		if mouse_event.button_index != MOUSE_BUTTON_LEFT:
-			return
+		if mouse_event.button_index != MOUSE_BUTTON_LEFT: return
 		if mouse_event.pressed:
 			_begin_hub_hotspot_hold(module_id, mouse_event.global_position, -1)
 		else:
@@ -1337,8 +1226,7 @@ func _on_hub_module_gui_input(event: InputEvent, module_id: String) -> void:
 
 func _route_hub_hotspot_hold_input(event: InputEvent) -> bool:
 	var module_id = hub_hotspot_hold_module_id
-	if module_id.is_empty() and hub_drag_module_id.is_empty():
-		return false
+	if module_id.is_empty() and hub_drag_module_id.is_empty(): return false
 	if current_screen != "hub":
 		_clear_hub_hotspot_hold()
 		return false
@@ -1353,8 +1241,7 @@ func _route_hub_hotspot_hold_input(event: InputEvent) -> bool:
 		return true
 	if event is InputEventMouseButton and hub_hotspot_hold_pointer_id < 0:
 		var mouse_event := event as InputEventMouseButton
-		if mouse_event.button_index != MOUSE_BUTTON_LEFT:
-			return false
+		if mouse_event.button_index != MOUSE_BUTTON_LEFT: return false
 		if not mouse_event.pressed:
 			_finish_hub_hotspot_press(module_id, mouse_event.global_position, -1)
 		return true
@@ -1369,8 +1256,7 @@ func _route_hub_hotspot_hold_input(event: InputEvent) -> bool:
 	return false
 
 func _begin_hub_hotspot_hold(module_id: String, global_point: Vector2, pointer_id: int) -> void:
-	if current_screen != "hub" or hub_detail_transition_pending:
-		return
+	if current_screen != "hub" or hub_detail_transition_pending: return
 	hub_hotspot_hold_module_id = module_id
 	hub_hotspot_hold_pointer_id = pointer_id
 	hub_hotspot_hold_elapsed = 0.0
@@ -1379,8 +1265,7 @@ func _begin_hub_hotspot_hold(module_id: String, global_point: Vector2, pointer_i
 	hub_hotspot_hold_move_armed = false
 
 func _update_hub_hotspot_hold_position(global_point: Vector2) -> void:
-	if hub_hotspot_hold_module_id.is_empty():
-		return
+	if hub_hotspot_hold_module_id.is_empty(): return
 	hub_hotspot_hold_current_global = global_point
 	if hub_hotspot_hold_move_armed and hub_drag_module_id == hub_hotspot_hold_module_id:
 		var button := _valid_hub_module_button(hub_drag_module_id)
@@ -1402,18 +1287,15 @@ func _finish_hub_hotspot_press(module_id: String, global_point: Vector2, pointer
 	var was_move_hold = hub_hotspot_hold_move_armed
 	var start_global = hub_hotspot_hold_start_global
 	_clear_hub_hotspot_hold()
-	if was_move_hold:
-		return
-	if global_point.distance_to(start_global) > HUB_HOTSPOT_DRAG_START_SLOP:
-		return
+	if was_move_hold: return
+	if global_point.distance_to(start_global) > HUB_HOTSPOT_DRAG_START_SLOP: return
 	if module_id == "trophy":
 		_on_hub_trophy_pressed()
 	else:
 		_on_hub_module_pressed(module_id)
 
 func _process_hub_hotspot_hold(delta: float) -> void:
-	if hub_hotspot_hold_module_id.is_empty() or hub_hotspot_hold_move_armed:
-		return
+	if hub_hotspot_hold_module_id.is_empty() or hub_hotspot_hold_move_armed: return
 	if current_screen != "hub":
 		_clear_hub_hotspot_hold()
 		return
@@ -1449,7 +1331,7 @@ func _clear_hub_hotspot_hold() -> void:
 	hub_hotspot_hold_move_armed = false
 
 func _hide_hub_hotspot_hold_circle() -> void:
-	if hub_hotspot_hold_circle != null and is_instance_valid(hub_hotspot_hold_circle) and not hub_hotspot_hold_circle.is_queued_for_deletion():
+	if is_instance_valid(hub_hotspot_hold_circle) and not hub_hotspot_hold_circle.is_queued_for_deletion():
 		_set_canvas_item_visible_if_changed(hub_hotspot_hold_circle, false)
 		hub_hotspot_hold_circle.set_progress(0.0, 0.0, false)
 
@@ -1467,8 +1349,7 @@ func _start_hub_module_drag(module_id: String, button: Control, global_point: Ve
 	_pop_hub_module(module_id)
 
 func _drag_hub_module_to(button: Control, global_point: Vector2) -> void:
-	if hub_drag_module_id.is_empty():
-		return
+	if hub_drag_module_id.is_empty(): return
 	var field_point := _hub_global_to_field_point(button, global_point)
 	var next_center = field_point - hub_drag_offset
 	next_center = _hub_to_display(_clamp_hub_module_center(_hub_from_display(next_center)))
@@ -1480,8 +1361,7 @@ func _drag_hub_module_to(button: Control, global_point: Vector2) -> void:
 	_update_hub_path_dots()
 
 func _finish_hub_module_drag() -> void:
-	if hub_drag_module_id.is_empty():
-		return
+	if hub_drag_module_id.is_empty(): return
 	var module_id = hub_drag_module_id
 	var button := _valid_hub_module_button(module_id)
 	if not hub_drag_valid:
@@ -1502,8 +1382,7 @@ func _finish_hub_module_drag() -> void:
 
 func _hub_global_to_field_point(button: Control, global_point: Vector2) -> Vector2:
 	var parent = button.get_parent() as Control
-	if parent == null:
-		return global_point
+	if parent == null: return global_point
 	return parent.get_global_transform_with_canvas().affine_inverse() * global_point
 
 func _hub_module_center(module_id: String) -> Vector2:
@@ -1516,8 +1395,8 @@ func _hub_module_center(module_id: String) -> Vector2:
 func _hub_default_module_center(module_id: String) -> Vector2:
 	if module_id == "trophy":
 		return _clamp_hub_module_center(HUB_TROPHY_DEFAULT_CENTER)
-	if HUB_MODULE_DEFS.has(module_id):
-		var raw_position = (HUB_MODULE_DEFS[module_id] as Dictionary).get("position", HUB_FIELD_SIZE * 0.5)
+	if HubRuntime.HUB_MODULE_DEFS.has(module_id):
+		var raw_position = (HubRuntime.HUB_MODULE_DEFS[module_id] as Dictionary).get("position", HUB_FIELD_SIZE * 0.5)
 		if raw_position is Vector2:
 			return _clamp_hub_module_center(raw_position as Vector2)
 	return HUB_FIELD_SIZE * 0.5
@@ -1530,12 +1409,10 @@ func _clamp_hub_module_center(module_position: Vector2) -> Vector2:
 
 func _hub_module_position_valid(module_id: String, center: Vector2) -> bool:
 	var rect := _hub_module_collision_rect_at(module_id, center, 4.0)
-	for raw_other_id in HUB_POSITION_ORDER:
+	for raw_other_id in HubRuntime.HUB_POSITION_ORDER:
 		var other_id := str(raw_other_id)
-		if other_id == module_id:
-			continue
-		if rect.intersects(_hub_module_collision_rect(other_id, 4.0)):
-			return false
+		if other_id == module_id: continue
+		if rect.intersects(_hub_module_collision_rect(other_id, 4.0)): return false
 	return true
 
 func _hub_module_positions_for_save() -> Dictionary:
@@ -1551,10 +1428,9 @@ func _hub_can_store_position(module_id: String) -> bool:
 	return _hub_runtime().can_store_position(module_id)
 
 func _update_hub_path_dots() -> void:
-	if hub_path_dots == null or not is_instance_valid(hub_path_dots):
-		return
+	if not is_instance_valid(hub_path_dots): return
 	var targets := []
-	for raw_module_id in HUB_MODULE_ORDER:
+	for raw_module_id in HubRuntime.HUB_MODULE_ORDER:
 		var module_id = str(raw_module_id)
 		targets.append({"target": _hub_path_target(module_id), "seed": _hub_route_seed(module_id)})
 	hub_path_dots.set_paths(_hub_path_origin(), targets, _hub_path_blocker_rects())
@@ -1571,7 +1447,7 @@ func _hub_route_seed(module_id: String) -> float:
 
 func _hub_path_blocker_rects() -> Array:
 	var rects := []
-	for raw_module_id in HUB_POSITION_ORDER:
+	for raw_module_id in HubRuntime.HUB_POSITION_ORDER:
 		rects.append(_hub_module_path_blocker_rect(str(raw_module_id), 4.0))
 	return rects
 
@@ -1590,10 +1466,10 @@ func _hub_current_module_visual_size(module_id: String) -> Vector2:
 func _hub_module_visual_size(module_id: String, sprite_index := -1) -> Vector2:
 	if module_id == "trophy":
 		return Vector2(215, 150)
-	if HUB_MODULE_DEFS.has(module_id):
+	if HubRuntime.HUB_MODULE_DEFS.has(module_id):
 		if sprite_index == 0:
 			return host._hub_runtime().HUB_CONSTRUCTION_SIGN_SIZE
-		var def := HUB_MODULE_DEFS[module_id] as Dictionary
+		var def := HubRuntime.HUB_MODULE_DEFS[module_id] as Dictionary
 		if sprite_index >= 0 and def.has("visual_sizes"):
 			var visual_sizes := def.get("visual_sizes", []) as Array
 			if sprite_index < visual_sizes.size():
@@ -1605,7 +1481,7 @@ func _hub_module_art_texture(module_id: String, sprite_index: int) -> Texture2D:
 	var runtime = host._hub_runtime()
 	if sprite_index == 0 and runtime.HUB_CONSTRUCTION_SIGN_INDEX.has(module_id):
 		return _hub_sheet_or_visual_fallback(runtime.HUB_CONSTRUCTION_SIGN_SHEET, int(runtime.HUB_CONSTRUCTION_SIGN_INDEX[module_id]), Vector2(512, 512))
-	var def := HUB_MODULE_DEFS[module_id] as Dictionary
+	var def := HubRuntime.HUB_MODULE_DEFS[module_id] as Dictionary
 	return _hub_sheet_or_visual_fallback(str(def.get("sheet", "")), sprite_index, def.get("cell_size", Vector2(512, 512)))
 
 func _hub_module_art_position(button_size: Vector2, module_id: String, sprite_index: int, visual_size: Vector2) -> Vector2:
@@ -1621,10 +1497,10 @@ func _hub_module_visible_art_rect(module_id: String) -> Rect2:
 	return _hub_module_visible_art_rect_at(module_id, _hub_module_center(module_id), _hub_detail_sprite_index(module_id))
 
 func _hub_module_visible_art_rect_at(module_id: String, center: Vector2, sprite_index: int) -> Rect2:
-	if not HUB_MODULE_DEFS.has(module_id):
+	if not HubRuntime.HUB_MODULE_DEFS.has(module_id):
 		var fallback_size := _hub_module_visual_size(module_id, sprite_index)
 		return Rect2(center - fallback_size * 0.5, fallback_size)
-	var def := HUB_MODULE_DEFS[module_id] as Dictionary
+	var def := HubRuntime.HUB_MODULE_DEFS[module_id] as Dictionary
 	var button_size := def.get("size", Vector2(250, 250)) as Vector2
 	var visual_size := _hub_module_visual_size(module_id, sprite_index)
 	var art_position := center - button_size * 0.5 + _hub_module_art_position(button_size, module_id, sprite_index, visual_size)
@@ -1639,16 +1515,16 @@ func _hub_module_visible_art_rect_at(module_id: String, center: Vector2, sprite_
 	return Rect2(art_position + bounds.position * visual_scale, bounds.size * visual_scale)
 
 func _hub_module_visual_anchor(module_id: String) -> Vector2:
-	if HUB_MODULE_DEFS.has(module_id):
-		var def := HUB_MODULE_DEFS[module_id] as Dictionary
+	if HubRuntime.HUB_MODULE_DEFS.has(module_id):
+		var def := HubRuntime.HUB_MODULE_DEFS[module_id] as Dictionary
 		var raw_anchor = def.get("visual_anchor", Vector2.ZERO)
 		if raw_anchor is Vector2:
 			return raw_anchor as Vector2
 	return Vector2.ZERO
 
 func _hub_module_cell_bottom_offset(module_id: String, sprite_index: int) -> Vector2:
-	if HUB_MODULE_DEFS.has(module_id):
-		var def := HUB_MODULE_DEFS[module_id] as Dictionary
+	if HubRuntime.HUB_MODULE_DEFS.has(module_id):
+		var def := HubRuntime.HUB_MODULE_DEFS[module_id] as Dictionary
 		if def.has("cell_bottom_offsets"):
 			var offsets := def.get("cell_bottom_offsets", []) as Array
 			if sprite_index >= 0 and sprite_index < offsets.size():
@@ -1705,8 +1581,7 @@ func _update_hub_build_overlays_position(module_id: String) -> void:
 		var smoke_rect := _hub_module_build_smoke_rect(module_id)
 		for raw_smoke in layers:
 			var smoke := _state_object_ref(raw_smoke) as TextureRect
-			if smoke == null:
-				continue
+			if smoke == null: continue
 			smoke.position = smoke_rect.position
 			smoke.size = smoke_rect.size
 			smoke.custom_minimum_size = smoke_rect.size
@@ -1734,13 +1609,11 @@ func _clear_hub_module_build_overlays(module_id: String) -> void:
 	hub_module_smoke_layers.erase(module_id)
 
 func _refresh_hub_module_art(module_id: String) -> void:
-	if not HUB_MODULE_DEFS.has(module_id):
-		return
+	if not HubRuntime.HUB_MODULE_DEFS.has(module_id): return
 	var button := _valid_hub_module_button(module_id)
 	var art := _valid_hub_module_art(module_id)
-	if button == null or art == null:
-		return
-	var def := HUB_MODULE_DEFS[module_id] as Dictionary
+	if button == null or art == null: return
+	var def := HubRuntime.HUB_MODULE_DEFS[module_id] as Dictionary
 	var sprite_index := int(def.get("sprite_index", clampi(_hub_module_level(module_id), 0, int(def.get("cell_count", 5)) - 1)))
 	var visual_size := _hub_module_visual_size(module_id, sprite_index)
 	art.texture = _hub_module_art_texture(module_id, sprite_index)
@@ -1780,24 +1653,21 @@ func _hub_module_decor_clear_rect(module_id: String, padding: float) -> Rect2:
 	return Rect2(clear_center - clear_size * 0.5 - Vector2(padding, padding), clear_size + Vector2(padding * 2.0, padding * 2.0))
 
 func _update_hub_decor_visibility() -> void:
-	if hub_decor_items.is_empty():
-		return
+	if hub_decor_items.is_empty(): return
 	if current_screen != "hub":
 		_clear_hub_page_control_refs()
 		return
 	var eaten_rects := []
-	if hub_path_dots != null and is_instance_valid(hub_path_dots):
+	if is_instance_valid(hub_path_dots):
 		eaten_rects.append_array(hub_path_dots.occupied_rects())
-	for raw_module_id in HUB_POSITION_ORDER:
+	for raw_module_id in HubRuntime.HUB_POSITION_ORDER:
 		eaten_rects.append(_hub_module_decor_clear_rect(str(raw_module_id), 32.0))
 	var live_items := []
 	for item in hub_decor_items:
-		if typeof(item) != TYPE_DICTIONARY:
-			continue
+		if typeof(item) != TYPE_DICTIONARY: continue
 		var item_dict := item as Dictionary
 		var node := _state_object_ref(item_dict.get("node")) as Control
-		if node == null:
-			continue
+		if node == null: continue
 		live_items.append(item)
 		var rect := item_dict.get("rect", Rect2()) as Rect2
 		var should_show_decor := true
@@ -1809,8 +1679,7 @@ func _update_hub_decor_visibility() -> void:
 	hub_decor_items = live_items
 
 func _set_hub_decor_visibility_state(node: Control, should_show: bool, animate := true) -> void:
-	if node == null or not is_instance_valid(node):
-		return
+	if not is_instance_valid(node): return
 	if not node.has_meta("hub_decor_visibility_initialized"):
 		node.set_meta("hub_decor_visibility_initialized", true)
 		node.set_meta("hub_decor_logical_visible", should_show)
@@ -1819,8 +1688,7 @@ func _set_hub_decor_visibility_state(node: Control, should_show: bool, animate :
 		node.scale = Vector2.ONE
 		return
 	var previous_visible := bool(node.get_meta("hub_decor_logical_visible", node.visible))
-	if previous_visible == should_show:
-		return
+	if previous_visible == should_show: return
 	node.set_meta("hub_decor_logical_visible", should_show)
 	host._app_lifecycle_runtime()._kill_meta_tween(node, "hub_decor_pop_tween")
 	if not animate:
@@ -1850,10 +1718,8 @@ func _set_hub_decor_visibility_state(node: Control, should_show: bool, animate :
 
 func _finish_hub_decor_hide(node_id: int) -> void:
 	var node := _valid_control_ref(instance_from_id(node_id))
-	if node == null:
-		return
-	if bool(node.get_meta("hub_decor_logical_visible", false)):
-		return
+	if node == null: return
+	if bool(node.get_meta("hub_decor_logical_visible", false)): return
 	node.visible = false
 
 func _add_hub_detail_panel(parent: Control) -> void:
@@ -1865,37 +1731,28 @@ func _add_hub_detail_panel(parent: Control) -> void:
 	var panel_pos := layout.get("position", Vector2(295, 180)) as Vector2
 	var panel_size := layout.get("size", Vector2(920, 430)) as Vector2
 	hub_detail_panel = PanelContainer.new()
-	hub_detail_panel.anchor_left = 0.0
-	hub_detail_panel.anchor_right = 0.0
-	hub_detail_panel.anchor_top = 0.0
-	hub_detail_panel.anchor_bottom = 0.0
-	hub_detail_panel.offset_left = panel_pos.x
-	hub_detail_panel.offset_right = panel_pos.x + panel_size.x
-	hub_detail_panel.offset_top = panel_pos.y
-	hub_detail_panel.offset_bottom = panel_pos.y + panel_size.y
-	hub_detail_panel.z_index = HUB_OVERLAY_Z + 3
+	hub_detail_panel.set_anchors_preset(Control.PRESET_TOP_LEFT, true)
+	UiLayout.offsets(hub_detail_panel, panel_pos.x, panel_pos.y, panel_pos.x + panel_size.x, panel_pos.y + panel_size.y)
+	hub_detail_panel.z_index = host.HUB_OVERLAY_Z + 3
 	hub_detail_panel.add_theme_stylebox_override("panel", _hub_bubble_style())
 	hub_detail_panel.gui_input.connect(_on_hub_detail_panel_gui_input)
 	parent.add_child(hub_detail_panel)
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 21)
-	margin.add_theme_constant_override("margin_right", 21)
-	margin.add_theme_constant_override("margin_top", 14)
-	margin.add_theme_constant_override("margin_bottom", 15)
+	UiLayout.padding(margin, 21, 14, 21, 15)
 	hub_detail_panel.add_child(margin)
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 9)
 	margin.add_child(stack)
-	hub_detail_title = _label("", 60, COLOR_INK, HORIZONTAL_ALIGNMENT_CENTER)
+	hub_detail_title = _label("", 60, host.COLOR_INK, HORIZONTAL_ALIGNMENT_CENTER)
 	stack.add_child(hub_detail_title)
-	hub_detail_body = _label("", 52, COLOR_MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	hub_detail_body = _label("", 52, host.COLOR_MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	hub_detail_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stack.add_child(hub_detail_body)
 	hub_detail_missions_box = VBoxContainer.new()
 	hub_detail_missions_box.add_theme_constant_override("separation", 6)
 	hub_detail_missions_box.visible = false
 	stack.add_child(hub_detail_missions_box)
-	hub_detail_cost = _label("", 52, COLOR_INK, HORIZONTAL_ALIGNMENT_CENTER)
+	hub_detail_cost = _label("", 52, host.COLOR_INK, HORIZONTAL_ALIGNMENT_CENTER)
 	stack.add_child(hub_detail_cost)
 	hub_detail_button = _menu_button("")
 	hub_detail_button.custom_minimum_size = Vector2(0, 63)
@@ -1914,14 +1771,11 @@ func _add_hub_detail_panel(parent: Control) -> void:
 func _add_hub_mission_board_panel(parent: Control) -> void:
 	_add_hub_detail_dismiss_layer(parent)
 	var board = Control.new()
-	board.anchor_left = 0.0
-	board.anchor_right = 0.0
-	board.anchor_top = 0.0
-	board.anchor_bottom = 0.0
+	board.set_anchors_preset(Control.PRESET_TOP_LEFT, true)
 	board.custom_minimum_size = HUB_MISSION_BOARD_SIZE
 	board.size = HUB_MISSION_BOARD_SIZE
 	board.position = _hub_mission_board_target_position()
-	board.z_index = HUB_OVERLAY_Z + 3
+	board.z_index = host.HUB_OVERLAY_Z + 3
 	board.z_as_relative = false
 	board.mouse_filter = Control.MOUSE_FILTER_STOP
 	board.gui_input.connect(_on_hub_detail_panel_gui_input)
@@ -1942,10 +1796,7 @@ func _add_hub_mission_board_panel(parent: Control) -> void:
 	margin.position = Vector2.ZERO
 	margin.size = HUB_MISSION_BOARD_ART_SIZE
 	margin.custom_minimum_size = HUB_MISSION_BOARD_ART_SIZE
-	margin.add_theme_constant_override("margin_left", 90)
-	margin.add_theme_constant_override("margin_right", 90)
-	margin.add_theme_constant_override("margin_top", 90)
-	margin.add_theme_constant_override("margin_bottom", 115)
+	UiLayout.padding(margin, 90, 90, 90, 115)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	board.add_child(margin)
 
@@ -2000,7 +1851,7 @@ func _add_hub_mission_board_panel(parent: Control) -> void:
 	hub_detail_missions_box.visible = false
 	stack.add_child(hub_detail_missions_box)
 
-	hub_detail_cost = _label("", MIN_MOBILE_BODY_FONT_SIZE, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	hub_detail_cost = _label("", host.MIN_MOBILE_BODY_FONT_SIZE, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	hub_detail_cost.custom_minimum_size = Vector2(0, 0)
 	hub_detail_cost.add_theme_color_override("font_outline_color", Color.BLACK)
 	hub_detail_cost.add_theme_constant_override("outline_size", 14)
@@ -2030,10 +1881,7 @@ func _add_hub_mission_board_panel(parent: Control) -> void:
 	var button_copy_margin := MarginContainer.new()
 	button_copy_margin.name = "MissionUpgradeCopy"
 	button_copy_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	button_copy_margin.add_theme_constant_override("margin_left", 17)
-	button_copy_margin.add_theme_constant_override("margin_right", 17)
-	button_copy_margin.add_theme_constant_override("margin_top", 5)
-	button_copy_margin.add_theme_constant_override("margin_bottom", 5)
+	UiLayout.padding(button_copy_margin, 17, 5, 17, 5)
 	button_copy_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hub_detail_button.add_child(button_copy_margin)
 	var button_copy := VBoxContainer.new()
@@ -2089,7 +1937,7 @@ func _add_hub_detail_dismiss_layer(parent: Control) -> void:
 	var dismiss_layer := Control.new()
 	dismiss_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dismiss_layer.mouse_filter = Control.MOUSE_FILTER_STOP
-	dismiss_layer.z_index = HUB_OVERLAY_Z
+	dismiss_layer.z_index = host.HUB_OVERLAY_Z
 	dismiss_layer.z_as_relative = false
 	dismiss_layer.gui_input.connect(_on_hub_detail_dismiss_gui_input)
 	parent.add_child(dismiss_layer)
@@ -2101,18 +1949,17 @@ func _on_hub_detail_dismiss_gui_input(event: InputEvent) -> void:
 
 func _on_hub_detail_panel_gui_input(event: InputEvent) -> void:
 	if host.desktop_layout.enabled(): return
-	if not host._input_routing_shell()._is_primary_press_event(event):
-		return
+	if not host._input_routing_shell()._is_primary_press_event(event): return
 	if _hub_runtime().hub_selected_module_id == "mission":
 		accept_event()
 		return
-	if hub_detail_button != null and is_instance_valid(hub_detail_button) and hub_detail_button.visible:
+	if is_instance_valid(hub_detail_button) and hub_detail_button.visible:
 		if hub_detail_button.get_global_rect().has_point(hub_detail_button.get_global_mouse_position()):
 			return
-	if hub_detail_missions_box != null and is_instance_valid(hub_detail_missions_box) and hub_detail_missions_box.visible:
+	if is_instance_valid(hub_detail_missions_box) and hub_detail_missions_box.visible:
 		if hub_detail_missions_box.get_global_rect().has_point(hub_detail_missions_box.get_global_mouse_position()):
 			return
-	if hub_detail_secondary_button != null and is_instance_valid(hub_detail_secondary_button) and hub_detail_secondary_button.visible:
+	if is_instance_valid(hub_detail_secondary_button) and hub_detail_secondary_button.visible:
 		if hub_detail_secondary_button.get_global_rect().has_point(hub_detail_secondary_button.get_global_mouse_position()):
 			return
 	_close_hub_detail_popup()
@@ -2126,8 +1973,7 @@ func _close_hub_detail_popup() -> void:
 		await get_tree().create_timer(host.desktop_layout.CLOSE_SECONDS).timeout
 		_apply_close_hub_detail_popup()
 		return
-	if not hub_detail_open or hub_detail_transition_pending:
-		return
+	if not hub_detail_open or hub_detail_transition_pending: return
 	if _hub_runtime().hub_selected_module_id == "mission":
 		hub_detail_transition_pending = true
 		call_deferred("_apply_close_hub_mission_board_popup")
@@ -2139,7 +1985,7 @@ func _apply_close_hub_mission_board_popup() -> void:
 	if not hub_detail_open:
 		hub_detail_transition_pending = false
 		return
-	if hub_detail_panel == null or not is_instance_valid(hub_detail_panel):
+	if not is_instance_valid(hub_detail_panel):
 		_apply_close_hub_detail_popup()
 		return
 	_kill_hub_detail_motion_tween()
@@ -2150,8 +1996,7 @@ func _apply_close_hub_mission_board_popup() -> void:
 
 func _apply_close_hub_detail_popup() -> void:
 	hub_detail_transition_pending = false
-	if not hub_detail_open:
-		return
+	if not hub_detail_open: return
 	hub_detail_open = false
 	host._navigation_shell()._render_screen()
 
@@ -2159,7 +2004,7 @@ func _animate_hub_mission_board_open() -> void:
 	if host.desktop_layout.enabled():
 		hub_detail_transition_pending = false
 		return
-	if hub_detail_panel == null or not is_instance_valid(hub_detail_panel):
+	if not is_instance_valid(hub_detail_panel):
 		hub_detail_transition_pending = false
 		return
 	_kill_hub_detail_motion_tween()
@@ -2197,8 +2042,8 @@ func _hub_detail_bubble_layout(module_id: String) -> Dictionary:
 	var offset := Vector2(0, -340)
 	if module_id == "trophy":
 		offset = Vector2(-620, -360)
-	elif HUB_MODULE_DEFS.has(module_id):
-		offset = (HUB_MODULE_DEFS[module_id] as Dictionary).get("bubble_offset", offset) as Vector2
+	elif HubRuntime.HUB_MODULE_DEFS.has(module_id):
+		offset = (HubRuntime.HUB_MODULE_DEFS[module_id] as Dictionary).get("bubble_offset", offset) as Vector2
 	var candidate_offsets := [
 		offset,
 		Vector2(0, -380),
@@ -2251,10 +2096,9 @@ func _hub_detail_avoid_rect(module_id: String, padding: float) -> Rect2:
 	return Rect2(rect_center - avoid_size * 0.5, avoid_size).grow(padding)
 
 func _hub_detail_sprite_index(module_id: String) -> int:
-	if module_id == "trophy":
-		return -1
-	if HUB_MODULE_DEFS.has(module_id):
-		return clampi(_hub_module_level(module_id), 0, int((HUB_MODULE_DEFS[module_id] as Dictionary).get("cell_count", 5)) - 1)
+	if module_id == "trophy": return -1
+	if HubRuntime.HUB_MODULE_DEFS.has(module_id):
+		return clampi(_hub_module_level(module_id), 0, int((HubRuntime.HUB_MODULE_DEFS[module_id] as Dictionary).get("cell_count", 5)) - 1)
 	return -1
 
 func _hub_detail_target(module_id: String) -> Vector2:
@@ -2263,14 +2107,7 @@ func _hub_detail_target(module_id: String) -> Vector2:
 	return HUB_FIELD_SIZE * 0.5
 
 func _hub_bubble_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = _theme_surface_color(COLOR_PANEL)
-	style.border_color = _theme_outline_color(COLOR_INK, COLOR_PANEL)
-	style.set_border_width_all(4.5)
-	style.corner_radius_top_left = 17
-	style.corner_radius_top_right = 17
-	style.corner_radius_bottom_left = 17
-	style.corner_radius_bottom_right = 17
+	var style := UiLayout.panel_style(_theme_surface_color(host.COLOR_PANEL), _theme_outline_color(host.COLOR_INK, host.COLOR_PANEL), 4.5, 17)
 	style.shadow_color = Color(0, 0, 0, 0.24)
 	style.shadow_size = 6
 	style.shadow_offset = Vector2(0, 4)
@@ -2291,8 +2128,7 @@ func _hub_sheet_image(path: String, index: int, cell_size: Vector2, display_size
 
 func _hub_sheet_texture(path: String, index: int, cell_size: Vector2) -> Texture2D:
 	var texture: Texture2D = host.visual_texture_cache._texture(path)
-	if texture == null:
-		return null
+	if texture == null: return null
 	var columns = maxi(1, int(texture.get_width() / cell_size.x))
 	var rows = maxi(1, int(texture.get_height() / cell_size.y))
 	var safe_index := clampi(index, 0, columns * rows - 1)
@@ -2319,16 +2155,14 @@ func _animate_hub_build_smoke(smoke: TextureRect, now_seconds: float, layer_inde
 		smoke.position = base_position + Vector2(sin(phase * 0.42) * 8.0, sin(phase * 0.36 + 0.8) * 6.0)
 
 func _apply_hub_build_countdown_style(countdown: HubBuildProgressBar, rect: Rect2) -> void:
-	if countdown == null:
-		return
+	if countdown == null: return
 	countdown.add_theme_font_size_override("font_size", int(clampf(rect.size.y * 0.82, 48.0, 54.0)))
 	if app_bold_font != null:
 		countdown.add_theme_font_override("font", app_bold_font)
 
 func _position_hub_build_countdown_in_smoke(module_id: String) -> void:
 	var countdown := _valid_hub_module_progress_bar(module_id)
-	if countdown == null:
-		return
+	if countdown == null: return
 	var progress_rect := _hub_module_build_progress_rect(module_id)
 	var countdown_size := progress_rect.size
 	var layers := _valid_hub_module_smoke_layers(module_id)
@@ -2366,16 +2200,14 @@ func _process_hub_modules(_delta: float) -> void:
 		_clear_hub_page_control_refs()
 	if not hub_ui_active:
 		var now_unix := _unix_now()
-		if now_unix == hub_hidden_process_unix:
-			return
+		if now_unix == hub_hidden_process_unix: return
 		hub_hidden_process_unix = now_unix
 	else:
 		hub_hidden_process_unix = -1
-	for module_id in HUB_MODULE_ORDER:
+	for module_id in HubRuntime.HUB_MODULE_ORDER:
 		var id := str(module_id)
 		var state := _ensure_hub_module_state(id)
-		if not bool(state.get("building", false)):
-			continue
+		if not bool(state.get("building", false)): continue
 		if hub_ui_active:
 			var bar := _valid_hub_module_progress_bar(id)
 			if bar != null:
@@ -2386,8 +2218,7 @@ func _process_hub_modules(_delta: float) -> void:
 			var frame_base := int(now_seconds)
 			for i in range(layers.size()):
 				var smoke := _state_object_ref(layers[i]) as TextureRect
-				if smoke == null:
-					continue
+				if smoke == null: continue
 				smoke.texture = _hub_sheet_or_visual_fallback(HUB_BUILD_SMOKE_SHEET, (frame_base + i) % HUB_BUILD_SMOKE_FRAME_COUNT, Vector2(256, 256))
 				_animate_hub_build_smoke(smoke, now_seconds, i)
 			_position_hub_build_countdown_in_smoke(id)
@@ -2426,12 +2257,9 @@ func _hub_mission_badge() -> Dictionary:
 	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(paper)
 	# The badge remains pale paper in both themes, so its ink must stay dark.
-	var label: Label = host._label_on_light_panel("", 48, COLOR_INK, HORIZONTAL_ALIGNMENT_CENTER)
+	var label: Label = host._label_on_light_panel("", 48, host.COLOR_INK, HORIZONTAL_ALIGNMENT_CENTER)
 	label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	label.offset_left = 12.0
-	label.offset_right = -12.0
-	label.offset_top = 24.0
-	label.offset_bottom = -17.0
+	UiLayout.offsets(label, 12.0, 24.0, -12.0, -17.0)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_color_override("font_outline_color", Color.WHITE)
 	label.add_theme_constant_override("outline_size", 6)
@@ -2441,16 +2269,13 @@ func _hub_mission_badge() -> Dictionary:
 	return {"root": root, "label": label}
 
 func _configure_action_card_type_badge_root(root: Control) -> void:
-	root.anchor_left = 1.0
-	root.anchor_right = 1.0
-	root.anchor_top = 0.0
-	root.anchor_bottom = 0.0
+	root.set_anchors_preset(Control.PRESET_TOP_RIGHT, true)
 	root.offset_left = ACTION_CARD_TYPE_BADGE_OFFSET_LEFT
 	root.offset_right = ACTION_CARD_TYPE_BADGE_OFFSET_RIGHT
 	root.offset_top = ACTION_CARD_TYPE_BADGE_OFFSET_TOP
 	root.offset_bottom = ACTION_CARD_TYPE_BADGE_OFFSET_BOTTOM
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.z_index = ACTION_CARD_FACE_BORDER_Z_INDEX + 8
+	root.z_index = host.ACTION_CARD_FACE_BORDER_Z_INDEX + 8
 
 func _add_action_card_type_badge_help(root: Control, title_text: String, body_text: String) -> void:
 	var popover := _action_card_type_badge_popover(title_text, body_text)
@@ -2483,22 +2308,19 @@ func _action_card_type_badge_popover(title_text: String, body_text: String) -> P
 	popover.add_to_group("action_card_type_badge_popovers")
 	popover.add_theme_stylebox_override("panel", _action_card_type_badge_popover_style())
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 14)
-	margin.add_theme_constant_override("margin_right", 14)
-	margin.add_theme_constant_override("margin_top", 11)
-	margin.add_theme_constant_override("margin_bottom", 11)
+	UiLayout.padding(margin, 14, 11, 14, 11)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	popover.add_child(margin)
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 5)
 	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_child(stack)
-	var title := _label(title_text, MIN_MOBILE_INFO_TITLE_FONT_SIZE, COLOR_INK, HORIZONTAL_ALIGNMENT_LEFT)
+	var title := _label(title_text, host.MIN_MOBILE_INFO_TITLE_FONT_SIZE, host.COLOR_INK, HORIZONTAL_ALIGNMENT_LEFT)
 	title.autowrap_mode = TextServer.AUTOWRAP_OFF
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_child(title)
-	var body := _label(body_text, host.MIN_MOBILE_HELP_FONT_SIZE, COLOR_INK, HORIZONTAL_ALIGNMENT_LEFT)
+	var body := _label(body_text, host.MIN_MOBILE_HELP_FONT_SIZE, host.COLOR_INK, HORIZONTAL_ALIGNMENT_LEFT)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.custom_minimum_size = Vector2(744, 260)
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2506,8 +2328,7 @@ func _action_card_type_badge_popover(title_text: String, body_text: String) -> P
 	return popover
 
 func _toggle_action_card_type_badge_popover(popover: Control) -> void:
-	if popover == null or not is_instance_valid(popover):
-		return
+	if not is_instance_valid(popover): return
 	var should_show := not popover.visible
 	_hide_action_card_type_badge_popovers(popover)
 	popover.visible = should_show
@@ -2527,12 +2348,12 @@ func _toggle_action_card_type_badge_popover(popover: Control) -> void:
 func _hide_action_card_type_badge_popovers(except: Control = null) -> void:
 	for raw_popover in get_tree().get_nodes_in_group("action_card_type_badge_popovers"):
 		var popover := raw_popover as Control
-		if popover != null and is_instance_valid(popover) and popover != except:
+		if is_instance_valid(popover) and popover != except:
 			popover.visible = false
 
 func _action_card_type_badge_popover_style() -> StyleBoxFlat:
-	var style := _surface_style(COLOR_PANEL, 11, 11, true)
-	style.border_color = COLOR_INK
+	var style := _surface_style(host.COLOR_PANEL, 11, 11, true)
+	style.border_color = host.COLOR_INK
 	style.border_width_left = 3.5
 	style.border_width_right = 3.5
 	style.border_width_top = 3.5
@@ -2568,11 +2389,10 @@ func _sync_hub_mission_badge(card: Dictionary, skill_id: String, action: Diction
 func _ensure_hub_mission_badge(card: Dictionary) -> Dictionary:
 	var root := card.get("mission_badge") as Control
 	var label := card.get("mission_badge_label") as Label
-	if root != null and is_instance_valid(root) and label != null and is_instance_valid(label):
+	if is_instance_valid(root) and label != null and is_instance_valid(label):
 		return {"root": root, "label": label}
 	var parent := card.get("mission_badge_parent") as Control
-	if parent == null or not is_instance_valid(parent):
-		return {}
+	if not is_instance_valid(parent): return {}
 	var badge := _hub_mission_badge()
 	parent.add_child(badge["root"] as Control)
 	card["mission_badge"] = badge["root"]
@@ -2581,24 +2401,21 @@ func _ensure_hub_mission_badge(card: Dictionary) -> Dictionary:
 
 func _play_hub_mission_badge_success(card: Dictionary) -> void:
 	var badge := card.get("mission_badge") as Control
-	if badge == null or not is_instance_valid(badge) or not badge.is_visible_in_tree():
-		return
+	if not is_instance_valid(badge) or not badge.is_visible_in_tree(): return
 	_play_hub_mission_badge_pop(card, badge, 1.16, 0.12, 0.16)
 
 func _play_hub_mission_completion_icon_ceremony(skill_id: String, action_id: String) -> void:
 	var card: Dictionary = host._reward_feedback_surface()._visible_action_feedback_card(skill_id, action_id)
 	var badge := card.get("mission_badge") as Control
 	var temporary := false
-	if badge == null or not is_instance_valid(badge) or not badge.is_visible_in_tree():
-		if card.is_empty():
-			return
+	if not is_instance_valid(badge) or not badge.is_visible_in_tree():
+		if card.is_empty(): return
 		var badge_data := _ensure_hub_mission_badge(card)
 		badge = badge_data.get("root") as Control
 		var label := badge_data.get("label") as Label
 		if label != null:
 			label.text = ""
-		if badge == null or not is_instance_valid(badge):
-			return
+		if not is_instance_valid(badge): return
 		badge.visible = true
 		temporary = true
 	_spawn_hub_mission_completion_sparkles(badge)
@@ -2620,14 +2437,13 @@ func _play_hub_mission_badge_pop(card: Dictionary, badge: Control, peak_scale: f
 
 func _spawn_hub_mission_completion_sparkles(badge: Control) -> void:
 	var parent := badge.get_parent() as Control
-	if parent == null:
-		return
+	if parent == null: return
 	var center := badge.position + badge.size * 0.5
 	for i in range(8):
 		var angle := TAU * float(i) / 8.0
 		var star := AchievementPresentation.MedalSparkleStar.new()
 		star.fill_color = Color("#ffe56b") if i % 2 == 0 else Color("#93ff9e")
-		star.outline_color = COLOR_INK
+		star.outline_color = host.COLOR_INK
 		star.size = Vector2(29, 29)
 		star.position = center - star.size * 0.5
 		star.z_index = mini(4090, badge.z_index + 6 + i)
@@ -2673,12 +2489,10 @@ func _hub_mission_summary_text() -> String:
 
 func _jump_to_hub_mission_task(mission_index := 0) -> void:
 	var mission := _hub_mission_at_index(mission_index)
-	if mission.is_empty():
-		return
+	if mission.is_empty(): return
 	var skill_id := str(mission.get("skill_id", ""))
 	var action_id := str(mission.get("action_id", ""))
-	if skill_id.is_empty() or action_id.is_empty():
-		return
+	if skill_id.is_empty() or action_id.is_empty(): return
 	_kill_hub_detail_motion_tween()
 	hub_detail_open = false
 	hub_detail_transition_pending = false
@@ -2690,13 +2504,11 @@ func _jump_to_hub_mission_task(mission_index := 0) -> void:
 func _hub_mission_at_index(mission_index: int) -> Dictionary:
 	if _hub_runtime().sync_missions():
 		save_game()
-	if mission_index < 0 or mission_index >= _hub_runtime().hub_missions.size():
-		return {}
+	if mission_index < 0 or mission_index >= _hub_runtime().hub_missions.size(): return {}
 	return _hub_runtime().hub_missions[mission_index] as Dictionary
 
 func _sync_hub_detail_mission_cards() -> void:
-	if hub_detail_missions_box == null or not is_instance_valid(hub_detail_missions_box):
-		return
+	if not is_instance_valid(hub_detail_missions_box): return
 	for child in hub_detail_missions_box.get_children():
 		hub_detail_missions_box.remove_child(child)
 		child.queue_free()
@@ -2729,7 +2541,7 @@ func _set_hub_mission_view(upgrade: bool) -> void:
 
 func _add_hub_mission_upgrade_comparison() -> void:
 	var level := _hub_module_level("mission")
-	var next_level := mini(level + 1, HUB_MODULE_MAX_LEVEL)
+	var next_level := mini(level + 1, HubRuntime.HUB_MODULE_MAX_LEVEL)
 	var grid := GridContainer.new()
 	grid.name = "MissionUpgradeComparison"
 	grid.columns = 3 if next_level > level else 2
@@ -2770,8 +2582,7 @@ func _hub_mission_detail_wait_refresh_needed() -> bool:
 		hub_mission_detail_wait_last_seconds = -1
 		return false
 	var wait := maxi(0, _hub_runtime().hub_mission_cooldown_until_unix - _unix_now())
-	if wait == hub_mission_detail_wait_last_seconds:
-		return false
+	if wait == hub_mission_detail_wait_last_seconds: return false
 	hub_mission_detail_wait_last_seconds = wait
 	return true
 
@@ -2780,10 +2591,7 @@ func _hub_mission_wait_slab(slot_index := 0) -> PanelContainer:
 	panel.custom_minimum_size = Vector2(0, 150)
 	panel.add_theme_stylebox_override("panel", _hub_mission_wait_slab_style())
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 22)
-	margin.add_theme_constant_override("margin_right", 22)
-	margin.add_theme_constant_override("margin_top", 14)
-	margin.add_theme_constant_override("margin_bottom", 14)
+	UiLayout.padding(margin, 22, 14, 22, 14)
 	panel.add_child(margin)
 
 	var row := HBoxContainer.new()
@@ -2851,10 +2659,7 @@ func _hub_mission_slab(mission: Dictionary, action: Dictionary, mission_index: i
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 17)
-	margin.add_theme_constant_override("margin_right", 17)
-	margin.add_theme_constant_override("margin_top", 6)
-	margin.add_theme_constant_override("margin_bottom", 6)
+	UiLayout.padding(margin, 17, 6, 17, 6)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(margin)
 
@@ -2931,17 +2736,11 @@ func _hub_mission_slab_style(pressed: bool, disabled := false) -> StyleBoxFlat:
 		style.bg_color = Color("#8f5b28") if not pressed else Color("#70431f")
 		style.border_color = Color.BLACK
 	style.set_border_width_all(6)
-	style.corner_radius_top_left = 10
-	style.corner_radius_top_right = 10
-	style.corner_radius_bottom_left = 10
-	style.corner_radius_bottom_right = 10
+	style.set_corner_radius_all(10)
 	style.shadow_color = Color(0, 0, 0, 0.22)
 	style.shadow_size = 3.5
 	style.shadow_offset = Vector2(0, 2.5)
-	style.content_margin_left = 9
-	style.content_margin_right = 9
-	style.content_margin_top = 7
-	style.content_margin_bottom = 7
+	UiLayout.content_margins(style, 9, 7, 9, 7)
 	return style
 
 func _hub_mission_wait_slab_style() -> StyleBoxFlat:
@@ -2952,20 +2751,18 @@ func _hub_mission_wait_slab_style() -> StyleBoxFlat:
 	return style
 
 func _set_hub_mission_upgrade_button_copy(title_text: String, cost_text: String) -> void:
-	if hub_detail_button == null or not is_instance_valid(hub_detail_button):
-		return
+	if not is_instance_valid(hub_detail_button): return
 	hub_detail_button.text = ""
 	var title := hub_detail_button.get_node_or_null("MissionUpgradeCopy/Stack/Title") as Label
-	if title != null and is_instance_valid(title):
+	if is_instance_valid(title):
 		title.text = title_text
 	var cost := hub_detail_button.get_node_or_null("MissionUpgradeCopy/Stack/Cost") as Label
-	if cost != null and is_instance_valid(cost):
+	if is_instance_valid(cost):
 		cost.text = cost_text
 		cost.visible = not cost_text.is_empty()
 
 func _on_hub_module_pressed(module_id: String) -> void:
-	if hub_build_mode or hub_detail_transition_pending:
-		return
+	if hub_build_mode or hub_detail_transition_pending: return
 	if hub_detail_open and (not host.desktop_layout.enabled() or _hub_runtime().hub_selected_module_id == module_id):
 		_close_hub_detail_popup()
 		return
@@ -2994,8 +2791,7 @@ func _apply_open_hub_detail_popup(module_id: String) -> void:
 		hub_detail_transition_pending = false
 
 func _on_hub_trophy_pressed() -> void:
-	if hub_build_mode or hub_detail_transition_pending:
-		return
+	if hub_build_mode or hub_detail_transition_pending: return
 	if hub_detail_open:
 		_close_hub_detail_popup()
 		return
@@ -3004,8 +2800,7 @@ func _on_hub_trophy_pressed() -> void:
 
 func _pop_hub_module(module_id: String) -> void:
 	var button := _valid_hub_module_button(module_id)
-	if button == null:
-		return
+	if button == null: return
 	button.pivot_offset = button.size * 0.5
 	var tween := create_tween()
 	tween.tween_property(button, "scale", Vector2(0.94, 0.94), 0.05)
@@ -3013,8 +2808,7 @@ func _pop_hub_module(module_id: String) -> void:
 	tween.tween_property(button, "scale", Vector2.ONE, 0.10)
 
 func _update_hub_detail_panel() -> void:
-	if hub_detail_panel == null or not is_instance_valid(hub_detail_panel):
-		return
+	if not is_instance_valid(hub_detail_panel): return
 	var module_id = _hub_runtime().hub_selected_module_id
 	if module_id == "trophy":
 		hub_detail_title.text = "Trophy Platform"
@@ -3029,10 +2823,10 @@ func _update_hub_detail_panel() -> void:
 			hub_detail_missions_box.visible = false
 		return
 	hub_detail_button.visible = true
-	if not HUB_MODULE_DEFS.has(module_id):
+	if not HubRuntime.HUB_MODULE_DEFS.has(module_id):
 		module_id = "pond"
 		_hub_runtime().hub_selected_module_id = module_id
-	var def := HUB_MODULE_DEFS[module_id] as Dictionary
+	var def := HubRuntime.HUB_MODULE_DEFS[module_id] as Dictionary
 	var level := _hub_module_level(module_id)
 	var building := _hub_module_building(module_id)
 	if module_id == "mission":
@@ -3055,7 +2849,7 @@ func _update_hub_detail_panel() -> void:
 	if building:
 		hub_detail_button.text = "Building..."
 		hub_detail_button.disabled = true
-	elif level >= HUB_MODULE_MAX_LEVEL:
+	elif level >= HubRuntime.HUB_MODULE_MAX_LEVEL:
 		hub_detail_button.text = "Maxed Out"
 		hub_detail_button.disabled = true
 	elif next_level_locked:
@@ -3066,9 +2860,9 @@ func _update_hub_detail_panel() -> void:
 		hub_detail_button.disabled = not _can_afford_hub_module(module_id)
 
 func _update_hub_mission_board_panel(_def: Dictionary, level: int, building: bool) -> void:
-	if hub_detail_title != null and is_instance_valid(hub_detail_title):
+	if is_instance_valid(hub_detail_title):
 		hub_detail_title.text = "Mission Board Lv %s" % level
-	if hub_detail_body != null and is_instance_valid(hub_detail_body):
+	if is_instance_valid(hub_detail_body):
 		hub_detail_body.visible = hub_mission_upgrade_view or level <= 0
 		hub_detail_body.text = "Bonuses apply to mission tasks." if hub_mission_upgrade_view else "Build the board to unlock missions."
 	for i in range(hub_mission_view_buttons.size()):
@@ -3076,22 +2870,21 @@ func _update_hub_mission_board_panel(_def: Dictionary, level: int, building: boo
 		if host.desktop_layout.enabled():
 			host.desktop_layout.style_button(hub_mission_view_buttons[i], hub_mission_upgrade_view == (i == 1))
 			host.desktop_layout.style_hub_text(hub_mission_view_buttons[i])
-	hub_mission_view_buttons[1].text = "Bonuses" if level >= HUB_MODULE_MAX_LEVEL else "Upgrade"
+	hub_mission_view_buttons[1].text = "Bonuses" if level >= HubRuntime.HUB_MODULE_MAX_LEVEL else "Upgrade"
 	_sync_hub_detail_mission_cards()
 	var next_level_locked := not _hub_module_next_level_unlocked("mission")
 	var cost_text := _hub_module_cost_text("mission")
-	if hub_detail_cost != null and is_instance_valid(hub_detail_cost):
+	if is_instance_valid(hub_detail_cost):
 		hub_detail_cost.visible = false
 		hub_detail_cost.text = ""
-	if hub_detail_button == null or not is_instance_valid(hub_detail_button):
-		return
+	if not is_instance_valid(hub_detail_button): return
 	hub_detail_button.visible = hub_mission_upgrade_view
 	var button_title := ""
 	var button_cost := cost_text
 	if building:
 		button_title = "Building..."
 		hub_detail_button.disabled = true
-	elif level >= HUB_MODULE_MAX_LEVEL:
+	elif level >= HubRuntime.HUB_MODULE_MAX_LEVEL:
 		button_title = "Maxed Out"
 		button_cost = ""
 		hub_detail_button.disabled = true
@@ -3124,7 +2917,7 @@ func _hub_module_current_bonus_text(module_id: String) -> String:
 
 func _hub_module_next_bonus_text(module_id: String) -> String:
 	var next_level := _hub_module_level(module_id) + 1
-	if next_level > HUB_MODULE_MAX_LEVEL:
+	if next_level > HubRuntime.HUB_MODULE_MAX_LEVEL:
 		return "Next: maxed."
 	if module_id == "woodcutting_totem":
 		return "Next: +%s%% collected wood." % (next_level * 10)
@@ -3132,20 +2925,20 @@ func _hub_module_next_bonus_text(module_id: String) -> String:
 		return "Next: +%s%% Fighting XP." % (next_level * 5)
 	match module_id:
 		"pond":
-			return "Next: stamina recovers %s%% faster." % GameFormatting.percent_points(float(HUB_POND_REGEN_BONUS_BY_LEVEL[next_level]) * 100.0)
+			return "Next: stamina recovers %s%% faster." % GameFormatting.percent_points(float(HubRuntime.HUB_POND_REGEN_BONUS_BY_LEVEL[next_level]) * 100.0)
 		"barn":
-			return "Next: %s%% fewer failed attempts outside Fishing." % GameFormatting.percent_points(float(HUB_BARN_FAILURE_GAP_FACTORS[next_level]) * 100.0)
+			return "Next: %s%% fewer failed attempts outside Fishing." % GameFormatting.percent_points(float(HubRuntime.HUB_BARN_FAILURE_GAP_FACTORS[next_level]) * 100.0)
 		"garden":
 			return "Next: up to %sh offline progress." % int((host.MAX_OFFLINE_SECONDS + next_level * HubRuntime.HUB_OFFLINE_SECONDS_PER_GARDEN_LEVEL) / 3600)
 		"trophy":
 			return "Next: better stolen trophy display."
 		"mission":
 			return "Next: %s mission slots, %s%% less stamina, +%s%% XP, %s%% less time, %s cooldown." % [
-				int(HUB_MISSION_SLOT_COUNT_BY_LEVEL[next_level]),
-				GameFormatting.percent_points(float(HUB_MISSION_STAMINA_REDUCTION_BY_LEVEL[next_level]) * 100.0),
-				GameFormatting.percent_points(float(HUB_MISSION_XP_BONUS_BY_LEVEL[next_level]) * 100.0),
-				GameFormatting.percent_points(float(HUB_MISSION_TIME_REDUCTION_BY_LEVEL[next_level]) * 100.0),
-				GameFormatting.duration(float(HUB_MISSION_COOLDOWN_SECONDS_BY_LEVEL[next_level]))
+				int(HubRuntime.HUB_MISSION_SLOT_COUNT_BY_LEVEL[next_level]),
+				GameFormatting.percent_points(float(HubRuntime.HUB_MISSION_STAMINA_REDUCTION_BY_LEVEL[next_level]) * 100.0),
+				GameFormatting.percent_points(float(HubRuntime.HUB_MISSION_XP_BONUS_BY_LEVEL[next_level]) * 100.0),
+				GameFormatting.percent_points(float(HubRuntime.HUB_MISSION_TIME_REDUCTION_BY_LEVEL[next_level]) * 100.0),
+				GameFormatting.duration(float(HubRuntime.HUB_MISSION_COOLDOWN_SECONDS_BY_LEVEL[next_level]))
 			]
 	return "Next: upgrade."
 
@@ -3188,14 +2981,14 @@ func _hub_module_wood_currency_name(module_id: String, level: int) -> String:
 
 func _hub_module_cost_text(module_id: String) -> String:
 	var level := _hub_module_level(module_id)
-	if level >= HUB_MODULE_MAX_LEVEL:
+	if level >= HubRuntime.HUB_MODULE_MAX_LEVEL:
 		return "Cost: maxed"
-	var costs := (HUB_MODULE_DEFS[module_id] as Dictionary).get("costs", []) as Array
+	var costs := (HubRuntime.HUB_MODULE_DEFS[module_id] as Dictionary).get("costs", []) as Array
 	var cost := int(costs[level])
 	if module_id == "pond":
 		return "Cost: %s fish" % cost
 	if module_id == "garden":
-		var fish_costs := (HUB_MODULE_DEFS[module_id] as Dictionary).get("fish_costs", []) as Array
+		var fish_costs := (HubRuntime.HUB_MODULE_DEFS[module_id] as Dictionary).get("fish_costs", []) as Array
 		return "Cost: %s %s + %s fish" % [cost, _hub_module_wood_currency_name(module_id, level), int(fish_costs[level])]
 	return "Cost: %s %s" % [cost, _hub_module_wood_currency_name(module_id, level)]
 
@@ -3206,8 +2999,7 @@ func _hub_module_next_level_unlocked(module_id: String) -> bool:
 	return _hub_runtime().module_next_level_unlocked(module_id)
 
 func _upgrade_selected_hub_module() -> void:
-	if _hub_runtime().hub_selected_module_id == "trophy":
-		return
+	if _hub_runtime().hub_selected_module_id == "trophy": return
 	_upgrade_hub_module(_hub_runtime().hub_selected_module_id)
 
 func _upgrade_hub_module(module_id: String) -> void:
@@ -3215,18 +3007,15 @@ func _upgrade_hub_module(module_id: String) -> void:
 	if bool(result.get("blocked", false)):
 		_pop_hub_module(module_id)
 		return
-	if result.is_empty():
-		return
+	if result.is_empty(): return
 	hub_detail_open = false
 	save_game()
 	host._navigation_shell()._render_screen()
 	_play_hub_module_build_spend_burst(module_id, int(result.get("spent_logs", 0)), int(result.get("spent_fish", 0)))
 
 func _play_hub_module_build_spend_burst(module_id: String, spent_logs: int, spent_fish: int) -> void:
-	if current_screen != "hub" or (spent_logs <= 0 and spent_fish <= 0):
-		return
-	if not is_inside_tree():
-		return
+	if current_screen != "hub" or (spent_logs <= 0 and spent_fish <= 0): return
+	if not is_inside_tree(): return
 	var start_global = _hub_module_spend_burst_start_global(module_id)
 	var start_local: Vector2 = host._passive_firepit_surface()._control_global_point_to_local(host, start_global)
 	var burst_specs := []
@@ -3246,8 +3035,7 @@ func _play_hub_module_build_spend_burst(module_id: String, spent_logs: int, spen
 	for raw_spec in burst_specs:
 		var spec := raw_spec as Dictionary
 		var texture: Texture2D = host.visual_texture_cache._texture(str(spec.get("path", "")))
-		if texture == null:
-			continue
+		if texture == null: continue
 		var count = int(spec.get("count", HUB_SPEND_BURST_MIN_ICONS))
 		var bias := float(spec.get("bias", 0.0))
 		for _i in range(count):
@@ -3313,16 +3101,13 @@ func _hub_offline_cap_seconds() -> int:
 func _hub_tutorial_info_button_style(pressed := false, hovered := false) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = (Color("#5a96dd") if not hovered else Color("#68a8ef")).darkened(0.08 if pressed else 0.0)
-	style.border_color = COLOR_INK
+	style.border_color = host.COLOR_INK
 	style.set_border_width_all(3.5)
 	style.corner_radius_top_left = 499.5
 	style.corner_radius_top_right = 499.5
 	style.corner_radius_bottom_left = 499.5
 	style.corner_radius_bottom_right = 499.5
-	style.content_margin_left = 0
-	style.content_margin_right = 0
-	style.content_margin_top = 0
-	style.content_margin_bottom = 2 if not pressed else 0
+	UiLayout.content_margins(style, 0, 0, 0, 2 if not pressed else 0)
 	style.shadow_color = Color(0.0, 0.0, 0.0, 0.22)
 	style.shadow_size = 3.5 if not pressed else 1.5
 	style.shadow_offset = Vector2(0, 2.5 if not pressed else 1)

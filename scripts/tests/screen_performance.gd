@@ -46,6 +46,9 @@ func run() -> void:
 	var output := FileAccess.open("res://.codex-tmp/screen-performance.json", FileAccess.WRITE)
 	output.store_string(JSON.stringify(samples, "\t"))
 	output.close()
+	await game._app_lifecycle_runtime().shutdown()
+	game.queue_free()
+	await process_frame
 	print("screen-performance-audit-ok")
 	quit(0)
 

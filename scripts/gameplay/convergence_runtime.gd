@@ -67,8 +67,7 @@ func _ensure_convergence_state(module_id: String) -> Dictionary:
 
 
 func _process_convergence_modules() -> void:
-	if not convergence_state_dirty:
-		return
+	if not convergence_state_dirty: return
 	convergence_state_dirty = false
 	for raw_module_id in host.convergence_action_ids:
 		_ensure_convergence_state(str(raw_module_id))
@@ -112,8 +111,7 @@ func _start_convergence_build(module_id: String) -> bool:
 		convergence_modules[module_id] = ready_state
 		return true
 	var state := _ensure_convergence_state(module_id)
-	if bool(state.get("built", false)):
-		return true
+	if bool(state.get("built", false)): return true
 	if bool(state.get("building", false)):
 		host._reward_feedback_surface()._set_result("%s building: %s left." % [str(action.get("name", "Shrine")), GameFormatting.countdown(_convergence_build_remaining(module_id))])
 		return false
@@ -121,8 +119,7 @@ func _start_convergence_build(module_id: String) -> bool:
 	if host.material_runtime.amount("softwood") < float(cost):
 		host._reward_feedback_surface()._set_result("%s needs %s Softwood." % [str(action.get("name", "Shrine")), cost])
 		return false
-	if not bool(host.material_runtime.spend_amount("softwood", float(cost))):
-		return false
+	if not bool(host.material_runtime.spend_amount("softwood", float(cost))): return false
 	state["building"] = true
 	state["built"] = false
 	state["build_started_unix"] = host._unix_now()
@@ -165,8 +162,7 @@ func _convergence_current_xp(module_id: String) -> int:
 	return clampi(int(round(reward)), min_xp, max_xp)
 func _complete_convergence_cycle(module_id: String) -> int:
 	var action: Dictionary = host._action_data("build", module_id)
-	if action.is_empty():
-		return 0
+	if action.is_empty(): return 0
 	var old_levels := {}
 	var completed_achievements_before: Dictionary = AchievementState.completed_public_ids_fast(host)
 	for raw_skill_id in _convergence_skill_order(action):
@@ -174,8 +170,7 @@ func _complete_convergence_cycle(module_id: String) -> int:
 	var xp_reward := _convergence_current_xp(module_id)
 	for raw_skill_id in _convergence_skill_order(action):
 		var skill_id := str(raw_skill_id)
-		if not host.skills.has(skill_id):
-			continue
+		if not host.skills.has(skill_id): continue
 		host.skills[skill_id]["xp"] = int(host.skills[skill_id].get("xp", 0)) + xp_reward
 		SkillState.recalculate_level(host, skill_id)
 	var state := _ensure_convergence_state(module_id)

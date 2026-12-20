@@ -18,6 +18,7 @@ var ingredient_flyers: Array[TextureRect]=[]
 var target_open := false
 var openness := 0.0
 var fit_pending := false
+var cycle_visible := false
 
 static func applies(action: Dictionary) -> bool:
 	var presentation: Dictionary=action.get("presentation",{})
@@ -29,6 +30,14 @@ func setup(owner) -> void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	top_clip=clip_layer("FactoryInputInventories")
 	bottom_clip=clip_layer("FactoryOutputInventory")
+	top_clip.hide()
+	bottom_clip.hide()
+	sync(stage.host.running_skill_id==str(stage.card.skill_id) and stage.host.running_action_id==str(stage.card.action_id),true)
+
+# A compact recipe needs only the input and output on its face. Construct the
+# expandable inventories once, before their first animation or restored run.
+func _ensure_inventory() -> void:
+	if not boxes.is_empty(): return
 	var recipe: Dictionary=stage.host._production_runtime().recipe(stage.card.action)
 	for id in recipe.inputs:
 		var key:=str(id)
@@ -51,9 +60,8 @@ func setup(owner) -> void:
 	# Keep the connector unbroken through the rear V recess, outside the clip.
 	output_connector.z_index=-1
 	add_child(output_connector)
-	layout()
-	sync(stage.host.running_skill_id==str(stage.card.skill_id) and stage.host.running_action_id==str(stage.card.action_id),true)
 	refresh()
+	layout()
 
 func clip_layer(node_name: String) -> Control:
 	var clip:=Control.new()
@@ -87,7 +95,9 @@ func connector(id: String) -> ColorRect:
 	return line
 
 func set_target(active: bool) -> void:
-	if active and not target_open: fit_pending=true
+	if active and not target_open:
+		_ensure_inventory()
+		fit_pending=true
 	target_open=active
 
 func sync(active: bool,instant := false) -> void:
@@ -128,6 +138,9 @@ func apply_room() -> void:
 
 func layout() -> void:
 	if not is_instance_valid(stage.input_panel): return
+	if boxes.is_empty():
+		stage._layout_recipe_boxes()
+		return
 	var width: float=stage.card.root.size.x
 	var room:=ROOM*openness
 	top_clip.position=Vector2(0,-room)
@@ -157,11 +170,11 @@ func layout() -> void:
 	stage._layout_recipe_boxes()
 
 func refresh() -> void:
+	if boxes.is_empty(): return
 	var material=stage.host._material_collection_surface()
 	for id in boxes:
 		var count: Label=instance_from_id(int(boxes[id].get_meta("amount_label_id")))
 		count.text=material._box_amount_text(str(id))
-	layout()
 
 func center_in_stage(control: Control) -> Vector2:
 	return stage.get_global_transform().affine_inverse()*control.get_global_rect().get_center()
@@ -185,15 +198,20 @@ func stamp(flyer: TextureRect,point: Vector2,t: float,alpha := 1.0) -> void:
 	flyer.show()
 
 func draw_cycle(progress: float,active: bool) -> void:
+	if boxes.is_empty(): return
+	# Reset the flyers once on exit. An idle recipe can stay mounted for hours.
+	var show_cycle := active and openness >= .98
+	if not show_cycle and not cycle_visible: return
+	cycle_visible = show_cycle
 	for flyer in ingredient_flyers: flyer.hide()
 	stage.flying_output.hide()
+	stage.transfer_active=false
 	stage.output_icon.scale=Vector2.ONE
 	for index in ingredient_flyers.size():
 		var icon:=input_control(index)
 		icon.pivot_offset=icon.size*.5
 		icon.scale=Vector2.ONE
-	if not active or openness<.98: return
-	stage.transfer_active=false
+	if not show_cycle: return
 	if progress>=INPUT_HOP_START and progress<INPUT_HOP_END:
 		for index in ingredient_flyers.size():
 			var t:=clampf(inverse_lerp(INPUT_HOP_START+index*.025,INPUT_HOP_END-.05+index*.025,progress),0,1)
@@ -221,6 +239,7 @@ func draw_transfer(t: float) -> void:
 	stamp(stage.flying_output,hop_point(start,finish,t,132),t,morph)
 
 func draw_harvest(t: float) -> void:
+	_ensure_inventory()
 	var start:=center_in_stage(stage.output_icon)
 	var target:=inventory_icon(stage.output_id)
 	var finish:=center_in_stage(target)

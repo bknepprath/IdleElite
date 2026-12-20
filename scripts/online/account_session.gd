@@ -37,8 +37,7 @@ func read_account() -> void:
 		fail("Could not check the account save. Your current game is unchanged")
 
 func received(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-	if not busy:
-		return
+	if not busy: return
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		fail("Could not check the account save. Your current game is unchanged")
 		return
@@ -150,8 +149,7 @@ func show_sign_out() -> void:
 
 func show_conflict() -> void:
 	var remote: Dictionary = online.cloud_save_last_remote_payload.duplicate(true)
-	if remote.is_empty():
-		return
+	if remote.is_empty(): return
 	var local: Dictionary = online.app._save_runtime()._save_payload(online.app._unix_now())
 	var etag: String = online.cloud_save_remote_etag
 	var stack := panel("Choose a save", "This device\n%s\n\nCloud\n%s\n\nBoth copies will be kept as backups" % [summary(local), summary(remote)])

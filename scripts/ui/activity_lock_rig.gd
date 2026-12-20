@@ -1,5 +1,7 @@
 extends Control
 
+const ModuleUiRuntime = preload("res://scripts/module_ui/runtime.gd")
+
 signal chain_moved(kind: String, intensity: float)
 signal padlock_clicked
 signal padlock_hovered
@@ -75,8 +77,7 @@ class _ActivityLockNumber extends Control:
 		var text_position := Vector2((size.x - text_size.x) * 0.5, baseline)
 		for x in range(-outline_size, outline_size + 1, 2):
 			for y in range(-outline_size, outline_size + 1, 2):
-				if x == 0 and y == 0:
-					continue
+				if x == 0 and y == 0: continue
 				var offset := Vector2(x, y)
 				if offset.length() <= float(outline_size) + 0.25:
 					draw_string(active_font, text_position + offset, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fitted, Color("#171615"))
@@ -391,8 +392,7 @@ func _apply_lock_state_visuals() -> void:
 
 
 func _play_ready_open_animation() -> void:
-	if lock_state != LOCK_STATE_READY_OPEN or not is_inside_tree():
-		return
+	if lock_state != LOCK_STATE_READY_OPEN or not is_inside_tree(): return
 	_stop_ready_open_animation(false)
 	ready_open_progress = 0.0
 	_pull_chains_from_lock(Vector2(0.0, -1.0), 10.0)
@@ -419,53 +419,42 @@ func _set_ready_open_progress(progress: float) -> void:
 
 
 static func cropped_padlock_texture(source: Texture2D) -> Texture2D:
-	if source == null:
-		return null
+	if source == null: return null
 	if DisplayServer.get_name() == "headless":
 		return _placeholder_texture_for_source(source)
 	var source_size := source.get_size()
-	if source_size.x <= PADLOCK_SOURCE_CROP_RIGHT + 1.0:
-		return source
+	if source_size.x <= PADLOCK_SOURCE_CROP_RIGHT + 1.0: return source
 	var cropped_image := cropped_padlock_hit_image(source)
-	if cropped_image == null:
-		return source
+	if cropped_image == null: return source
 	return ImageTexture.create_from_image(cropped_image)
 
 static func cropped_padlock_hit_image(source: Texture2D) -> Image:
-	if source == null:
-		return null
+	if source == null: return null
 	var image := _image_for_pixel_access(source)
-	if image == null:
-		return null
+	if image == null: return null
 	var source_size := source.get_size()
-	if source_size.x <= PADLOCK_SOURCE_CROP_RIGHT + 1.0:
-		return image
+	if source_size.x <= PADLOCK_SOURCE_CROP_RIGHT + 1.0: return image
 	var crop_width := maxi(1, int(round(source_size.x - PADLOCK_SOURCE_CROP_RIGHT)))
 	var crop_height := maxi(1, int(round(source_size.y)))
 	return image.get_region(Rect2i(Vector2i.ZERO, Vector2i(crop_width, crop_height)))
 
 static func _image_for_pixel_access(source: Texture2D) -> Image:
-	if source == null:
-		return null
+	if source == null: return null
 	var image := source.get_image()
-	if image == null or image.is_empty():
-		return null
+	if image == null or image.is_empty(): return null
 	if image.is_compressed():
 		var decompress_error := image.decompress()
-		if decompress_error != OK:
-			return null
+		if decompress_error != OK: return null
 	if image.get_format() != Image.FORMAT_RGBA8:
 		image.convert(Image.FORMAT_RGBA8)
 	return image
 
 func _alpha_mask_texture(source: Texture2D) -> Texture2D:
-	if source == null:
-		return null
+	if source == null: return null
 	if DisplayServer.get_name() == "headless":
 		return _placeholder_texture_for_source(source)
 	var image := _image_for_pixel_access(source)
-	if image == null:
-		return null
+	if image == null: return null
 	for y in range(image.get_height()):
 		for x in range(image.get_width()):
 			var pixel := image.get_pixel(x, y)
@@ -489,59 +478,30 @@ func _gui_input(event: InputEvent) -> void:
 		_on_padlock_gui_input(event)
 
 func handle_pointer_event(event: InputEvent) -> bool:
-	if lock_state in [LOCK_STATE_DROPPING, LOCK_STATE_GONE]:
+	if lock_state in [LOCK_STATE_DROPPING, LOCK_STATE_GONE]: return false
+	if ModuleUiRuntime.is_primary_button(event):
+		if (event.pressed or not pressing_lock) and not _padlock_contains_local_point(_event_local_position(event)):
+			return false
+	elif not pressing_lock or not (event is InputEventMouseMotion or event is InputEventScreenDrag):
 		return false
-	var local_position := _event_local_position(event)
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed and not _padlock_contains_local_point(local_position):
-			return false
-		if pressing_lock or _padlock_contains_local_point(local_position):
-			_on_padlock_gui_input(event)
-			return true
-	elif event is InputEventMouseMotion and pressing_lock:
-		_on_padlock_gui_input(event)
-		return true
-	elif event is InputEventScreenTouch:
-		if event.pressed and not _padlock_contains_local_point(local_position):
-			return false
-		if pressing_lock or _padlock_contains_local_point(local_position):
-			_on_padlock_gui_input(event)
-			return true
-	elif event is InputEventScreenDrag and pressing_lock:
-		_on_padlock_gui_input(event)
-		return true
-	return false
+	_on_padlock_gui_input(event)
+	return true
 
 func pointer_over_lock_event(event: InputEvent) -> bool:
-	if lock_state in [LOCK_STATE_DROPPING, LOCK_STATE_GONE]:
-		return false
-	if not (
-		event is InputEventMouseButton
-		or event is InputEventMouseMotion
-		or event is InputEventScreenTouch
-		or event is InputEventScreenDrag
-	):
-		return false
+	if lock_state in [LOCK_STATE_DROPPING, LOCK_STATE_GONE]: return false
+	if not ModuleUiRuntime.is_pointer_event(event): return false
 	return _padlock_contains_local_point(_event_local_position(event))
 
 func _event_local_position(event: InputEvent) -> Vector2:
-	if event is InputEventMouseButton:
-		return get_global_transform_with_canvas().affine_inverse() * event.global_position
-	if event is InputEventMouseMotion:
-		return get_global_transform_with_canvas().affine_inverse() * event.global_position
-	if event is InputEventScreenTouch:
-		return get_global_transform_with_canvas().affine_inverse() * event.position
-	if event is InputEventScreenDrag:
-		return get_global_transform_with_canvas().affine_inverse() * event.position
-	return get_local_mouse_position()
+	if not ModuleUiRuntime.is_pointer_event(event): return get_local_mouse_position()
+	return get_global_transform_with_canvas().affine_inverse() * ModuleUiRuntime.press_event_position(event)
 
 func _process(delta: float) -> void:
 	if size.x <= 1.0 or size.y <= 1.0:
 		set_process(false)
 		return
 	_process_padlock_hover()
-	if unlock_drop_active:
-		return
+	if unlock_drop_active: return
 	if pressing_lock and dragging_lock:
 		var target := _limit_lock_offset(pointer_position - press_position + drag_start_lock_offset)
 		var next_offset := lock_offset.lerp(target, 1.0 - exp(-30.0 * delta))
@@ -586,8 +546,7 @@ func _process_padlock_hover() -> void:
 	lock_hovered = hovered
 
 func _layout_base() -> void:
-	if size.x <= 1.0 or size.y <= 1.0:
-		return
+	if size.x <= 1.0 or size.y <= 1.0: return
 	base_lock_position = Vector2(size.x * 0.5 - PADLOCK_SIZE.x * 0.5 + base_lock_x_shift, 24.0)
 	_reset_chain_points(not _drop_motion_should_be_preserved())
 	_place_padlock(lock_offset, lock_rotation)
@@ -631,8 +590,7 @@ func _base_chain_point(side: int, index: int, offset: Vector2) -> Vector2:
 	return point
 
 func _chain_slack_amount(side: int, offset: Vector2) -> float:
-	if size.x <= 1.0:
-		return 0.0
+	if size.x <= 1.0: return 0.0
 	var pull_range := maxf(1.0, size.x * CHAIN_SLACK_PULL_RANGE_RATIO)
 	return clampf(float(side) * offset.x / pull_range, 0.0, 1.0)
 
@@ -640,8 +598,7 @@ func _chain_target_sag(side: int, outer_anchor: Vector2, inner_anchor: Vector2, 
 	var visual_sag := size.y * lerpf(0.04, 0.09, slack) + CHAIN_SLACK_SAG_PIXELS * slack
 	var rest_length := _chain_total_rest_length(side)
 	var chord := outer_anchor.distance_to(inner_anchor)
-	if rest_length <= chord + 1.0:
-		return visual_sag
+	if rest_length <= chord + 1.0: return visual_sag
 	var length_fit := _chain_sag_for_curve_length(outer_anchor, inner_anchor, rest_length)
 	return maxf(visual_sag, length_fit)
 
@@ -650,8 +607,7 @@ func _chain_total_rest_length(side: int) -> float:
 	var total := 0.0
 	for length_value in rest_lengths:
 		total += float(length_value)
-	if total > 0.0:
-		return total
+	if total > 0.0: return total
 	var outer_anchor := _outer_chain_anchor(side)
 	var inner_anchor := _lock_chain_anchor(side, Vector2.ZERO)
 	var neutral_sag := size.y * 0.04
@@ -659,8 +615,7 @@ func _chain_total_rest_length(side: int) -> float:
 
 func _chain_sag_for_curve_length(start: Vector2, end: Vector2, target_length: float) -> float:
 	var chord := start.distance_to(end)
-	if target_length <= chord + 1.0:
-		return 0.0
+	if target_length <= chord + 1.0: return 0.0
 	var high := maxf(32.0, size.y * 0.12)
 	while _chain_curve_length(start, end, high) < target_length and high < size.y * 1.5:
 		high *= 1.6
@@ -699,8 +654,7 @@ func _simulate_chains(delta: float) -> void:
 	for side in [-1, 1]:
 		var points := chain_points[side] as Array
 		var previous := chain_prev_points[side] as Array
-		if points.is_empty():
-			continue
+		if points.is_empty(): continue
 		for i in range(points.size()):
 			var point := points[i] as Vector2
 			var last := previous[i] as Vector2
@@ -752,8 +706,7 @@ func _limit_lock_offset(candidate: Vector2) -> Vector2:
 			var span := lock_anchor - outer_anchor
 			var distance := span.length()
 			var max_distance := _chain_taut_distance(side)
-			if distance <= max_distance:
-				continue
+			if distance <= max_distance: continue
 			var direction := span / maxf(distance, 0.001)
 			var clamped_anchor := outer_anchor + direction * max_distance
 			limited += clamped_anchor - lock_anchor
@@ -773,18 +726,14 @@ func _chains_settled() -> bool:
 	return true
 
 func _on_padlock_gui_input(event: InputEvent) -> void:
-	var pointer_position := _event_local_position(event)
-	self.pointer_position = pointer_position
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+	pointer_position = _event_local_position(event)
+	if ModuleUiRuntime.is_primary_button(event):
 		if event.pressed:
 			pressing_lock = true
 			dragging_lock = false
 			press_position = pointer_position
 			drag_start_lock_offset = lock_offset
-			physics_active = true
-			_wake_motion_process()
-			accept_event()
-		elif pressing_lock and not event.pressed:
+		elif pressing_lock:
 			if not dragging_lock:
 				unlock_success_click_consumed = false
 				padlock_clicked.emit()
@@ -794,56 +743,25 @@ func _on_padlock_gui_input(event: InputEvent) -> void:
 					_click_rattle_lock()
 			pressing_lock = false
 			dragging_lock = false
-			physics_active = true
-			_wake_motion_process()
-			accept_event()
-	elif event is InputEventMouseMotion and pressing_lock:
-		if dragging_lock or pointer_position.distance_to(press_position) >= LOCK_DRAG_DEADZONE:
-			var started_dragging := not dragging_lock
-			dragging_lock = true
-			physics_active = true
-			_wake_motion_process()
-			if started_dragging:
-				last_chain_sound_offset = lock_offset
-				_emit_chain_moved_if_ready(true, "drag_start")
-			accept_event()
-	elif event is InputEventScreenTouch:
-		if event.pressed:
-			pressing_lock = true
-			dragging_lock = false
-			press_position = pointer_position
-			drag_start_lock_offset = lock_offset
-			physics_active = true
-			_wake_motion_process()
-			accept_event()
-		elif pressing_lock and not event.pressed:
-			if not dragging_lock:
-				unlock_success_click_consumed = false
-				padlock_clicked.emit()
-				if unlock_success_click_consumed:
-					unlock_success_click_consumed = false
-				else:
-					_click_rattle_lock()
-			pressing_lock = false
-			dragging_lock = false
-			physics_active = true
-			_wake_motion_process()
-			accept_event()
-	elif event is InputEventScreenDrag and pressing_lock:
-		if dragging_lock or pointer_position.distance_to(press_position) >= LOCK_DRAG_DEADZONE:
-			var started_dragging := not dragging_lock
-			dragging_lock = true
-			physics_active = true
-			_wake_motion_process()
-			if started_dragging:
-				last_chain_sound_offset = lock_offset
-				_emit_chain_moved_if_ready(true, "drag_start")
-			accept_event()
+		else:
+			return
+		physics_active = true
+		_wake_motion_process()
+		accept_event()
+	elif pressing_lock and (event is InputEventMouseMotion or event is InputEventScreenDrag):
+		if not dragging_lock and pointer_position.distance_to(press_position) < LOCK_DRAG_DEADZONE: return
+		var started_dragging := not dragging_lock
+		dragging_lock = true
+		physics_active = true
+		_wake_motion_process()
+		if started_dragging:
+			last_chain_sound_offset = lock_offset
+			_emit_chain_moved_if_ready(true, "drag_start")
+		accept_event()
 
 func _emit_chain_moved_if_ready(force := false, kind := "drag") -> void:
 	var now := Time.get_ticks_msec()
-	if not force and now - last_chain_sound_msec < CHAIN_SFX_COOLDOWN_MSEC:
-		return
+	if not force and now - last_chain_sound_msec < CHAIN_SFX_COOLDOWN_MSEC: return
 	if not force and lock_offset.distance_to(last_chain_sound_offset) < CHAIN_SFX_MOVE_DISTANCE:
 		return
 	last_chain_sound_msec = now
@@ -869,8 +787,7 @@ func _pull_chains_from_lock(direction: Vector2, force: float) -> void:
 	for side in [-1, 1]:
 		var points := chain_points[side] as Array
 		var previous := chain_prev_points[side] as Array
-		if points.is_empty():
-			continue
+		if points.is_empty(): continue
 		for i in range(1, points.size()):
 			var t := float(i) / float(points.size() - 1)
 			var weight := t * t
@@ -879,26 +796,20 @@ func _pull_chains_from_lock(direction: Vector2, force: float) -> void:
 		chain_prev_points[side] = previous
 
 func _padlock_contains_local_point(point: Vector2) -> bool:
-	if lock_state == LOCK_STATE_GONE:
-		return false
-	if padlock == null:
-		return false
+	if lock_state == LOCK_STATE_GONE: return false
+	if padlock == null: return false
 	var padlock_point := padlock.get_transform().affine_inverse() * point
-	if not Rect2(Vector2.ZERO, padlock.size).has_point(padlock_point):
-		return false
+	if not Rect2(Vector2.ZERO, padlock.size).has_point(padlock_point): return false
 	if padlock_texture == null or padlock_hit_image == null or padlock_hit_image.is_empty():
 		return true
 	var texture_size := padlock_texture.get_size()
-	if texture_size.x <= 0.0 or texture_size.y <= 0.0:
-		return true
+	if texture_size.x <= 0.0 or texture_size.y <= 0.0: return true
 	var fit_scale := minf(padlock.size.x / texture_size.x, padlock.size.y / texture_size.y)
-	if fit_scale <= 0.0:
-		return false
+	if fit_scale <= 0.0: return false
 	var drawn_size := texture_size * fit_scale
 	var drawn_position := (padlock.size - drawn_size) * 0.5
 	var drawn_rect := Rect2(drawn_position, drawn_size)
-	if not drawn_rect.has_point(padlock_point):
-		return false
+	if not drawn_rect.has_point(padlock_point): return false
 	var uv := (padlock_point - drawn_position) / drawn_size
 	var sample_x := clampi(int(floor(uv.x * float(padlock_hit_image.get_width()))), 0, padlock_hit_image.get_width() - 1)
 	var sample_y := clampi(int(floor(uv.y * float(padlock_hit_image.get_height()))), 0, padlock_hit_image.get_height() - 1)
@@ -916,8 +827,7 @@ func _rattle_lock() -> void:
 	physics_active = true
 
 func _draw() -> void:
-	if lock_state == LOCK_STATE_GONE or not chain_visible:
-		return
+	if lock_state == LOCK_STATE_GONE or not chain_visible: return
 	_draw_success_pulse()
 	if not custom_chain_path_points.is_empty():
 		var render_points := []
@@ -934,11 +844,9 @@ func _draw() -> void:
 		_draw_chain_with_depth(_chain_render_links_for_side(side))
 
 func _draw_success_pulse() -> void:
-	if not unlock_drop_active or padlock_pulse_texture == null:
-		return
+	if not unlock_drop_active or padlock_pulse_texture == null: return
 	var pulse_progress := clampf(unlock_drop_progress * UNLOCK_DROP_SECONDS / (UNLOCK_POP_SECONDS * 1.85), 0.0, 1.0)
-	if pulse_progress >= 1.0:
-		return
+	if pulse_progress >= 1.0: return
 	var alpha := pow(1.0 - pulse_progress, 1.35)
 	var center := base_lock_position + lock_offset + PADLOCK_SIZE * 0.5
 	var base_grow := lerpf(5.0, 36.0, pulse_progress)
@@ -958,8 +866,7 @@ func _draw_success_pulse() -> void:
 
 func _chain_render_links_for_side(side: int) -> Array:
 	var points := chain_points[side] as Array
-	if points.is_empty():
-		return []
+	if points.is_empty(): return []
 	var render_points := []
 	if side > 0:
 		for i in range(points.size() - 1, -1, -1):
@@ -991,16 +898,14 @@ func _chain_render_links_from_points(points: Array, first_index := 0, point_coun
 	return render_links
 
 func _chain_evenly_spaced_points(points: Array, point_count: int) -> Array:
-	if point_count <= 2 or points.size() <= 2:
-		return points.duplicate()
+	if point_count <= 2 or points.size() <= 2: return points.duplicate()
 	var segment_lengths := []
 	var total_length := 0.0
 	for i in range(points.size() - 1):
 		var length := (points[i] as Vector2).distance_to(points[i + 1] as Vector2)
 		segment_lengths.append(length)
 		total_length += length
-	if total_length <= 0.001:
-		return points.duplicate()
+	if total_length <= 0.001: return points.duplicate()
 	var spaced := []
 	var segment_index := 0
 	var segment_start_length := 0.0
@@ -1050,8 +955,7 @@ func _dropped_chain_path_points(side: int) -> Array:
 
 func _dropped_chain_render_points_for_side(side: int) -> Array:
 	var points := _dropped_chain_path_points(side)
-	if side <= 0:
-		return points
+	if side <= 0: return points
 	var render_points := []
 	for i in range(points.size() - 1, -1, -1):
 		render_points.append(points[i] as Vector2)
@@ -1061,8 +965,7 @@ func _dropped_chain_render_points_for_side(side: int) -> Array:
 func _dropped_chain_render_links_for_side(side: int) -> Array:
 	var target_links := _chain_render_links_from_points(_dropped_chain_render_points_for_side(side), 100 if side > 0 else 0)
 	var start_links := drop_chain_start_links.get(side, []) as Array
-	if start_links.size() != target_links.size():
-		return target_links
+	if start_links.size() != target_links.size(): return target_links
 	var blend := smoothstep(0.0, DROP_CHAIN_CAPTURE_BLEND_END, clampf(unlock_drop_progress * 1.25, 0.0, 1.0))
 	for i in range(target_links.size()):
 		var start_link := start_links[i] as Dictionary
@@ -1097,8 +1000,7 @@ func _clear_drop_chain_start_links() -> void:
 
 func _visible_chain_path_points(side: int) -> Array:
 	var points := chain_points[side] as Array
-	if points.is_empty():
-		return []
+	if points.is_empty(): return []
 	var render_points := []
 	for raw_point in points:
 		render_points.append(raw_point as Vector2)
@@ -1132,16 +1034,14 @@ func _chain_stroke_offsets() -> Array:
 	]
 
 func _draw_interlocked_chain(render_links: Array, index := 0, fill_override := Color.TRANSPARENT, center_offset := Vector2.ZERO, size_inflate := Vector2.ZERO) -> void:
-	if index >= render_links.size():
-		return
+	if index >= render_links.size(): return
 	var link := render_links[index] as Dictionary
 	_draw_link_half(link, false, _link_front_side(link), fill_override, true, center_offset, size_inflate)
 	_draw_interlocked_chain(render_links, index + 1, fill_override, center_offset, size_inflate)
 	_draw_link_half(link, true, _link_front_side(link), fill_override, true, center_offset, size_inflate)
 
 func _draw_interlocked_chain_metal(render_links: Array, index := 0) -> void:
-	if index >= render_links.size():
-		return
+	if index >= render_links.size(): return
 	var link := render_links[index] as Dictionary
 	var front_side := _link_front_side(link)
 	_draw_link_half(link, false, front_side, CHAIN_METAL_TINT)
@@ -1288,20 +1188,16 @@ func _place_padlock(offset: Vector2, next_lock_rotation: float) -> void:
 		unlock_progress.scale = Vector2.ONE * pop_scale
 
 func _unlock_pop_scale() -> float:
-	if not unlock_drop_active:
-		return 1.0
-	if unlock_pop_progress >= 1.0:
-		return 1.0
+	if not unlock_drop_active: return 1.0
+	if unlock_pop_progress >= 1.0: return 1.0
 	var pop := pow(1.0 - unlock_pop_progress, 1.35) * 0.14
 	var settle := sin(unlock_pop_progress * PI) * 0.018
 	return 1.0 + pop - settle
 
 
 func _lock_band_open_amount() -> float:
-	if lock_state == LOCK_STATE_DROPPING:
-		return 1.0
-	if lock_state != LOCK_STATE_READY_OPEN:
-		return 0.0
+	if lock_state == LOCK_STATE_DROPPING: return 1.0
+	if lock_state != LOCK_STATE_READY_OPEN: return 0.0
 	var progress := clampf(ready_open_progress, 0.0, 1.0)
 	return progress * progress * (3.0 - 2.0 * progress)
 
@@ -1316,8 +1212,7 @@ func _active_shackle_texture() -> Texture2D:
 	return padlock_shackle_closed_texture
 
 func _unlock_pop_wiggle() -> float:
-	if not unlock_drop_active or unlock_pop_progress >= 1.0:
-		return 0.0
+	if not unlock_drop_active or unlock_pop_progress >= 1.0: return 0.0
 	var damping := pow(1.0 - unlock_pop_progress, 1.55)
 	var wave := cos(unlock_pop_progress * TAU * 1.65)
 	return wave * damping * click_shake_direction * 0.58

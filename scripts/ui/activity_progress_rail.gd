@@ -1,5 +1,8 @@
 extends Control
 
+const UiLayout = preload("res://scripts/ui/ui_layout.gd")
+const ActivityCardDepth = preload("res://scripts/ui/activity_card_depth.gd")
+const ProductionBuildingShape = preload("res://scripts/ui/production_building_shape.gd")
 class ActivityProgressOpportunityOverlay:
 	extends Control
 
@@ -19,11 +22,9 @@ class ActivityProgressOpportunityOverlay:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		if progress_rail == null or not is_instance_valid(progress_rail):
-			return
+		if not is_instance_valid(progress_rail): return
 		var rect: Rect2 = progress_rail.call("_activity_progress_track_rect")
-		if rect.size.x <= 0.0 or rect.size.y <= 0.0:
-			return
+		if rect.size.x <= 0.0 or rect.size.y <= 0.0: return
 		rect.position.y += WINDOW_VERTICAL_OUTSET
 		_draw_opportunity_windows(rect)
 		_draw_opportunity_feedback_windows(rect)
@@ -33,32 +34,23 @@ class ActivityProgressOpportunityOverlay:
 		var alpha := float(progress_rail.get("opportunity_alpha"))
 		if windows.is_empty() or alpha <= 0.01 or rect.size.x <= 0.0 or rect.size.y <= 0.0:
 			return
-		if not str(progress_rail.get("opportunity_feedback_mode")).is_empty():
-			return
+		if not str(progress_rail.get("opportunity_feedback_mode")).is_empty(): return
 		var active := bool(progress_rail.get("opportunity_active"))
 		var unavailable_blend := float(progress_rail.get("opportunity_unavailable_blend"))
-		for raw_window in windows:
-			var window := raw_window as Vector2
-			var start := clampf(window.x, 0.0, 1.0)
-			var finish := clampf(window.y, start, 1.0)
-			if finish - start <= 0.001:
-				continue
-			var outline := Color("#15120b")
-			outline.a = lerpf(0.95 if active else 0.78, 0.72, unavailable_blend) * alpha
-			var stroke := Color("#ffd84a").lerp(Color("#8b8982"), unavailable_blend)
-			stroke.a = lerpf(1.0 if active else 0.86, 0.74, unavailable_blend) * alpha
-			_draw_opportunity_window_strokes(rect, start, finish, outline, stroke, Vector2.ZERO)
+		var outline := Color("#15120b")
+		outline.a = lerpf(0.95 if active else 0.78, 0.72, unavailable_blend) * alpha
+		var stroke := Color("#ffd84a").lerp(Color("#8b8982"), unavailable_blend)
+		stroke.a = lerpf(1.0 if active else 0.86, 0.74, unavailable_blend) * alpha
+		_draw_opportunity_window_list(rect, windows, outline, stroke, Vector2.ZERO)
 
 	func _draw_opportunity_feedback_windows(rect: Rect2) -> void:
 		var feedback_mode := str(progress_rail.get("opportunity_feedback_mode"))
-		if feedback_mode.is_empty() or rect.size.x <= 0.0 or rect.size.y <= 0.0:
-			return
+		if feedback_mode.is_empty() or rect.size.x <= 0.0 or rect.size.y <= 0.0: return
 		var live_window := bool(progress_rail.get("opportunity_feedback_live_window"))
 		var windows := progress_rail.get("opportunity_windows") as Array
 		var feedback_windows := progress_rail.get("opportunity_feedback_windows") as Array
 		var draw_windows := windows if live_window and not windows.is_empty() else feedback_windows
-		if draw_windows.is_empty():
-			return
+		if draw_windows.is_empty(): return
 		var elapsed := float(progress_rail.get("opportunity_feedback_elapsed"))
 		var duration := float(progress_rail.get("opportunity_feedback_duration"))
 		var direction := float(progress_rail.get("opportunity_feedback_direction"))
@@ -77,12 +69,14 @@ class ActivityProgressOpportunityOverlay:
 		var outline := Color("#15120b")
 		outline.a = 0.96 * feedback_alpha
 		stroke.a = feedback_alpha
-		for raw_window in draw_windows:
+		_draw_opportunity_window_list(rect, draw_windows, outline, stroke, offset)
+
+	func _draw_opportunity_window_list(rect: Rect2, windows: Array, outline: Color, stroke: Color, offset: Vector2) -> void:
+		for raw_window in windows:
 			var window := raw_window as Vector2
 			var start := clampf(window.x, 0.0, 1.0)
 			var finish := clampf(window.y, start, 1.0)
-			if finish - start <= 0.001:
-				continue
+			if finish - start <= 0.001: continue
 			_draw_opportunity_window_strokes(rect, start, finish, outline, stroke, offset)
 
 	func _draw_opportunity_window_strokes(rect: Rect2, start: float, finish: float, outline: Color, stroke: Color, offset: Vector2) -> void:
@@ -100,20 +94,17 @@ class ActivityProgressOpportunityOverlay:
 		var frame := Rect2(Vector2(rect.position.x + rect.size.x * start, rect.position.y - WINDOW_VERTICAL_OUTSET) + offset,
 			Vector2(rect.size.x * (finish - start), rect.size.y + WINDOW_VERTICAL_OUTSET * 2.0))
 		var radius := int(minf(frame.size.x, frame.size.y) * WINDOW_CORNER_SHARE)
-		window_ink.draw_center = false
-		window_ink.border_color = outline
-		window_ink.set_border_width_all(WINDOW_INK_WIDTH * 2 + WINDOW_COLOR_WIDTH)
-		window_ink.set_corner_radius_all(radius)
-		window_ink.corner_detail = 12
-		window_ink.anti_aliasing = true
-		draw_style_box(window_ink, frame)
-		window_color.draw_center = false
-		window_color.border_color = stroke
-		window_color.set_border_width_all(WINDOW_COLOR_WIDTH)
-		window_color.set_corner_radius_all(maxi(0, radius - WINDOW_INK_WIDTH))
-		window_color.corner_detail = 12
-		window_color.anti_aliasing = true
-		draw_style_box(window_color, frame.grow(-WINDOW_INK_WIDTH))
+		_draw_window_frame(window_ink, frame, outline, WINDOW_INK_WIDTH * 2 + WINDOW_COLOR_WIDTH, radius)
+		_draw_window_frame(window_color, frame.grow(-WINDOW_INK_WIDTH), stroke, WINDOW_COLOR_WIDTH, maxi(0, radius - WINDOW_INK_WIDTH))
+
+	func _draw_window_frame(style: StyleBoxFlat, frame_rect: Rect2, color: Color, border_width: int, corner_radius: int) -> void:
+		style.draw_center = false
+		style.border_color = color
+		style.set_border_width_all(border_width)
+		style.set_corner_radius_all(corner_radius)
+		style.corner_detail = 12
+		style.anti_aliasing = true
+		draw_style_box(style, frame_rect)
 
 const OPPORTUNITY_WINDOW_VERTICAL_OUTSET := 11.0
 const OPPORTUNITY_WINDOW_OVERLAY_Z := 80
@@ -258,16 +249,16 @@ func _process(delta: float) -> void:
 
 func set_value(next_value: float) -> void:
 	var clamped := clampf(next_value, 0.0, 100.0)
-	if absf(value - clamped) <= 0.001:
-		return
+	if absf(value - clamped) <= 0.001: return
 	value = clamped
 	queue_redraw()
 	_queue_opportunity_overlay_redraw()
 
 func set_color_segments(next_fill_segments: Array, next_empty_segments: Array = []) -> void:
-	var normalized_fill := _normalized_color_segments(next_fill_segments)
-	var normalized_empty := _normalized_color_segments(next_empty_segments)
-	if _color_segments_equal(fill_segments, normalized_fill) and _color_segments_equal(empty_segments, normalized_empty):
+	var normalized_fill := ActivityCardDepth.normalized_color_array(next_fill_segments)
+	var normalized_empty := ActivityCardDepth.normalized_color_array(next_empty_segments)
+	if (ActivityCardDepth.color_arrays_equal(fill_segments, normalized_fill)
+			and ActivityCardDepth.color_arrays_equal(empty_segments, normalized_empty)):
 		return
 	fill_segments = normalized_fill
 	empty_segments = normalized_empty
@@ -290,13 +281,11 @@ func set_opportunity_windows(next_windows: Array[Vector2], active := false, shou
 	_queue_opportunity_overlay_redraw()
 
 func _opportunity_windows_equal(next_windows: Array[Vector2]) -> bool:
-	if opportunity_windows.size() != next_windows.size():
-		return false
+	if opportunity_windows.size() != next_windows.size(): return false
 	for i in range(opportunity_windows.size()):
 		var current_window := opportunity_windows[i] as Vector2
 		var next_window := next_windows[i] as Vector2
-		if not current_window.is_equal_approx(next_window):
-			return false
+		if not current_window.is_equal_approx(next_window): return false
 	return true
 
 func play_opportunity_feedback(success: bool, windows: Array[Vector2], live_window := false) -> void:
@@ -305,8 +294,7 @@ func play_opportunity_feedback(success: bool, windows: Array[Vector2], live_wind
 		opportunity_windows = windows.duplicate()
 	if opportunity_feedback_windows.is_empty():
 		opportunity_feedback_windows = opportunity_windows.duplicate()
-	if opportunity_feedback_windows.is_empty():
-		return
+	if opportunity_feedback_windows.is_empty(): return
 	opportunity_feedback_mode = "success" if success else "miss"
 	opportunity_feedback_elapsed = 0.0
 	opportunity_feedback_duration = 0.42 if success else 0.72
@@ -317,9 +305,7 @@ func play_opportunity_feedback(success: bool, windows: Array[Vector2], live_wind
 	_queue_opportunity_overlay_redraw()
 
 func get_opportunity_feedback_global_position(progress_pct := -1.0) -> Vector2:
-	var inset := minf(edge_inset, minf(size.x, size.y) * 0.25)
-	var lower_inset := minf(bottom_inset, maxf(0.0, size.y - top_lip_height))
-	var track_rect := Rect2(Vector2(inset, top_lip_height), Vector2(maxf(0.0, size.x - inset * 2.0), maxf(0.0, size.y - top_lip_height - inset - lower_inset)))
+	var track_rect := _activity_progress_track_rect()
 	var center_pct := 0.5
 	if not opportunity_windows.is_empty():
 		var chosen := opportunity_windows[0] as Vector2
@@ -343,15 +329,12 @@ func has_opportunity_progress(progress_pct: float) -> bool:
 		var window := raw_window as Vector2
 		var start := clampf(window.x, 0.0, 1.0)
 		var finish := clampf(window.y, start, 1.0)
-		if finish - start <= 0.001:
-			continue
-		if checked_progress >= start and checked_progress <= finish:
-			return true
+		if finish - start <= 0.001: continue
+		if checked_progress >= start and checked_progress <= finish: return true
 	return false
 
 func _draw() -> void:
-	if size.x <= 1.0 or size.y <= 1.0:
-		return
+	if size.x <= 1.0 or size.y <= 1.0: return
 	if bottom_shape == "wide_u":
 		_draw_wide_u_progress()
 		return
@@ -405,7 +388,9 @@ func _draw_production_progress() -> void:
 		if finish > start: _draw_production_segment(fills[index], start, finish, edge_inset)
 
 func _draw_production_segment(color: Color, start: float, finish: float, inset: float) -> void:
-	var polygon := _production_band_polygon(start, finish, inset)
+	_draw_filled_polygon(color, _production_band_polygon(start, finish, inset))
+
+func _draw_filled_polygon(color: Color, polygon: PackedVector2Array) -> void:
 	if polygon.size() < 3: return
 	draw_colored_polygon(polygon, color)
 	polygon.append(polygon[0])
@@ -422,12 +407,12 @@ func _production_full_band_polygon(inset: float) -> PackedVector2Array:
 	var lower := PackedVector2Array()
 	if size.x <= 1.0: return points
 	var samples: Array[float] = [0.0, 1.0]
-	var shape = preload("res://scripts/ui/production_building_shape.gd")
 	var min_x := edge_inset+inset
 	var max_x := size.x-edge_inset-inset
-	var inner_half: float = shape.NOTCH_HALF_WIDTH+shape.PROGRESS_BAND_HEIGHT*(sqrt(2.0)-1.0)
-	for position_x in [size.x*0.5-inner_half,size.x*0.5-shape.NOTCH_HALF_WIDTH, size.x*0.5, size.x*0.5+shape.NOTCH_HALF_WIDTH,size.x*0.5+inner_half]:
-		var special: float = (position_x-min_x)/(max_x-min_x)
+	var half_notch := ProductionBuildingShape.NOTCH_HALF_WIDTH
+	var inner_half := half_notch + ProductionBuildingShape.PROGRESS_BAND_HEIGHT * (sqrt(2.0) - 1.0)
+	for offset in [-inner_half, -half_notch, 0.0, half_notch, inner_half]:
+		var special: float = (size.x * 0.5 + offset - min_x) / (max_x - min_x)
 		if special > 0.0 and special < 1.0: samples.append(special)
 	for index in range(1, 192): samples.append(float(index)/192.0)
 	samples.sort()
@@ -441,23 +426,25 @@ func _production_full_band_polygon(inset: float) -> PackedVector2Array:
 	return points
 
 func _production_band_bounds(x: float, inset := 0.0) -> Vector2:
-	var shape = preload("res://scripts/ui/production_building_shape.gd")
-	var bottom: float = size.y-edge_inset-shape.NOTCH_DEPTH*maxf(0.0, 1.0-absf(x-size.x*0.5)/shape.NOTCH_HALF_WIDTH)
+	var center_distance := absf(x - size.x * 0.5)
+	var notch := maxf(0.0, 1.0 - center_distance / ProductionBuildingShape.NOTCH_HALF_WIDTH)
+	var bottom := size.y - edge_inset - ProductionBuildingShape.NOTCH_DEPTH * notch
 	# Offset the angled edges along their normals, not vertically. A 44px
 	# vertical band would read only 31px thick on the 45-degree notch.
-	var inner_depth: float = shape.NOTCH_DEPTH+shape.PROGRESS_BAND_HEIGHT*(sqrt(2.0)-1.0)
-	var top: float = size.y-edge_inset-shape.PROGRESS_BAND_HEIGHT-maxf(0.0,inner_depth-absf(x-size.x*.5))
+	var band := ProductionBuildingShape.PROGRESS_BAND_HEIGHT
+	var inner_depth := ProductionBuildingShape.NOTCH_DEPTH + band * (sqrt(2.0) - 1.0)
+	var top := size.y - edge_inset - band - maxf(0.0, inner_depth - center_distance)
 	var radius := maxf(0.0, bottom_radius-edge_inset)
 	var edge := minf(x-edge_inset, size.x-edge_inset-x)
 	if edge < radius:
 		bottom = minf(bottom, size.y-edge_inset-radius+sqrt(maxf(0.0,radius*radius-pow(radius-edge,2))))
 	return Vector2(top+inset, bottom-inset)
 
-func _draw_bottom_round_style(rect: Rect2, color: Color, radius: float) -> void:
+func _draw_bottom_round_style(rect: Rect2, color: Color, radius: float, round_right := true) -> void:
 	var style := StyleBoxFlat.new()
 	style.bg_color = color
 	style.corner_radius_bottom_left = int(round(radius))
-	style.corner_radius_bottom_right = int(round(radius))
+	style.corner_radius_bottom_right = int(round(radius)) if round_right else 0
 	style.anti_aliasing = true
 	style.anti_aliasing_size = 1.5
 	draw_style_box(style, rect)
@@ -465,12 +452,10 @@ func _draw_bottom_round_style(rect: Rect2, color: Color, radius: float) -> void:
 func _activity_progress_track_rect() -> Rect2:
 	var inset := minf(edge_inset, minf(size.x, size.y) * 0.25)
 	var lower_inset := minf(bottom_inset, maxf(0.0, size.y - top_lip_height))
-	var track_rect := Rect2(Vector2(inset, top_lip_height), Vector2(maxf(0.0, size.x - inset * 2.0), maxf(0.0, size.y - top_lip_height - inset - lower_inset)))
-	track_rect.position.y = top_lip_height
-	return track_rect
+	return Rect2(Vector2(inset, top_lip_height), Vector2(maxf(0.0, size.x - inset * 2.0), maxf(0.0, size.y - top_lip_height - inset - lower_inset)))
 
 func _ensure_opportunity_overlay() -> void:
-	if opportunity_overlay != null and is_instance_valid(opportunity_overlay):
+	if is_instance_valid(opportunity_overlay):
 		_layout_opportunity_overlay()
 		return
 	opportunity_overlay = ActivityProgressOpportunityOverlay.new()
@@ -482,19 +467,15 @@ func _ensure_opportunity_overlay() -> void:
 	_layout_opportunity_overlay()
 
 func _layout_opportunity_overlay() -> void:
-	if opportunity_overlay == null or not is_instance_valid(opportunity_overlay):
-		return
+	if not is_instance_valid(opportunity_overlay): return
 	opportunity_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	opportunity_overlay.offset_left = 0.0
-	opportunity_overlay.offset_right = 0.0
-	opportunity_overlay.offset_top = -OPPORTUNITY_WINDOW_VERTICAL_OUTSET
-	opportunity_overlay.offset_bottom = OPPORTUNITY_WINDOW_VERTICAL_OUTSET
+	UiLayout.offsets(opportunity_overlay, 0.0, -OPPORTUNITY_WINDOW_VERTICAL_OUTSET, 0.0, OPPORTUNITY_WINDOW_VERTICAL_OUTSET)
 
 func _opportunity_overlay_needed() -> bool:
 	return opportunity_alpha > 0.01 or opportunity_target_alpha > 0.01 or not opportunity_feedback_mode.is_empty() or not opportunity_feedback_windows.is_empty()
 
 func _queue_opportunity_overlay_redraw() -> void:
-	if opportunity_overlay == null or not is_instance_valid(opportunity_overlay):
+	if not is_instance_valid(opportunity_overlay):
 		if _opportunity_overlay_needed():
 			_ensure_opportunity_overlay()
 		else:
@@ -504,21 +485,25 @@ func _queue_opportunity_overlay_redraw() -> void:
 
 func _draw_bottom_round_fill(rect: Rect2, color: Color, fill_pct: float) -> void:
 	var pct := clampf(fill_pct, 0.0, 1.0)
-	if pct <= 0.0 or rect.size.x <= 0.0 or rect.size.y <= 0.0:
+	if pct <= 0.0 or rect.size.x <= 0.0 or rect.size.y <= 0.0: return
+	# Use the track's own antialiased corner while the fill ends in the
+	# straight portion. Only a partially filled corner needs clipping.
+	var r := maxf(0.0, bottom_radius - edge_inset)
+	var width := rect.size.x * pct
+	if width >= r and width <= rect.size.x - r:
+		_draw_bottom_round_style(Rect2(rect.position, Vector2(width, rect.size.y)), color, r, false)
 		return
 	_draw_bottom_round_segment(rect, color, 0.0, pct)
 
 func _draw_bottom_round_segments(rect: Rect2, colors: Array[Color], fill_pct: float) -> void:
 	var pct := clampf(fill_pct, 0.0, 1.0)
-	if pct <= 0.0 or colors.is_empty() or rect.size.x <= 0.0 or rect.size.y <= 0.0:
-		return
+	if pct <= 0.0 or colors.is_empty() or rect.size.x <= 0.0 or rect.size.y <= 0.0: return
 	var count := colors.size()
 	for index in range(count):
 		var start := float(index) / float(count)
 		var finish := float(index + 1) / float(count)
 		var visible_finish := minf(finish, pct)
-		if visible_finish <= start:
-			continue
+		if visible_finish <= start: continue
 		_draw_bottom_round_segment(
 			rect,
 			colors[index] as Color,
@@ -528,71 +513,27 @@ func _draw_bottom_round_segments(rect: Rect2, colors: Array[Color], fill_pct: fl
 
 func _draw_round_fill(rect: Rect2, color: Color, fill_pct: float) -> void:
 	var pct := clampf(fill_pct, 0.0, 1.0)
-	if pct <= 0.0 or rect.size.x <= 0.0 or rect.size.y <= 0.0:
-		return
+	if pct <= 0.0 or rect.size.x <= 0.0 or rect.size.y <= 0.0: return
 	_draw_round_segment(rect, color, 0.0, pct)
 
 func _draw_round_segment(rect: Rect2, color: Color, start_pct: float, finish_pct: float) -> void:
 	var start := clampf(start_pct, 0.0, 1.0)
 	var finish := clampf(finish_pct, 0.0, 1.0)
-	if finish <= start or rect.size.x <= 0.0 or rect.size.y <= 0.0:
-		return
-	var row_count := _rounded_fill_row_count(rect)
-	var row_height := rect.size.y / float(row_count)
-	var raw_start_x := rect.position.x + rect.size.x * start
-	var raw_finish_x := rect.position.x + rect.size.x * finish
+	if finish <= start or rect.size.x <= 0.0 or rect.size.y <= 0.0: return
 	var radius := minf(bottom_radius, minf(rect.size.x, rect.size.y) * 0.5)
-	var top_center_y := rect.position.y + radius
-	var bottom_center_y := rect.end.y - radius
-	for i in range(row_count):
-		var y := rect.position.y + (float(i) + 0.5) * row_height
-		var left_clip := rect.position.x
-		var right_clip := rect.end.x
-		if radius > 0.0 and y < top_center_y:
-			var top_dy := top_center_y - y
-			var top_inset := radius - sqrt(maxf(0.0, radius * radius - top_dy * top_dy))
-			left_clip += top_inset
-			right_clip -= top_inset
-		elif radius > 0.0 and y > bottom_center_y:
-			var bottom_dy := y - bottom_center_y
-			var bottom_inset := radius - sqrt(maxf(0.0, radius * radius - bottom_dy * bottom_dy))
-			left_clip += bottom_inset
-			right_clip -= bottom_inset
-		var line_left := maxf(left_clip, raw_start_x)
-		var line_right := minf(right_clip, raw_finish_x)
-		if line_right <= line_left:
-			continue
-		draw_line(Vector2(line_left, y), Vector2(line_right, y), color, row_height + 1.0, false)
+	ActivityCardDepth.draw_rounded_rect_scanlines(self, rect,
+			rect.position.x + rect.size.x * start, rect.position.x + rect.size.x * finish,
+			color, radius, _rounded_fill_row_count(rect))
 
 func _draw_bottom_round_segment(rect: Rect2, color: Color, start_pct: float, finish_pct: float, offset_x := 0.0) -> void:
 	var start := clampf(start_pct, 0.0, 1.0)
 	var finish := clampf(finish_pct, 0.0, 1.0)
-	if finish <= start or rect.size.x <= 0.0 or rect.size.y <= 0.0:
-		return
-	var row_count := _rounded_fill_row_count(rect)
-	var row_height := rect.size.y / float(row_count)
-	var raw_start_x := rect.position.x + rect.size.x * start + offset_x
-	var raw_finish_x := rect.position.x + rect.size.x * finish + offset_x
-	var radius := minf(bottom_radius, rect.size.x * 0.5)
-	var corner_center_y := rect.end.y - radius
-	for i in range(row_count):
-		var y := rect.position.y + (float(i) + 0.5) * row_height
-		var row_progress := clampf((y - rect.position.y) / maxf(1.0, rect.size.y), 0.0, 1.0)
-		var u_side_trim := rect.size.x * 0.18 * maxf(0.0, row_progress - 0.50) / 0.50 if bottom_shape == "wide_u" else 0.0
-		var left_clip := rect.position.x
-		var right_clip := rect.end.x
-		if radius > 0.0 and y >= corner_center_y:
-			var dy := y - corner_center_y
-			var corner_inset := radius - sqrt(maxf(0.0, radius * radius - dy * dy))
-			left_clip += corner_inset
-			right_clip -= corner_inset
-		left_clip += u_side_trim
-		right_clip -= u_side_trim
-		var line_left := maxf(left_clip, raw_start_x)
-		var line_right := minf(right_clip, raw_finish_x)
-		if line_right <= line_left:
-			continue
-		draw_line(Vector2(line_left, y), Vector2(line_right, y), color, row_height + 1.0, false)
+	if finish <= start or rect.size.x <= 0.0 or rect.size.y <= 0.0: return
+	var radius := minf(maxf(0.0, bottom_radius - edge_inset), rect.size.x * 0.5)
+	var trim_ratio := 0.18 if bottom_shape == "wide_u" else 0.0
+	ActivityCardDepth.draw_rounded_rect_scanlines(self, rect,
+			rect.position.x + rect.size.x * start + offset_x, rect.position.x + rect.size.x * finish + offset_x,
+			color, radius, _rounded_fill_row_count(rect), false, Vector2.ZERO, trim_ratio)
 
 func _draw_wide_u_progress() -> void:
 	var fill_pct := clampf(value / 100.0, 0.0, 1.0)
@@ -604,11 +545,7 @@ func _draw_wide_u_progress() -> void:
 		_draw_wide_u_progress_segment(fill_color, 0.0, fill_pct, width)
 
 func _draw_wide_u_progress_segment(color: Color, start_pct: float, finish_pct: float, stroke_width: float) -> void:
-	var polygon := _wide_u_band_polygon(start_pct, finish_pct, stroke_width)
-	if polygon.size() >= 3:
-		draw_colored_polygon(polygon, color)
-		polygon.append(polygon[0])
-		draw_polyline(polygon, color, 1.0, true)
+	_draw_filled_polygon(color, _wide_u_band_polygon(start_pct, finish_pct, stroke_width))
 
 func _wide_u_band_polygon(start_pct: float, finish_pct: float, stroke_width: float) -> PackedVector2Array:
 	_ensure_contour_path()
@@ -642,10 +579,9 @@ func _ensure_contour_path() -> void:
 	contour_path.clear()
 	contour_distances.clear()
 	if bottom_shape == "production_v":
-		var shape = preload("res://scripts/ui/production_building_shape.gd")
-		var half_band: float = shape.PROGRESS_BAND_HEIGHT * 0.5
+		var half_band: float = ProductionBuildingShape.PROGRESS_BAND_HEIGHT * 0.5
 		var centre_y: float = size.y - edge_inset - half_band
-		var half_notch: float = shape.NOTCH_HALF_WIDTH + half_band * (sqrt(2.0)-1.0)
+		var half_notch: float = ProductionBuildingShape.NOTCH_HALF_WIDTH + half_band * (sqrt(2.0)-1.0)
 		contour_path = PackedVector2Array([
 			Vector2(edge_inset, centre_y), Vector2(size.x*.5-half_notch, centre_y),
 			Vector2(size.x*.5, centre_y-half_notch),
@@ -721,11 +657,9 @@ func _wide_u_progress_band_bounds(pct: float, stroke_width: float) -> Vector2:
 	var base_bottom := lerpf(side_bottom, size.y, curve_weight * curve_weight)
 	var rounded_bottom := base_bottom
 	var corner_radius := minf(bottom_radius, size.x * 0.5)
-	if x < corner_radius:
-		var corner_x := x - corner_radius
-		rounded_bottom = side_bottom - corner_radius + sqrt(maxf(0.0, corner_radius * corner_radius - corner_x * corner_x))
-	elif x > size.x - corner_radius:
-		var corner_x := x - (size.x - corner_radius)
+	var edge_distance := minf(x, size.x - x)
+	if edge_distance < corner_radius:
+		var corner_x := edge_distance - corner_radius
 		rounded_bottom = side_bottom - corner_radius + sqrt(maxf(0.0, corner_radius * corner_radius - corner_x * corner_x))
 	return Vector2(base_bottom - outer_width + layer_inset, rounded_bottom - layer_inset)
 
@@ -737,32 +671,8 @@ func _wide_u_progress_point(pct: float, stroke_width: float) -> Vector2:
 func _rounded_fill_row_count(rect: Rect2) -> int:
 	return maxi(6, mini(ROUNDED_FILL_ROWS, int(ceil(rect.size.y / 4.0))))
 
-func _normalized_color_segments(colors: Array) -> Array[Color]:
-	var normalized: Array[Color] = []
-	for raw_color in colors:
-		if raw_color is Color:
-			normalized.append(raw_color as Color)
-	return normalized
-
-func _color_segments_equal(current: Array[Color], next: Array[Color]) -> bool:
-	if current.size() != next.size():
-		return false
-	for index in range(current.size()):
-		if not (current[index] as Color).is_equal_approx(next[index] as Color):
-			return false
-	return true
-
 func _bottom_round_row_clip(rect: Rect2, y: float) -> Vector2:
-	var left_clip := rect.position.x
-	var right_clip := rect.end.x
-	var radius := minf(bottom_radius, rect.size.x * 0.5)
-	var corner_center_y := rect.end.y - radius
-	if radius > 0.0 and y >= corner_center_y:
-		var dy := y - corner_center_y
-		var corner_inset := radius - sqrt(maxf(0.0, radius * radius - dy * dy))
-		left_clip += corner_inset
-		right_clip -= corner_inset
-	return Vector2(left_clip, right_clip)
-
+	var inset := ActivityCardDepth.rounded_rect_row_inset(rect, y, minf(bottom_radius, rect.size.x * 0.5), false)
+	return Vector2(rect.position.x + inset, rect.end.x - inset)
 
 

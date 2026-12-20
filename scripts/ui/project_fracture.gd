@@ -1,6 +1,8 @@
 extends Control
 
 # All visible damage and debris are ImageGen sprites. This node only moves them.
+const ProjectBreak := preload("res://scripts/ui/project_break.gd")
+var broken := false
 var material_id := "timber"
 var stage := 0
 var age := 1.0
@@ -9,12 +11,13 @@ var frames: Array[Texture2D] = []
 var chip_texture: Texture2D
 var cover: TextureRect
 
-func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_process(false)
+func setup(material_name: String, texture_cache) -> void:
+	material_id = material_name
+	# The panel synchronizes its damage before entering the tree. Resolve
+	# the atlas first so that the initial stage uses the real frame count.
 	if material_id in ["timber", "stone"]:
 		# Original generated broad slabs, each with a fixed authored atlas cell.
-		var sheet: Texture2D = load("res://assets/content/ui/project-%s-states.png" % material_id)
+		var sheet: Texture2D = texture_cache._texture("res://assets/content/ui/project-%s-states.png" % material_id)
 		for index in range(3):
 			var frame := AtlasTexture.new()
 			frame.atlas = sheet
@@ -22,8 +25,13 @@ func _ready() -> void:
 			frames.append(frame)
 	else:
 		for index in range(4):
-			frames.append(load("res://assets/content/ui/project-damage-%s-%d.png" % [material_id, index]))
-	chip_texture = load("res://assets/content/ui/project-chip-%s.png" % material_id)
+			frames.append(texture_cache._texture("res://assets/content/ui/project-damage-%s-%d.png" % [material_id, index]))
+	chip_texture = texture_cache._texture("res://assets/content/ui/project-chip-%s.png" % material_id)
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_process(false)
 	cover = TextureRect.new()
 	cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	cover.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -56,6 +64,24 @@ func set_stage(next: int, animate: bool) -> void:
 			sprite.position = origin - sprite.pivot_offset
 			chips.append({"sprite": sprite, "origin": sprite.position, "velocity": Vector2(side * (65 + (i % 3) * 28), -125 - (i % 3) * 35), "spin": side * (2.0 + i % 3)})
 	set_process(age < 0.7)
+
+func break_open(game, skill: String, from_right: bool) -> void:
+	if broken: return
+	broken = true
+	_clear_chips()
+	cover.hide()
+	set_process(false)
+	if not is_visible_in_tree(): return
+	# Debris outlives its slot and the scroll mask during a page rebuild.
+	var origin := get_global_rect().get_center()
+	var ancestor := get_parent()
+	while ancestor is Control:
+		if ancestor.clip_contents and not ancestor.get_global_rect().has_point(origin): return
+		ancestor = ancestor.get_parent()
+	var debris := ProjectBreak.new()
+	game.add_child(debris)
+	debris.global_transform = get_global_transform()
+	debris.setup(frames.back(), _art_rect(), material_id, from_right, chip_texture, skill)
 
 func last_stage() -> int:
 	return maxi(1, frames.size() - 1)

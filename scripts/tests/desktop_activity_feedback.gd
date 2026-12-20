@@ -91,7 +91,7 @@ func check_progress(skill: String, action: String) -> void:
 	if card.is_empty(): return
 	await click(card.button.get_global_rect().get_center(), true)
 	check(game.running_action_id == action, action + " starts through UI")
-	var surface = game._skill_swipe_activity_surface()
+	var surface = game.activity_card_surface
 	# Reproduce a cycle reset followed by an instant refresh, as on resume.
 	game.action_progress = 0.96
 	surface._update_action_card_run_feedback(card, skill, true, 0.016, true)

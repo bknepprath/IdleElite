@@ -77,6 +77,9 @@ func _run() -> void:
 	await _assert_fishing_page_switch_press_feedback_for_both_buttons()
 	await _assert_action_tap_after_page_switch_stays_on_target_skill()
 
+	await scene._app_lifecycle_runtime().shutdown()
+	scene.queue_free()
+	await process_frame
 	if failures.is_empty():
 		print("accidental-navigation-release-ok")
 		quit(0)
@@ -197,7 +200,7 @@ func _assert_fishing_page_switch_press_feedback_for_both_buttons() -> void:
 			_fail("fishing-to-%s page switch press still falls through to the expensive fishing button scan" % target_skill)
 			continue
 		scene.call("_input", press)
-		var depressed_value = scene.call("_skill_swipe_activity_surface").get("depressed_activity_shell_buttons")
+		var depressed_value = scene.get("activity_card_feedback").get("depressed_activity_shell_buttons")
 		var depressed := {}
 		if depressed_value is Dictionary:
 			depressed = depressed_value as Dictionary
@@ -211,7 +214,7 @@ func _assert_fishing_page_switch_press_feedback_for_both_buttons() -> void:
 			_fail("fishing-to-%s page switch shell was not depressed immediately" % target_skill)
 		scene.call("_input", _mouse_event(position, false))
 		await process_frame
-		depressed_value = scene.call("_skill_swipe_activity_surface").get("depressed_activity_shell_buttons")
+		depressed_value = scene.get("activity_card_feedback").get("depressed_activity_shell_buttons")
 		depressed = {}
 		if depressed_value is Dictionary:
 			depressed = depressed_value as Dictionary
@@ -403,6 +406,7 @@ func _fail(message: String) -> void:
         if ($LASTEXITCODE -ne 0) {
             throw "Accidental navigation release regression failed with exit code $LASTEXITCODE."
         }
+        Assert-NoUnexpectedGodotErrors $output "accidental navigation release" -RequireCleanShutdown
         Assert-True (($output -join "`n") -match 'accidental-navigation-release-ok') "Accidental navigation release regression did not report success."
     }
     finally {

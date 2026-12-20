@@ -70,6 +70,9 @@ func _run() -> void:
 	await _check_top_pin_does_not_render_pinned_shelf(scene)
 	await _check_pin_unpin_preserves_mid_scroll(scene)
 	await _check_multiple_pins_can_scroll_to_bottom_clearance(scene)
+	await scene._app_lifecycle_runtime().shutdown()
+	scene.queue_free()
+	await process_frame
 
 	if failures.is_empty():
 		print("pinned-scroll-anchor-ok")

@@ -1,8 +1,10 @@
 extends "res://scripts/production/stage.gd"
 
-const TOP_ROOM := 260.0
-const BOTTOM_ROOM := 340.0
-const OUTPUT_SIZE := Vector2(380,244)
+const CollectionSurface = preload("res://scripts/ui/material_collection_surface.gd")
+const BOX_SIZE := CollectionSurface.MAT_COLLECTION_MODULE_SIZE
+const CONNECTOR := CollectionSurface.MAT_COLLECTION_CONNECTOR_HEIGHT
+const TOP_ROOM := BOX_SIZE.y + CONNECTOR
+const BOTTOM_ROOM := CollectionSurface.MAT_COLLECTION_AREA_HEIGHT
 var input_root: Control
 var input_box: Control
 var bottle_toggle: Button
@@ -39,35 +41,17 @@ func setup_honey() -> void:
 	for child in lower_root.get_children():
 		if child is ColorRect: child.queue_free()
 	for id in lower_boxes:
-		var box: Control = lower_boxes[id]
-		box.custom_minimum_size = OUTPUT_SIZE
-		box.size = OUTPUT_SIZE
-		var icon: TextureRect = instance_from_id(int(box.get_meta("icon_id")))
-		icon.custom_minimum_size = Vector2(80,80)
 		output_lines[id] = make_line(lower_root)
 	input_root = Control.new()
 	input_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(input_root)
-	input_box = surface._mat_collection_module("empty-bottle", "", "", true)
-	input_box.custom_minimum_size = Vector2(330,244)
-	input_box.size = input_box.custom_minimum_size
+	input_box = surface._mat_collection_module("empty-bottle")
 	input_root.add_child(input_box)
 	var title: Label = instance_from_id(int(input_box.get_meta("name_label_id")))
 	title.text = "Bottles"
 	input_line = make_line(input_root)
-	var bottle_row := HBoxContainer.new()
-	bottle_row.position = Vector2(344,84)
-	bottle_row.size = Vector2(306,76)
-	input_root.add_child(bottle_row)
-	bottle_toggle = button("Bottle: Off", func(): host._production_runtime().state.bottling = not host._production_runtime().state.bottling, bottle_row)
-	bottle_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var use_row := HBoxContainer.new()
-	use_row.position = Vector2(0,264)
-	use_row.size = Vector2(380,76)
-	lower_root.add_child(use_row)
-	use_toggle = button("Use: Off", func(): host._production_runtime().state.use_bottled_honey = not host._production_runtime().state.use_bottled_honey, use_row)
-	use_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	use_toggle.set_meta("honey_row", use_row)
+	bottle_toggle = add_inventory_toggle(input_box, "Bottle: Off", func(): host._production_runtime().state.bottling = not host._production_runtime().state.bottling)
+	use_toggle = add_inventory_toggle(lower_boxes["bottled-honey"], "Use: Off", func(): host._production_runtime().state.use_bottled_honey = not host._production_runtime().state.use_bottled_honey)
 	for toggle in [bottle_toggle, use_toggle]:
 		toggle.toggle_mode = true
 		for state_name in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
@@ -77,6 +61,29 @@ func setup_honey() -> void:
 			resource_badge = child
 			break
 	sync_honey_inventory(host.running_skill_id == card.skill_id and host.running_action_id == card.action_id, true)
+
+func add_inventory_toggle(box: Control, text: String, callback: Callable) -> Button:
+	var icon: TextureRect = instance_from_id(int(box.get_meta("icon_id")))
+	var amount: Label = instance_from_id(int(box.get_meta("amount_label_id")))
+	var stack: VBoxContainer = icon.get_parent()
+	# Keep the shared square, artwork size and text styles. Sharing one row
+	# between icon and count leaves room for the requested control inside it.
+	var inventory_row := HBoxContainer.new()
+	inventory_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	inventory_row.add_theme_constant_override("separation", 10)
+	inventory_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_child(inventory_row)
+	icon.reparent(inventory_row)
+	amount.reparent(inventory_row)
+	amount.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	amount.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	stack.add_theme_constant_override("separation", 10)
+	var toggle_row := HBoxContainer.new()
+	toggle_row.z_index = 310
+	stack.add_child(toggle_row)
+	var toggle := button(text, callback, toggle_row)
+	toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return toggle
 
 func make_line(parent: Control) -> ColorRect:
 	var line := ColorRect.new()
@@ -88,10 +95,18 @@ func make_line(parent: Control) -> ColorRect:
 
 func sync_honey_inventory(active: bool, instant := false) -> void:
 	var next_access: bool = host._production_runtime().bottles_available()
-	if next_access != access: fit_pending = true
+	# Mounting an already unlocked shelf while scrolling must never center it.
+	# Only a newly opened, running hive may request a reveal.
+	if instant or not active: fit_pending = false
+	elif next_access != access: fit_pending = true
 	access = next_access
-	var next_open := active or access
-	if next_open and not target_open: fit_pending = true
+	# The pinned list has its own active shelf. Never expand its duplicate.
+	var suppressed := bool(card.get("page_copy_suppresses_collection_modules", false))
+	if suppressed:
+		open_amount = 0.0
+		fit_pending = false
+	var next_open := not suppressed and (active or access)
+	if not instant and active and next_open and not target_open: fit_pending = true
 	target_open = next_open
 	if instant: open_amount = 1.0 if target_open else 0.0
 	refresh_controls()
@@ -128,44 +143,43 @@ func refresh_controls() -> void:
 func apply_honey_layout() -> void:
 	var width: float = card.root.size.x
 	var top: float = TOP_ROOM * open_amount if access else 0.0
-	var bottom: float = (BOTTOM_ROOM if access else 280.0) * open_amount
+	var bottom: float = BOTTOM_ROOM * open_amount
 	card.factory_inventory_top_room = top
 	card.mat_room = top + bottom
 	card.root.position.y = top
 	host._skill_detail_surface()._apply_activity_slot_height(card)
-	input_root.position = Vector2((width-650)*.5, -top)
+	input_root.position = Vector2((width-BOX_SIZE.x)*.5, -top)
 	input_root.visible = access and open_amount > 0
 	input_root.modulate.a = open_amount
-	input_line.position = Vector2(162,244)
-	input_line.size = Vector2(6,16)
+	input_line.position = Vector2(BOX_SIZE.x*.5-3,BOX_SIZE.y)
+	input_line.size = Vector2(6,CONNECTOR)
 	lower_root.position = Vector2(0,card.root.custom_minimum_size.y)
 	lower_root.size = Vector2(width,bottom)
 	lower_root.visible = open_amount > 0
 	lower_root.modulate.a = open_amount
 	lower_root.scale = Vector2.ONE
 	card.mat_collection.visible = target_open
-	var total: float = OUTPUT_SIZE.x*2+24 if access else OUTPUT_SIZE.x
+	var gap: float = CollectionSurface.MAT_COLLECTION_MODULE_GAP
+	var total: float = BOX_SIZE.x*2+gap if access else BOX_SIZE.x
 	var index := 0
 	for id in ["honey","bottled-honey"]:
 		var box: Control = lower_boxes[id]
 		box.visible = access or id == "honey"
-		box.position = Vector2((width-total)*.5+index*(OUTPUT_SIZE.x+24),16)
+		box.position = Vector2((width-total)*.5+index*(BOX_SIZE.x+gap),CONNECTOR)
 		var line: ColorRect = output_lines[id]
 		line.visible = box.visible
-		line.position = Vector2(box.position.x+OUTPUT_SIZE.x*.5-3,0)
-		line.size = Vector2(6,18)
+		line.position = Vector2(box.position.x+BOX_SIZE.x*.5-3,0)
+		line.size = Vector2(6,CONNECTOR+2)
 		index += 1
-	var use_row: Control = use_toggle.get_meta("honey_row")
-	use_row.position.x = lower_boxes["bottled-honey"].position.x
-	use_row.visible = access
 
 func fit_into_view() -> void:
 	if host.current_screen != "skill" or host.selected_skill_id != card.skill_id: return
-	var scroll: ScrollContainer = host.detail_actions_scroll
+	var scroll: MobileScrollContainer = host.detail_actions_scroll
+	if not is_instance_valid(scroll) or not scroll.is_ancestor_of(self) or not is_visible_in_tree(): return
+	if scroll.drag_tracking or scroll.drag_scrolling or absf(scroll.velocity) > 1.0 or scroll.has_meta("tier_fold"): return
 	var top: float = card.root.global_position.y - float(card.factory_inventory_top_room)
 	var height: float = card.root.custom_minimum_size.y + float(card.mat_room)
 	var minimum: float = scroll.global_position.y + 8
 	var maximum: float = host._current_canvas_size().y - host._reward_feedback_surface()._reward_float_reserved_bottom() - 8 - height
 	var desired := clampf(top, minimum, maxf(minimum, maximum))
-	scroll.scroll_vertical += roundi(top-desired)
-	scroll.set("drag_scroll_position",float(scroll.scroll_vertical))
+	if absf(top - desired) >= 1.0: scroll.scroll_to_vertical(scroll.scroll_vertical + roundi(top - desired), 0.22)

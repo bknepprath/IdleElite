@@ -24,7 +24,7 @@ Store master: close-up faceless cyan-blue rounded figure hugging an orange jack-
 
 ## Removal contract
 
-Set seasonal_events.halloween-2026.enabled to false, or set ends_at_unix to the approved UTC deadline. Zero means no scheduled deadline during local iteration. Do not ship with an unspecified end date. Event entries never become permanent progression prerequisites. Keep the small candy/save compatibility code and its shared sheet while players have leftovers. Preserve retired unlock and construction keys so the atomic-save regression guard does not reject legitimate saves after removal. Candy and permanent earned XP are not deleted.
+Set first_day and last_day in seasonal_events.halloween-2026 to 20261031. The activity, doorstep and greeting expire automatically at local midnight starting November 1. Both dates are required. Setting enabled to false also disables the event. Event entries never become permanent progression prerequisites. Keep the small candy/save compatibility code and its shared sheet while players have leftovers. Preserve retired unlock and construction keys so the atomic-save regression guard does not reject legitimate saves after removal. Candy and permanent earned XP are not deleted.
 
 ## Validation
 

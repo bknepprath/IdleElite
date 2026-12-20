@@ -2,7 +2,6 @@ class ActionArtTextureRect:
 	extends TextureRect
 
 
-
 	static var shared_mask_shader: Shader
 
 	var use_mask_material := false
@@ -29,14 +28,15 @@ class ActionArtTextureRect:
 	func _ready() -> void:
 		if use_mask_material:
 			_ensure_mask_material()
+			# Cached cards can acquire a shader before they have a layout.
+			_update_mask_params()
 
 	func _notification(what: int) -> void:
 		if use_mask_material and what == NOTIFICATION_RESIZED:
 			_update_mask_params()
 
 	func set_mask_material_enabled(enabled: bool) -> void:
-		if use_mask_material == enabled:
-			return
+		if use_mask_material == enabled: return
 		use_mask_material = enabled
 		mask_shader_params_initialized = false
 		if not use_mask_material:
@@ -64,8 +64,7 @@ class ActionArtTextureRect:
 		shader_material.set_shader_parameter("texture_region", Vector4(region.position.x, region.position.y, region.size.x, region.size.y))
 
 	func set_paint_recolor_effect(enabled: bool) -> void:
-		if paint_effect_enabled == enabled:
-			return
+		if paint_effect_enabled == enabled: return
 		paint_effect_enabled = enabled
 		if paint_effect_enabled:
 			use_mask_material = true
@@ -105,8 +104,7 @@ class ActionArtTextureRect:
 		_update_paint_effect_params()
 
 	func _ensure_mask_material() -> void:
-		if material != null:
-			return
+		if material != null: return
 		if shared_mask_shader == null:
 			shared_mask_shader = Shader.new()
 			shared_mask_shader.code = """
@@ -205,8 +203,7 @@ class ActionArtTextureRect:
 
 	func _update_mask_params() -> void:
 		var shader_material := material as ShaderMaterial
-		if shader_material == null:
-			return
+		if shader_material == null: return
 		if (
 			mask_shader_params_initialized
 			and mask_shader_params_size.is_equal_approx(size)
@@ -222,8 +219,7 @@ class ActionArtTextureRect:
 
 	func _update_paint_effect_params() -> void:
 		var shader_material := material as ShaderMaterial
-		if shader_material == null:
-			return
+		if shader_material == null: return
 		shader_material.set_shader_parameter("paint_recolor_enabled", paint_effect_enabled)
 		shader_material.set_shader_parameter("paint_progress", paint_effect_progress)
 		shader_material.set_shader_parameter("paint_color", paint_effect_color)
@@ -235,7 +231,6 @@ class ActionArtTextureRect:
 
 class ActionArtAnimationRect:
 	extends ActionArtTextureRect
-
 
 
 	var atlas_texture: Texture2D
@@ -353,8 +348,7 @@ class ActionArtAnimationRect:
 
 
 	func set_playing(next_playing: bool) -> void:
-		if animation_playing == next_playing:
-			return
+		if animation_playing == next_playing: return
 		animation_playing = next_playing
 		if animation_playing and effect_random_scenario and not frame_textures.is_empty():
 			effect_scenario_index = randi() % frame_textures.size()
@@ -373,8 +367,7 @@ class ActionArtAnimationRect:
 
 
 	func set_action_progress(progress: float) -> void:
-		if not progress_synced or not animation_playing:
-			return
+		if not progress_synced or not animation_playing: return
 		effect_last_progress = clampf(progress, 0.0, 1.0)
 		_apply_progress_frame(effect_last_progress)
 		_apply_effect_state(effect_last_progress)
@@ -382,8 +375,7 @@ class ActionArtAnimationRect:
 
 
 	func _process(delta: float) -> void:
-		if not animation_playing:
-			return
+		if not animation_playing: return
 		var safe_delta := maxf(0.0, delta)
 		effect_elapsed += safe_delta
 		if not frame_sequence.is_empty() and not frame_textures.is_empty() and not progress_synced and not effect_random_scenario:
@@ -400,14 +392,12 @@ class ActionArtAnimationRect:
 
 
 	func _current_duration() -> float:
-		if frame_durations.is_empty():
-			return 0.1
+		if frame_durations.is_empty(): return 0.1
 		return frame_durations[clampi(sequence_index, 0, frame_durations.size() - 1)]
 
 
 	func _apply_sequence_frame(next_sequence_index: int) -> void:
-		if frame_sequence.is_empty() or frame_textures.is_empty():
-			return
+		if frame_sequence.is_empty() or frame_textures.is_empty(): return
 		sequence_index = clampi(next_sequence_index, 0, frame_sequence.size() - 1)
 		var frame_index := frame_sequence[sequence_index]
 		effect_scenario_index = frame_index
@@ -416,8 +406,7 @@ class ActionArtAnimationRect:
 
 
 	func _apply_scenario_frame(frame_index: int) -> void:
-		if frame_textures.is_empty():
-			return
+		if frame_textures.is_empty(): return
 		effect_scenario_index = clampi(frame_index, 0, frame_textures.size() - 1)
 		sequence_index = _sequence_index_for_frame(effect_scenario_index)
 		texture = frame_textures[effect_scenario_index]
@@ -425,8 +414,7 @@ class ActionArtAnimationRect:
 
 
 	func _apply_progress_frame(progress: float) -> void:
-		if frame_sequence.is_empty() or frame_textures.is_empty():
-			return
+		if frame_sequence.is_empty() or frame_textures.is_empty(): return
 		var total_duration := 0.0
 		for duration in frame_durations:
 			total_duration += maxf(0.016, float(duration))
@@ -447,8 +435,7 @@ class ActionArtAnimationRect:
 		if effect_name == "frame_overlay":
 			_apply_frame_overlay(progress)
 			return
-		if effect_name != "paint_recolor":
-			return
+		if effect_name != "paint_recolor": return
 		if effect_scenario_palettes.is_empty():
 			var from_color := _effect_from_color_for_step()
 			var to_color := _effect_color_for_step()
@@ -463,30 +450,26 @@ class ActionArtAnimationRect:
 
 
 	func _current_effect_palette() -> Array[Color]:
-		if effect_scenario_palettes.is_empty():
-			return effect_colors
+		if effect_scenario_palettes.is_empty(): return effect_colors
 		var index := clampi(effect_scenario_index, 0, effect_scenario_palettes.size() - 1)
 		return effect_scenario_palettes[index] as Array[Color]
 
 
 	func _sequence_index_for_frame(frame_index: int) -> int:
 		for index in range(frame_sequence.size()):
-			if frame_sequence[index] == frame_index:
-				return index
+			if frame_sequence[index] == frame_index: return index
 		return clampi(frame_index, 0, maxi(0, frame_sequence.size() - 1))
 
 
 	func _effect_color_for_step() -> Color:
-		if effect_colors.is_empty():
-			return Color.WHITE
+		if effect_colors.is_empty(): return Color.WHITE
 		var cycle_length := effect_paint_seconds + effect_hold_seconds
 		var index := int(floor(effect_elapsed / cycle_length)) % effect_colors.size()
 		return effect_colors[index]
 
 
 	func _effect_from_color_for_step() -> Color:
-		if effect_colors.is_empty():
-			return Color.WHITE
+		if effect_colors.is_empty(): return Color.WHITE
 		var cycle_length := effect_paint_seconds + effect_hold_seconds
 		var index := int(floor(effect_elapsed / cycle_length)) % effect_colors.size()
 		if index <= 0:
@@ -496,8 +479,7 @@ class ActionArtAnimationRect:
 
 	func _stepped_paint_progress() -> float:
 		var cycle_length := effect_paint_seconds + effect_hold_seconds
-		if cycle_length <= 0.0:
-			return 1.0
+		if cycle_length <= 0.0: return 1.0
 		var local_elapsed := fposmod(effect_elapsed, cycle_length)
 		if local_elapsed <= effect_paint_seconds:
 			var t := clampf(local_elapsed / effect_paint_seconds, 0.0, 1.0)
@@ -575,7 +557,7 @@ const ACTION_ART_CORNER_ICON_EDGE_OVERLAP := 30.0
 const ACTION_ART_CORNER_ICON_LIST_STEP := 52.0
 const ACTION_ART_CORNER_ICON_STROKE_PIXELS := 7.0
 
-static func image(action: Dictionary, texture_or_fallback: Callable, visual_fallback: Callable, headless: bool) -> ActionArtTextureRect:
+static func image(action: Dictionary, texture_or_fallback: Callable, visual_fallback: Callable, headless: bool, art_size := ACTION_ART_SIZE) -> ActionArtTextureRect:
 	var path := str(action.get("art", ""))
 	var animation := action.get("art_animation", {}) as Dictionary
 	var node: ActionArtTextureRect = ActionArtAnimationRect.new() if not animation.is_empty() else ActionArtTextureRect.new()
@@ -601,7 +583,6 @@ static func image(action: Dictionary, texture_or_fallback: Callable, visual_fall
 				animation.get("effects", {})
 			)
 	node.set_art_framing(action.get("art_framing", {}))
-	var art_size := display_size(action)
 	node.custom_minimum_size = art_size
 	node.size = art_size
 	node.position = display_offset(action)
@@ -612,8 +593,7 @@ static func image(action: Dictionary, texture_or_fallback: Callable, visual_fall
 
 
 static func add_corner_badges(art_panel: Control, resource_icon_paths: Array, special_type_icon_path: String, texture_or_fallback: Callable) -> void:
-	if art_panel == null or not is_instance_valid(art_panel):
-		return
+	if not is_instance_valid(art_panel): return
 	art_panel.clip_contents = false
 	for index in resource_icon_paths.size():
 		art_panel.add_child(corner_badge(str(resource_icon_paths[index]), false, index, texture_or_fallback))
@@ -664,11 +644,9 @@ static func resource_icon_paths(action: Dictionary, action_mat_reward_defs: Call
 		var icon_path := str(mat_icon_path.call(str(reward.get("id", ""))))
 		if not icon_path.is_empty() and not icon_paths.has(icon_path):
 			icon_paths.append(icon_path)
-	if not icon_paths.is_empty():
-		return icon_paths
+	if not icon_paths.is_empty(): return icon_paths
 	var raw_resource_rewards = action.get("resource_rewards", {})
-	if typeof(raw_resource_rewards) != TYPE_DICTIONARY:
-		return icon_paths
+	if typeof(raw_resource_rewards) != TYPE_DICTIONARY: return icon_paths
 	var resource_rewards := raw_resource_rewards as Dictionary
 	if int(resource_rewards.get("logs_max", resource_rewards.get("logs_min", resource_rewards.get("logs", 0)))) > 0:
 		icon_paths.append(str(mat_icon_path.call(str(temporary_event_log_reward_mat_id.call()))))
@@ -676,8 +654,7 @@ static func resource_icon_paths(action: Dictionary, action_mat_reward_defs: Call
 
 
 static func special_type_icon_path(action: Dictionary, is_event_action: Callable) -> String:
-	if bool(is_event_action.call(action)):
-		return EVENT_HOURGLASS_BADGE
+	if bool(is_event_action.call(action)): return EVENT_HOURGLASS_BADGE
 	return ""
 
 

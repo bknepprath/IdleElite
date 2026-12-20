@@ -73,6 +73,7 @@ func _run() -> void:
 	print("skill-swipe-fresh-save refresh_wanted_mid_drag=%s" % refresh_wanted_mid_drag)
 	if failures.is_empty():
 		print("skill-swipe-fresh-save-ok")
+	await scene._app_lifecycle_runtime().shutdown()
 	scene.queue_free()
 	await _frames(2)
 	if failures.is_empty():

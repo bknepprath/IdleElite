@@ -65,7 +65,14 @@ const HEIST_DEFS := [
 	}
 ]
 
+signal street_changed(event: Dictionary)
+
+const Street = preload("res://scripts/thieving/street.gd")
+
 var host
+var street := Street.new()
+var early_jail_cap := 8
+var jail_cap_cycles := 4
 var action_jail_immunity_levels := 5
 var trophies := {}
 var action_jails := {}
@@ -78,10 +85,46 @@ func _init(host_ref = null) -> void:
 
 
 func reset() -> void:
+	street.reset()
 	trophies.clear()
 	action_jails.clear()
 	pending_trophy_reward_float.clear()
 	last_action_jail_process_unix = 0
+
+
+func street_running() -> bool:
+	return host.running_skill_id == "thieving" and host.running_action_id == Street.ACTION
+
+
+func tap_street_prop(id: String) -> bool:
+	if host.queue_selection_mode or host.current_screen != "skill" or not street.can_target(id): return false
+	if host._material_collection_surface().berry_mode_card_tap_handled("thieving", Street.ACTION): return true
+	if not street_running():
+		if not host._action_runtime()._start_action_from_card_tap("thieving", Street.ACTION): return false
+		if not street_running(): return false
+	if street.loose(id):
+		_resolve_street(street.pull(id), true)
+	else:
+		street.choose(id)
+		street_changed.emit({"target": id, "selected": true})
+	host._save_runtime()._mark_save_dirty("street")
+	return true
+
+
+func advance_street(feedback: bool, berry_used := false) -> Array:
+	return _resolve_street(street.advance(berry_used), feedback)
+
+
+# Exactly one path pays both an automatic steal and a player's early pull.
+# Skill and medal XP are awarded by the standard action cycle only.
+func _resolve_street(event: Dictionary, feedback: bool) -> Array:
+	var awarded := []
+	var key: String = host._action_key("thieving", Street.ACTION) if feedback else ""
+	for item: String in event.rewards:
+		var amount: float = host.material_runtime.collect_amount(item, float(event.rewards[item]), key)
+		if amount > 0.0: awarded.append({"id": item, "amount": amount})
+	if feedback: street_changed.emit(event)
+	return awarded
 
 
 func visible_heists_for_render() -> Array:
@@ -96,12 +139,10 @@ func visible_heists_for_render() -> Array:
 	for i in range(HEIST_DEFS.size()):
 		var heist := HEIST_DEFS[i] as Dictionary
 		var heist_id := str(heist.get("id", ""))
-		if _skill_level() < int(heist.get("unlock", 1)):
-			continue
+		if _skill_level() < int(heist.get("unlock", 1)): continue
 		if i > 0 and not trophy_stolen(str((HEIST_DEFS[i - 1] as Dictionary).get("id", ""))):
 			continue
-		if trophy_stolen(heist_id) and heist_id != pending_heist_id:
-			continue
+		if trophy_stolen(heist_id) and heist_id != pending_heist_id: continue
 		visible_heists.append(heist)
 	return visible_heists
 
@@ -110,15 +151,12 @@ func heist_preceding_action(heist: Dictionary) -> Dictionary:
 	var heist_unlock := int(heist.get("unlock", 1))
 	var best_action := {}
 	var best_unlock := -1
-	if host == null:
-		return best_action
+	if host == null: return best_action
 	for raw_action in host.actions_by_skill.get("thieving", []):
 		var action := raw_action as Dictionary
-		if action.is_empty():
-			continue
+		if action.is_empty(): continue
 		var action_unlock := int(action.get("unlock", 1))
-		if action_unlock >= heist_unlock:
-			continue
+		if action_unlock >= heist_unlock: continue
 		if action_unlock >= best_unlock:
 			best_action = action
 			best_unlock = action_unlock
@@ -126,37 +164,30 @@ func heist_preceding_action(heist: Dictionary) -> Dictionary:
 
 
 func heist_revealed_by_action_unlock(skill_id: String, action: Dictionary) -> String:
-	if skill_id != "thieving" or action.is_empty():
-		return ""
+	if skill_id != "thieving" or action.is_empty(): return ""
 	var action_id := str(action.get("id", ""))
-	if action_id.is_empty():
-		return ""
+	if action_id.is_empty(): return ""
 	for i in range(HEIST_DEFS.size()):
 		var heist := HEIST_DEFS[i] as Dictionary
 		var heist_id := str(heist.get("id", ""))
-		if heist_id.is_empty() or trophy_stolen(heist_id):
-			continue
-		if _skill_level() < int(heist.get("unlock", 1)):
-			continue
+		if heist_id.is_empty() or trophy_stolen(heist_id): continue
+		if _skill_level() < int(heist.get("unlock", 1)): continue
 		if i > 0 and not trophy_stolen(str((HEIST_DEFS[i - 1] as Dictionary).get("id", ""))):
 			continue
 		var preceding_action := heist_preceding_action(heist)
-		if str(preceding_action.get("id", "")) == action_id:
-			return heist_id
+		if str(preceding_action.get("id", "")) == action_id: return heist_id
 	return ""
 
 
 func heist_def(heist_id: String) -> Dictionary:
 	for raw_heist in HEIST_DEFS:
 		var heist := raw_heist as Dictionary
-		if str(heist.get("id", "")) == heist_id:
-			return heist
+		if str(heist.get("id", "")) == heist_id: return heist
 	return {}
 
 
 func ensure_trophy_state(heist_id: String) -> Dictionary:
-	if heist_id.is_empty():
-		return {}
+	if heist_id.is_empty(): return {}
 	if not trophies.has(heist_id) or typeof(trophies[heist_id]) != TYPE_DICTIONARY:
 		trophies[heist_id] = {"stolen": false, "cooldown_until_unix": 0}
 	var state := trophies[heist_id] as Dictionary
@@ -214,14 +245,12 @@ func _skill_level() -> int:
 
 static func normalized_trophies(loaded_trophies: Variant, heist_def: Callable, accept_legacy_bool := false) -> Dictionary:
 	var normalized := {}
-	if typeof(loaded_trophies) != TYPE_DICTIONARY:
-		return normalized
+	if typeof(loaded_trophies) != TYPE_DICTIONARY: return normalized
 	var source := loaded_trophies as Dictionary
 	for raw_trophy_id in source.keys():
 		var trophy_id := str(raw_trophy_id)
 		var trophy_def := heist_def.call(trophy_id) as Dictionary
-		if trophy_def.is_empty():
-			continue
+		if trophy_def.is_empty(): continue
 		var raw_trophy_state = source.get(raw_trophy_id, {})
 		if typeof(raw_trophy_state) == TYPE_DICTIONARY:
 			var state := raw_trophy_state as Dictionary
@@ -242,21 +271,18 @@ static func normalized_action_jails(
 	accept_legacy_scalar := false
 ) -> Dictionary:
 	var normalized := {}
-	if typeof(loaded_jails) != TYPE_DICTIONARY:
-		return normalized
+	if typeof(loaded_jails) != TYPE_DICTIONARY: return normalized
 	var source := loaded_jails as Dictionary
 	for raw_action_id in source.keys():
 		var action_id := str(canonical_action_id.call("thieving", str(raw_action_id)))
 		var action := action_data.call("thieving", action_id) as Dictionary
-		if action_id.is_empty() or action.is_empty():
-			continue
+		if action_id.is_empty() or action.is_empty(): continue
 		var raw_state = source.get(raw_action_id, {})
 		var cooldown_until := 0
 		var resume_when_free := false
 		if typeof(raw_state) == TYPE_DICTIONARY:
 			var state := raw_state as Dictionary
-			if state.has("show_bars") and not bool(state.get("show_bars", true)):
-				continue
+			if state.has("show_bars") and not bool(state.get("show_bars", true)): continue
 			cooldown_until = maxi(0, int(state.get("cooldown_until_unix", 0)))
 			resume_when_free = bool(state.get("resume_when_free", false))
 		elif accept_legacy_scalar:
@@ -265,8 +291,7 @@ static func normalized_action_jails(
 			continue
 		# A finished jail still owes its action a resume. Keep it until the game
 		# has put the action back to work.
-		if cooldown_until <= now and not resume_when_free:
-			continue
+		if cooldown_until <= now and not resume_when_free: continue
 		normalized[action_id] = {
 			"cooldown_until_unix": cooldown_until,
 			"resume_when_free": resume_when_free

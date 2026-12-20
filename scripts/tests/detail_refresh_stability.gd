@@ -37,23 +37,19 @@ func _run() -> void:
 	check(game.current_screen == "skill" and game.selected_skill_id == "thieving", "Thieving reached through menu")
 	var detail = game._skill_detail_surface()
 	print("refresh-fixture ids=", detail.detail_rendered_action_ids, " all_mounted=", detail._detail_lazy_all_mounted())
-	check(detail.detail_rendered_action_ids.has("tier:thieving:1"), "Fixture includes the tier-one banner")
+	check(not detail.detail_rendered_action_ids.has("tier:thieving:1"), "An incomplete tier must not show its banner")
 	check(detail._detail_lazy_all_mounted(), "Fixture exercises the refresh check after all entries mount")
 	check(not game._activity_unlock_runtime()._is_action_unlocked("thieving", game._action_data("thieving", "sneak-past-tip-jar")), "Level-two activity remains locked")
 	await detail._scroll_to_activity_card("sneak-past-tip-jar", false, true)
 	await settle(0.8)
 	var initial_stack_id: int = detail._detail_actions_stack().get_instance_id()
 	var initial_card_id: int = detail.detail_action_card_nodes["sneak-past-tip-jar"].get_instance_id()
-	var banner: Control = _tier_banner(detail)
-	check(banner != null, "Tier banner is mounted")
-	var initial_banner_id: int = banner.get_instance_id()
 	await capture("thieving-before")
 	for i in range(12):
 		await settle(0.25)
 		check(detail._detail_actions_stack().get_instance_id() == initial_stack_id, "Idle Thieving keeps its page instance at sample %s" % i)
 		check(not detail._skill_detail_needs_action_list_refresh(), "Unchanged Thieving needs no refresh at sample %s" % i)
 		check(detail.detail_action_card_nodes["sneak-past-tip-jar"].get_instance_id() == initial_card_id, "Lock card is not recreated at sample %s" % i)
-		check(_tier_banner(detail).get_instance_id() == initial_banner_id, "Tier banner is not recreated at sample %s" % i)
 		if i == 1:
 			await capture("thieving-during")
 	await capture("thieving-settled")
@@ -69,6 +65,14 @@ func _run() -> void:
 		var locked_id: String = unlocks._first_locked_action_id("thieving")
 		if locked_id.is_empty():
 			break
+		# Completing an unlock project is separate from setting the activity flag.
+		var action: Dictionary = game._action_data("thieving", locked_id)
+		var project: Dictionary = action.get("unlock_project", {})
+		if not project.is_empty():
+			var work := {}
+			for step in project.steps: work[str(step.id)] = int(step.target)
+			if project.has("cost"): work.materials = 1
+			game._project_runtime().work[str(project.id)] = work
 		unlocks._mark_action_manually_unlocked("thieving", locked_id)
 		var next_id: String = unlocks._first_locked_action_id("thieving")
 		var next_action: Dictionary = game._action_data("thieving", next_id)
@@ -85,6 +89,22 @@ func _run() -> void:
 		if not failures.is_empty():
 			break
 	await settle(1.0)
+	# All permanent first-tier activities must be revealed before the banner exists.
+	print("refresh-after-unlocks ids=", detail.detail_rendered_action_ids)
+	for item in detail.detail_lazy_plan:
+		if str(item.get("track_id", "")) == "tier:thieving:1":
+			await detail._restore_detail_actions_scroll(int(item.y))
+			await settle(0.8)
+			break
+	check(detail.detail_rendered_action_ids.has("tier:thieving:1"), "Completed tier preview includes the banner")
+	var banner: Control = _tier_banner(detail)
+	check(banner != null, "Tier banner is mounted")
+	if banner != null:
+		var initial_banner_id := banner.get_instance_id()
+		for i in range(12):
+			await settle(0.25)
+			var current := _tier_banner(detail)
+			check(is_instance_valid(current) and current.get_instance_id() == initial_banner_id, "Tier banner is not recreated at sample %s" % i)
 	var footer := _navigation_footer(detail)
 	check(footer != null, "Navigation remains after the complete unlock sequence")
 	if footer != null:
@@ -94,6 +114,7 @@ func _run() -> void:
 		_check_list_order(detail, "scrolled to navigation")
 		await capture("thieving-navigation-after-unlocks")
 	print("detail-refresh-stability failures=", failures)
+	await game._app_lifecycle_runtime().shutdown()
 	game.queue_free()
 	await process_frame
 	quit(0 if failures.is_empty() else 1)

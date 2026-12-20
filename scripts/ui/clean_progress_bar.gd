@@ -16,8 +16,7 @@ var depth_shadow_color := Color(0.05, 0.04, 0.03, 0.22)
 
 func set_value(next_value: float) -> void:
 	var clamped := clampf(next_value, 0.0, 100.0)
-	if value_initialized and absf(value - clamped) <= 0.001:
-		return
+	if value_initialized and absf(value - clamped) <= 0.001: return
 	value_initialized = true
 	value = clamped
 	queue_redraw()
@@ -30,8 +29,7 @@ func _draw() -> void:
 	_draw_progress_face(rect)
 
 func _draw_depth_bar(rect: Rect2) -> void:
-	if rect.size.x <= 1.0 or rect.size.y <= 1.0:
-		return
+	if rect.size.x <= 1.0 or rect.size.y <= 1.0: return
 	var depth := Vector2(
 		minf(depth_offset.x, maxf(0.0, rect.size.x * 0.12)),
 		minf(depth_offset.y, maxf(0.0, rect.size.y * 0.32))

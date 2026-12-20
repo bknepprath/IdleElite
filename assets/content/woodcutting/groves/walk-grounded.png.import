@@ -3,20 +3,22 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b31icotd1bfa8"
-path="res://.godot/imported/walk-grounded.png-e89e7207115533d03a841c835b533360.ctex"
+path.bptc="res://.godot/imported/walk-grounded.png-e89e7207115533d03a841c835b533360.bptc.ctex"
+path.astc="res://.godot/imported/walk-grounded.png-e89e7207115533d03a841c835b533360.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/content/woodcutting/groves/walk-grounded.png"
-dest_files=["res://.godot/imported/walk-grounded.png-e89e7207115533d03a841c835b533360.ctex"]
+dest_files=["res://.godot/imported/walk-grounded.png-e89e7207115533d03a841c835b533360.bptc.ctex", "res://.godot/imported/walk-grounded.png-e89e7207115533d03a841c835b533360.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

@@ -184,6 +184,9 @@ func _run() -> void:
 		return
 
 	print("honey-stamina-regen-ok honey_only=%.4f stacked=%.4f honey_after_spend=%.4f color=%s" % [honey_only_bank, stacked_bank, scene.material_runtime.amount("honey"), str(circle.get("theme_color"))])
+	await scene._app_lifecycle_runtime().shutdown()
+	scene.queue_free()
+	await process_frame
 	quit(0)
 
 

@@ -22,8 +22,7 @@ func audit_action_art() -> void:
 		check(inventory!=null and stage.input_panel.visible,"Every factory uses the full shared layout: "+id)
 		check(stage.input_panel.size.y==200 and stage.output_panel.size==Vector2(200,200),"Full-size action boxes: "+id)
 		check(card.medal.get_parent()==stage.output_panel and card.medal.position+card.medal.size*.5==Vector2.ZERO,"Medal uses output top-left corner: "+id)
-		check(absf(stage.stat_strip.position.x+stage.stat_strip.size.x-stage.size.x+28)<2 and stage.stat_strip.position.y==0,"Stats align top-right: "+id)
-		check(not stage.stat_strip.get_global_rect().intersects(card.medal.get_global_rect()),"Medal stays clear of header stats: "+id)
+		check_factory_header(card)
 		check(int(action.presentation.height)==440,"Quantity badges do not increase factory height: "+id)
 		var counts: Array=[stage.output_count] if not stage.input_items.is_empty() else [stage.input_count,stage.output_count]
 		for item in stage.input_items: counts.append(item.count)

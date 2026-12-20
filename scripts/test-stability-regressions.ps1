@@ -11,7 +11,7 @@ try {
     $output = & (Join-Path $projectRoot 'run-godot-safe.ps1') --path $projectRoot --script res://scripts/tests/stability_regressions.gd --audio-driver Dummy 2>&1
     $runExit = $LASTEXITCODE
     $output | Out-Host
-    Assert-NoUnexpectedGodotErrors $output 'stability regressions'
+    Assert-NoUnexpectedGodotErrors $output 'stability regressions' -RequireCleanShutdown
     Assert-NoHeadlessGodotProcesses 'stability regressions'
     Assert-True ($runExit -eq 0 -and ($output | Out-String).Contains('stability-regressions: PASS')) 'Stability regressions failed.'
 } finally {

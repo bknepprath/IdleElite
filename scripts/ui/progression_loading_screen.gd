@@ -1,6 +1,6 @@
 extends Control
 
-const BOOT_ART := preload("res://assets/content/ui/boot/progression-070.png")
+const BOOT_ART := preload("res://assets/content/ui/boot/woodcutting-grove-080-launch.png")
 var illustration: TextureRect
 var stack: VBoxContainer
 var progress: Control
@@ -19,10 +19,10 @@ func _ready() -> void:
 		label.text = text
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.add_theme_font_override("font", ThemeStyles.load_app_fonts().bold_font)
-		label.add_theme_font_size_override("font_size", 104 if text == "Idle Elite" else 52)
+		label.add_theme_font_size_override("font_size", 104 if text == "Idle Elite" else 60)
 		label.add_theme_color_override("font_color", Color.WHITE)
 		label.add_theme_color_override("font_outline_color", Color("#171615"))
-		label.add_theme_constant_override("outline_size", 18 if text == "Idle Elite" else 10)
+		label.add_theme_constant_override("outline_size", 18 if text == "Idle Elite" else 15)
 		stack.add_child(label)
 	illustration = TextureRect.new()
 	illustration.texture = BOOT_ART

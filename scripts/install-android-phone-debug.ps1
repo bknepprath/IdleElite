@@ -3,19 +3,22 @@
 
 param(
     # Reuse a preview bundle already built and verified from this checkout.
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    # Leave the current phone activity in front when updating a background preview.
+    [switch]$SkipLaunch
 )
 
 $ErrorActionPreference = "Stop"
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
+$previewOutput = if ($env:IDLE_ELITE_ANDROID_OUTPUT) { $env:IDLE_ELITE_ANDROID_OUTPUT } else { Join-Path $projectRoot "builds\android" }
 $buildScript = Join-Path $PSScriptRoot "build-android-preview.ps1"
 $adb = Join-Path $env:LOCALAPPDATA "Android\Sdk\platform-tools\adb.exe"
 $aapt2 = Join-Path $env:LOCALAPPDATA "Android\Sdk\build-tools\36.1.0\aapt2.exe"
 $java = Join-Path "C:\Program Files\Android\Android Studio\jbr\bin" "java.exe"
 $ks = Join-Path $env:USERPROFILE ".android\debug.keystore"
-$aab = Join-Path $projectRoot "builds\android\idle-elite-preview-debug.aab"
-$apks = Join-Path $projectRoot "builds\android\idle-elite-preview-debug.apks"
+$aab = Join-Path $previewOutput "idle-elite-preview-debug.aab"
+$apks = Join-Path $previewOutput "idle-elite-preview-debug.apks"
 $packageName = "com.idleelite.game.preview"
 
 function Assert-CommandSucceeded {
@@ -82,6 +85,11 @@ $ErrorActionPreference = "Continue"
 & $java -jar $bundletool install-apks --apks=$apks --adb=$adb 2>&1 | Out-Host
 $ErrorActionPreference = "Stop"
 Assert-CommandSucceeded "bundletool install-apks"
+
+if ($SkipLaunch) {
+    Write-Output "Installed $packageName from $apks"
+    return
+}
 
 $ErrorActionPreference = "Continue"
 & $adb shell monkey -p $packageName -c android.intent.category.LAUNCHER 1 2>&1 | Out-Host

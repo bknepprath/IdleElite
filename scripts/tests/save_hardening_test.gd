@@ -39,6 +39,8 @@ func _run() -> void:
 	_check_boot_grafts_identity_without_rolling_back_gameplay()
 	_check_identity_transition_capability_is_scoped()
 	_check_canonical_aliases_do_not_regress()
+	_check_fractional_progress_round_trip()
+	_check_web_checkpoint_recovery()
 	_check_cyclic_fishing_counters_may_reset()
 	_check_consumable_spend_may_decrease()
 	_check_requirement_unlock_supersession()
@@ -329,6 +331,11 @@ func _check_verified_backup_rotation() -> void:
 		"Atomic write with immediate rotation should succeed."
 	)
 	_expect(_revision_at(primary) == 8 and _revision_at(backup_1) == 7 and _revision_at(backup_2) == 3 and _revision_at(backup_3) == 2, "Expired tiers should each shift down by one.")
+	var lifecycle_ages := SaveRuntime.SAVE_BACKUP_MIN_AGE_SECONDS.duplicate()
+	lifecycle_ages[0] = 0
+	_expect(SaveRuntime.write_payload_atomically(_payload(9, 900), primary, temp, backup_1, backup_2, backup_3, lifecycle_ages), "Lifecycle checkpoint should succeed.")
+	_expect(_revision_at(primary) == 9 and _revision_at(backup_1) == 8, "Lifecycle checkpoint must keep the previous completed write.")
+	_expect(_revision_at(backup_2) == 3 and _revision_at(backup_3) == 2, "Lifecycle checkpoint must preserve young long-term backups.")
 	for path in paths:
 		_remove(path)
 
@@ -627,6 +634,117 @@ func _check_canonical_aliases_do_not_regress() -> void:
 	var restored_buildables := BuildableModules.restored_from_save(legacy.get("built_modules", {}), action_lookup, action_key)
 	_expect(bool(restored_buildables.get("fight:duel-fence-post", false)), "Buildable restore must move a historical alias onto the canonical module key.")
 	_expect(not restored_buildables.has("fight:duel-leaning-fence-post"), "Buildable restore must not leave the inaccessible historical key behind.")
+
+
+func _check_fractional_progress_round_trip() -> void:
+	var path := "user://fractional-progress.json"
+	var live := _payload(4, 500)
+	# A long run of fractional rewards can end just below the saved decimal.
+	var earned := 1934.3999999997986
+	live.mastery = {"fight:brawl-with-milk-pail": {"xp": earned, "level": 8}}
+	live["slingshot_range"] = {"best_distance": earned, "landings": 1}
+	_expect(SaveRuntime.write_text(path, SaveRuntime.encoded_payload(live)), "Fractional progress fixture should be writable.")
+	var stored := SaveRuntime.load_dictionary(path)
+	_expect(not stored.is_empty(), "Fractional progress fixture should load.")
+	_remove(path)
+	if stored.is_empty(): return
+	var key := "fight:brawl-with-milk-pail"
+	live.save_revision = 5
+	var defs := [{"id": "fight"}]
+	_expect(not SaveStateNormalizers.payload_regresses_progress(stored, live, defs), "The next save must accept unchanged fractional progress after encoding.")
+	for field in ["mastery", "slingshot_range"]:
+		var next := stored.duplicate(true)
+		next[field] = live[field].duplicate(true)
+		_expect(not SaveStateNormalizers.payload_regresses_game_progress(stored, next, defs), "Save precision must not block %s." % field)
+		if field == "mastery":
+			next.mastery[key].xp -= 0.000001
+		else:
+			next.slingshot_range.best_distance -= 0.000001
+		_expect(SaveStateNormalizers.payload_regresses_game_progress(stored, next, defs), "A real fractional decrease must still be blocked for %s." % field)
+	live.mastery[key].level -= 1
+	_expect(SaveStateNormalizers.payload_regresses_game_progress(stored, live, defs), "Equal saved XP cannot excuse a lost medal.")
+	# The comparison can also run from live progress to a parsed backup.
+	# The game reached this value after a series of fractional rewards.
+	var memory := _payload(6, 500)
+	var fractional := 12.300000000000008
+	memory.mastery = {key: {"xp": fractional, "level": 0}}
+	memory["slingshot_range"] = {"best_distance": fractional, "landings": 1}
+	var copy: Dictionary = SaveRuntime._parse_save_text(SaveRuntime.encoded_payload(memory)).data
+	_expect(copy.mastery[key].xp < fractional, "Exercise rounding down on restore.")
+	_expect(not SaveStateNormalizers.payload_regresses_progress(memory, copy, defs), "An identical parsed backup must match live XP and distance.")
+	var lost := copy.duplicate(true)
+	lost.mastery[key].xp -= 0.000001
+	_expect(SaveStateNormalizers.payload_regresses_progress(memory, lost, defs), "Recovery must reject even a small real XP loss.")
+	copy.slingshot_range.best_distance -= 0.000001
+	_expect(SaveStateNormalizers.payload_regresses_progress(memory, copy, defs), "Recovery must reject a real distance loss.")
+
+
+func _check_web_checkpoint_recovery() -> void:
+	var defs := [{"id": "fight"}]
+	var disk := _payload(301, 2000)
+	disk["leaderboard_player_id"] = "same-profile-id"
+	disk["leaderboard_auth_bound_uid"] = "same-profile-id"
+	disk["leaderboard_auth_provider"] = "anonymous"
+	disk["leaderboard_auth_refresh_token"] = "kept-on-disk"
+	disk["leaderboard_profile_claimed"] = true
+	disk["leaderboard_display_name"] = "CurrentName"
+	disk["leaderboard_name_key"] = "currentname"
+	disk["mats"] = {"hardwood": 40}
+	disk["built_modules"] = {"fight:duel-fence-post": true}
+	var live := disk.duplicate(true)
+	live["saved_at"] += 48 * 3600
+	live["save_revision"] = 812
+	live.skills.fight.xp += 37000
+	live["mats"]["hardwood"] = 10
+	live["leaderboard_auth_refresh_token"] = "stale-secret"
+	live["chat_history"] = ["private-chat"]
+	live["test_nested"] = [{"refreshToken": "nested-secret"}]
+	live[SaveRuntime.TRUSTED_DESTRUCTIVE_REPAIR_KEY] = SaveRuntime.TRUSTED_DESTRUCTIVE_REPAIR_MARKER
+	var text := SaveRuntime._web_checkpoint_text(live)
+	for private_value in ["stale-secret", "private-chat", "nested-secret", "CurrentName", "same-profile-id", SaveRuntime.TRUSTED_DESTRUCTIVE_REPAIR_MARKER]:
+		_expect(not text.contains(private_value), "Browser storage must contain only gameplay and a profile fingerprint.")
+	var recovered := SaveRuntime._web_checkpoint_candidate(text, disk, defs, {}, false)
+	_expect(_json_values_equal(recovered.get("skills"), live.skills) and _json_values_equal(recovered.get("mats"), live.mats), "Restore 48 hours of gains and legitimate spending together.")
+	_expect(recovered.get("leaderboard_auth_refresh_token") == "kept-on-disk", "Credentials must only come from the verified save.")
+	_expect(not recovered.has("web_checkpoint_owner") and not recovered.has(SaveRuntime.TRUSTED_DESTRUCTIVE_REPAIR_KEY), "Recovery metadata must not enter the live save.")
+	var previous_schema := live.duplicate(true)
+	previous_schema.save_schema_version = 1
+	var previous_text := SaveRuntime._web_checkpoint_text(previous_schema)
+	var upgraded := SaveRuntime._web_checkpoint_candidate(previous_text, disk, defs, {}, false)
+	_expect(upgraded.get("save_schema_version") == SaveRuntime.SAVE_SCHEMA_VERSION and _json_values_equal(upgraded.get("skills"), live.skills), "Migrate a newer checkpoint from an older release before comparing progress.")
+	_expect(upgraded.get("leaderboard_auth_refresh_token") == "kept-on-disk", "A migrated checkpoint keeps the verified local identity.")
+	var private_guest := {"web_checkpoint_unchecked": true, "web_recovery_archive_id": "a".repeat(64)}
+	_expect(preload("res://scripts/online/identity_safety.gd").cloud_safe_payload(private_guest).is_empty(), "Browser recovery pointers cannot be shared with another device.")
+	_expect(SaveRuntime._web_checkpoint_candidate(text, live, defs, {}, false).is_empty(), "Equal revisions must not replay a checkpoint.")
+	var older := live.duplicate(true)
+	older["save_revision"] = disk.save_revision - 1
+	_expect(SaveRuntime._web_checkpoint_candidate(SaveRuntime._web_checkpoint_text(older), disk, defs, {}, false).is_empty(), "Older browser data must not undo a newer save even when it has more XP.")
+	var test_save := live.duplicate(true)
+	test_save["god_mode_save_tainted"] = true
+	_expect(SaveRuntime._web_checkpoint_text(test_save).is_empty(), "Test progress must not enter the browser recovery path.")
+	var future := live.duplicate(true)
+	future["save_schema_version"] = SaveRuntime.SAVE_SCHEMA_VERSION + 1
+	_expect(SaveRuntime._web_checkpoint_candidate(SaveRuntime._web_checkpoint_text(future), disk, defs, {}, false).is_empty(), "Unknown checkpoint schemas must not replace a working save.")
+	_expect(SaveRuntime._web_checkpoint_candidate(text, {}, defs, {}, true).is_empty(), "A named player cannot be reassigned to an empty account.")
+	var recovery_text := SaveRuntime._web_recovery_export_text(text)
+	var recovery := SaveRuntime._parse_save_text(recovery_text)
+	_expect(recovery.get("enveloped", false) and _json_values_equal(recovery.data.skills, live.skills) and _json_values_equal(recovery.data.mats, live.mats), "A downloaded recovery must be a valid save with the original gameplay.")
+	for private_value in ["web_checkpoint_", "web_recovery_archive_id", "leaderboard_", "nested-secret", "private-chat", "CurrentName", "same-profile-id"]:
+		_expect(not recovery_text.contains(private_value), "The player-started download cannot assert an identity or expose private data.")
+	_expect(SaveRuntime._web_recovery_export_text(text.replace("39000", "39001")).is_empty(), "An invalid checkpoint cannot become a verified download.")
+	_expect(SaveRuntime._web_checkpoint_candidate(text.replace("39000", "39001"), disk, defs, {}, false).is_empty(), "Corrupt browser checkpoint must be ignored.")
+	_expect(SaveRuntime._web_checkpoint_candidate(JSON.stringify(live), disk, defs, {}, false).is_empty(), "Unchecksummed browser data has no authority.")
+	for field in ["leaderboard_player_id", "leaderboard_auth_bound_uid", "leaderboard_auth_provider", "save_reset_generation", "save_repair_generation"]:
+		var different := disk.duplicate(true)
+		different[field] = "other-profile" if field.begins_with("leaderboard") else 1
+		_expect(SaveRuntime._web_checkpoint_candidate(text, different, defs, {}, false).is_empty(), "Checkpoint cannot cross a change in " + field)
+		_expect(SaveRuntime._web_checkpoint_candidate(previous_text, different, defs, {}, false).is_empty(), "Migration cannot cross a change in " + field)
+	var regressed := live.duplicate(true)
+	regressed["built_modules"] = {}
+	_expect(SaveRuntime._web_checkpoint_candidate(SaveRuntime._web_checkpoint_text(regressed), disk, defs, {}, false).is_empty(), "Higher XP cannot excuse a missing unlock.")
+	var guest := SaveRuntime._web_checkpoint_text(_payload(30, 321))
+	_expect(not SaveRuntime._web_checkpoint_candidate(guest, {}, defs, {}, true).is_empty(), "A local guest can recover if the browser lost the whole primary store.")
+	_expect(SaveRuntime._web_checkpoint_candidate(guest, {}, defs, {}, false).is_empty(), "Account-enabled builds must not assign progress to an unknown player.")
 
 
 func _check_cyclic_fishing_counters_may_reset() -> void:

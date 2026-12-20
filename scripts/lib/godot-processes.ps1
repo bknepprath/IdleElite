@@ -40,7 +40,8 @@ function Assert-NoHeadlessGodotProcesses {
 function Assert-NoUnexpectedGodotErrors {
     param(
         [Parameter(Mandatory = $true)][AllowNull()]$Output,
-        [Parameter(Mandatory = $true)][string]$Context
+        [Parameter(Mandatory = $true)][string]$Context,
+        [switch]$RequireCleanShutdown
     )
 
     if ($null -eq $Output) {
@@ -49,6 +50,9 @@ function Assert-NoUnexpectedGodotErrors {
 
     foreach ($line in @($Output)) {
         $text = [string]$line
+        if ($RequireCleanShutdown -and $text -match 'leaked at exit|instances were leaked|resources still in use at exit|RIDs of type .+ were leaked') {
+            throw "Godot resource leak during ${Context}: $text"
+        }
         if ($text -notmatch '(ERROR|SCRIPT ERROR|powershell\.exe : ERROR):') {
             continue
         }

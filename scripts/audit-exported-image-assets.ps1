@@ -136,7 +136,7 @@ function Get-ArtifactImageInventory {
             }
             # Godot Gradle exports put remap sidecars in an install-time asset
             # pack. Their exact resource-relative path survives in the AAB,
-            # unlike the hashed imported .ctex filename.
+            # unlike the hashed imported texture filename.
             $match = [regex]::Match(
                 $entry.FullName,
                 '(?i)(?:^|/)assets/(?<resource>assets/.+?\.(?:png|jpg|jpeg|webp|svg))\.import$'
@@ -152,7 +152,7 @@ function Get-ArtifactImageInventory {
                     $remapText = $reader.ReadToEnd()
                     $pathMatch = [regex]::Match(
                         $remapText,
-                        '(?m)^path(?:\.(?<format>[A-Za-z0-9_]+))?="res://(?<payload>[^"\r\n]+\.ctex)"\r?$'
+                        '(?m)^path(?:\.(?<format>[A-Za-z0-9_]+))?="res://(?<payload>[^"\r\n]+\.(?:ctex|res))"\r?$'
                     )
                     if ($pathMatch.Success) {
                         $format = $pathMatch.Groups["format"].Value
@@ -286,6 +286,13 @@ function Get-ImportSettings {
     $importedFormats = ""
     if ($text -match '"imported_formats":\s*\[(?<value>[^\]]*)\]') {
         $importedFormats = (($Matches["value"].Split(",") | ForEach-Object { $_.Trim().Trim('"') } | Where-Object { $_ }) -join ";")
+    }
+    if ($importer -eq "idle_elite.outline") {
+        # Custom importers record platform variants directly in the remap.
+        $targets = [regex]::Matches($text, '(?m)^path\.(bptc|astc)=') | ForEach-Object { $_.Groups[1].Value }
+        $vramTexture = if ($targets) { "true" } else { "false" }
+        $highQuality = $vramTexture
+        $importedFormats = ($targets | ForEach-Object { if ($_ -eq "astc") { "etc2_astc" } else { "s3tc_bptc" } }) -join ";"
     }
     if ([string]::IsNullOrWhiteSpace($importedFormats)) {
         $importedFormats = "default"

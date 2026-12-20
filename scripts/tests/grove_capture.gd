@@ -65,14 +65,23 @@ func audit_action_art() -> void:
 	await align_notes_card(card)
 	await capture("slingshot-range-idle")
 	game.stamina.fight=100
-	await click(card.pop.get_global_rect().position+Vector2(340,190),true)
-	await settle(.8)
+	var range_runtime = game._slingshot_range_runtime()
+	var previous_landings: int = range_runtime.landings
+	var previous_xp: int = game.skills.fight.xp
+	await click(card.slingshot_range_stage.shooter_button.get_global_rect().get_center(),true)
+	check(range_runtime.active(),"Tap starts the slingshot activity")
+	var deadline := Time.get_ticks_msec()+10000
+	while range_runtime.phase!="flying" and Time.get_ticks_msec()<deadline:
+		await process_frame
+	check(range_runtime.phase=="flying","Shot leaves the slingshot")
 	await capture("slingshot-range-release")
-	await settle(.55)
+	while range_runtime.phase=="flying" and range_runtime.age<range_runtime.flight_seconds*.45 and Time.get_ticks_msec()<deadline:
+		await process_frame
 	await capture("slingshot-range-arc")
-	await settle(.9)
+	while range_runtime.landings==previous_landings and Time.get_ticks_msec()<deadline:
+		await process_frame
 	await capture("slingshot-range-landed")
-	check(game._slingshot_range_runtime().landings>0,"Slingshot lands and rewards through real UI")
+	check(range_runtime.landings>previous_landings and game.skills.fight.xp>previous_xp,"Slingshot lands and rewards through real UI")
 	game._action_runtime()._stop_running_action("fight","practice-slingshot")
 	print("GROVE_CAPTURE failures=",JSON.stringify(failures))
 	var f:=FileAccess.open(capture_dir+"/result.json",FileAccess.WRITE)

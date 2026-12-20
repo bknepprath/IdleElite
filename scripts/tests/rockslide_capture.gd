@@ -1,5 +1,35 @@
 extends "res://scripts/tests/action_art_oct22.gd"
 
+func inspect_upgrade(button: Button) -> void:
+	var touch := InputEventScreenTouch.new()
+	touch.index = 0
+	touch.position = button.get_global_rect().get_center()
+	touch.pressed = true
+	root.push_input(touch, true)
+	await settle(0.6)
+	touch = touch.duplicate()
+	touch.pressed = false
+	root.push_input(touch, true)
+	await settle(0.08)
+
+func check_repeat_upgrades(stage: Control) -> void:
+	var runtime = game._rockslide_runtime()
+	for index in runtime.UPGRADE_KINDS.size():
+		var kind: String = runtime.UPGRADE_KINDS[index]
+		var button: Button = stage.buttons[index]
+		for level in range(int(runtime.upgrades[kind]), 6):
+			var cost: Dictionary = runtime.upgrade_cost(kind)
+			if cost.is_empty():
+				check(false, "Missing upgrade price for %s at %d" % [kind, level])
+				return
+			var stock: float = game.material_runtime.amount(cost.id)
+			var row: float = [0.76, 0.5, 0.05][level % 3]
+			await click(button.get_global_rect().position + button.size * Vector2(0.5, row), level % 2 == 0)
+			check(runtime.upgrades[kind] == level + 1, "%s advances once at level %d" % [kind, level])
+			check(game.material_runtime.amount(cost.id) == stock - cost.amount, "Exact repeat cost for %s at %d" % [kind, level])
+			check(not runtime.active(), "Buying cannot start Rockslide")
+		check(button.disabled and runtime.upgrade_cost(kind).is_empty(), kind + " stops at the last level")
+
 func capture(label: String) -> void:
 	var card := await notes_card("clear-rockslide")
 	await align_notes_card(card)
@@ -9,7 +39,7 @@ func audit_action_art() -> void:
 	var runtime = game._rockslide_runtime()
 	runtime.reset()
 	game.stamina.fight = 100
-	for id in ["scrapwood","softwood","wooden-parts"]: game.material_runtime.set_amount(id,10000)
+	for id in ["scrapwood","softwood","wooden-parts","hardwood","ironwood"]: game.material_runtime.set_amount(id,10000)
 	await open_notes_skill("fight")
 	var card := await notes_card("clear-rockslide")
 	await align_notes_card(card)
@@ -42,10 +72,14 @@ func audit_action_art() -> void:
 	root.push_input(press,true)
 	await settle(.15)
 	check(upgrade.position.y>resting_y,"Upgrade face depresses into its extruded base")
-	await super.capture("rockslide-upgrade-pressed")
+	# Encoding the viewport while pressed can turn a tap into a long hold.
+	await RenderingServer.frame_post_draw
+	var pressed_frame := root.get_texture().get_image()
 	press=press.duplicate()
 	press.pressed=false
 	root.push_input(press,true)
+	check(pressed_frame.get_size() == Vector2i(1080, 1920), "Pressed frame uses the raw portrait viewport")
+	check(pressed_frame.save_png(capture_dir + "/rockslide-upgrade-pressed.png") == OK, "Save the pressed frame")
 	await settle(.15)
 	check(is_equal_approx(upgrade.position.y,resting_y),"Upgrade face returns after release")
 	await click(stage.buttons[1].get_global_rect().get_center(),true)
@@ -75,6 +109,7 @@ func audit_action_art() -> void:
 	game._action_runtime()._stop_running_action("fight","clear-rockslide")
 	await settle(.3)
 	await capture("rockslide-stopped")
+	await check_repeat_upgrades(card.rockslide_stage)
 	print("ROCKSLIDE_CAPTURE failures=",JSON.stringify(failures))
 	var report := FileAccess.open(capture_dir+"/result.json",FileAccess.WRITE)
 	report.store_string(JSON.stringify({"failures":failures}))

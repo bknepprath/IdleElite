@@ -85,7 +85,16 @@ function Invoke-ProjectValidationScript {
         throw $MissingMessage
     }
 
-    $output = & $Path 2>&1
+    # Tests reset gameplay and may save on focus loss. Give each a fresh profile.
+    $previousTestDir = $env:IDLE_ELITE_TEST_USER_DATA_DIR
+    $caseDir = Join-Path $suiteUserDataDir ([IO.Path]::GetFileNameWithoutExtension($Path))
+    New-Item -ItemType Directory -Path $caseDir -Force | Out-Null
+    try {
+        $env:IDLE_ELITE_TEST_USER_DATA_DIR = $caseDir
+        $output = & $Path 2>&1
+    } finally {
+        $env:IDLE_ELITE_TEST_USER_DATA_DIR = $previousTestDir
+    }
     $output | Out-Host
     if ($LASTEXITCODE -ne 0) {
         exit $LASTEXITCODE
@@ -225,6 +234,24 @@ if ($LASTEXITCODE -ne 0) {
 Assert-NoUnexpectedGodotErrors $smokeOutput "project smoke validation"
 Assert-NoHeadlessGodotProcesses "project smoke validation"
 
+$openingOutput = & $runner --headless --path $projectRoot --script res://scripts/tests/tutorial_resume.gd --audio-driver Dummy 2>&1
+$openingOutput | Out-Host
+Assert-NoHeadlessGodotProcesses "tutorial resume"
+Assert-NoUnexpectedGodotErrors $openingOutput "tutorial resume"
+Assert-True ($LASTEXITCODE -eq 0 -and ($openingOutput -join "`n").Contains("tutorial-resume-ok")) "Tutorial resume validation failed."
+
+foreach ($artTest in @(
+    @{ Script = "medal_edges"; Marker = "frames, 0 failures" },
+    @{ Script = "vampire_specials"; Marker = "vampire-specials-ok" }
+)) {
+    $artScript = "res://scripts/tests/$($artTest.Script).gd"
+    $artOutput = & $runner --headless --path $projectRoot --script $artScript --audio-driver Dummy --quit-after 12 2>&1
+    $artOutput | Out-Host
+    Assert-NoHeadlessGodotProcesses $artTest.Script
+    Assert-NoUnexpectedGodotErrors $artOutput $artTest.Script
+    Assert-True ($LASTEXITCODE -eq 0 -and ($artOutput -join "`n").Contains($artTest.Marker)) "$($artTest.Script) failed."
+}
+
 foreach ($validation in @(
     @("scripts\test-performance-monitor.ps1", "Performance monitor", "performance monitor"),
     @("scripts\test-performance-regressions.ps1", "Performance regression", "performance regression"),
@@ -246,6 +273,8 @@ foreach ($validation in @(
     @("scripts\test-crash-report-recovery.ps1", "Crash report recovery", "crash report recovery"),
     @("scripts\test-tutorial-start-scroll.ps1", "Tutorial start scroll", "tutorial start scroll"),
     @("scripts\test-stamina-gauge-fail-shake.ps1", "Stamina gauge fail-shake", "stamina gauge fail-shake"),
+    @("scripts\test-stamina-gauge-offpage-smooth.ps1", "Stamina ring motion", "stamina ring motion"),
+    @("scripts\test-thieving-heist-click-flow.ps1", "Thieving heist tap and retry", "thieving heist tap and retry"),
     @("scripts\test-skill-detail-bottom-scroll-pad.ps1", "Skill detail bottom scroll-pad", "skill detail bottom scroll-pad"),
     @("scripts\test-skill-detail-hidden-preview-scroll-gap.ps1", "Skill detail hidden preview scroll-gap", "skill detail hidden preview scroll-gap"),
     @("scripts\test-save-normalization.ps1", "Save normalization", "save normalization"),
@@ -253,6 +282,7 @@ foreach ($validation in @(
     @("scripts\test-production-paths.ps1", "Connected production paths", "connected production paths"),
     @("scripts\test-stability-regressions.ps1", "Stability regressions", "stability regressions"),
     @("scripts\test-skill-swipe-fresh-save.ps1", "Fresh-save skill swipe", "fresh-save skill swipe"),
+    @("scripts\test-building-scroll-inertia.ps1", "Building scroll inertia", "Building scroll inertia"),
     @("scripts\test-tier-banner-scroll.ps1", "Tier menu drag scroll", "tier menu drag scroll"),
     @("scripts\test-tier-banner-events.ps1", "Tier banners during XP events", "tier banners during XP events"),
     @("scripts\test-skill-swipe-first-swipe.ps1", "First swipe after neighbour rebuild", "first swipe after neighbour rebuild"),

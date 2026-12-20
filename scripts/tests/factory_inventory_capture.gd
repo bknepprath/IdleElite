@@ -14,6 +14,7 @@ func audit_action_art() -> void:
 	var stage: Control=card.production_stage
 	var inventory: Control=stage.factory_inventory
 	check(inventory!=null,"Factory inventory layout mounts in the real card")
+	check(inventory.boxes.is_empty(), "Idle recipe waits to create the expandable inventories")
 	await capture("melt-sand-compact-idle")
 	await click(stage.output_hit.get_global_rect().get_center(),true)
 	await settle(.5)
@@ -34,7 +35,7 @@ func audit_action_art() -> void:
 	check(stage.input_panel.visible and stage.input_panel.size==Vector2(200,200) and stage.output_panel.size==Vector2(200,200),"Factory retains the full input/output action boxes")
 	check(card.medal.get_parent()==stage.output_panel,"Medal is attached to the output action box")
 	check(card.medal.position+card.medal.size*.5==Vector2.ZERO,"Medal overlaps the action box top-left corner")
-	check(absf(stage.stat_strip.position.x+stage.stat_strip.size.x-stage.size.x+28)<2 and stage.stat_strip.position.y<10,"XP/time share the top-right header")
+	check_factory_header(card)
 	var rear: Control=card.pop.get_parent().get_node("ProductionBuildingBackFace")
 	var notch_tip:=rear.get_global_transform()*Vector2(rear.size.x*.5,rear.size.y-preload("res://scripts/ui/production_building_shape.gd").NOTCH_DEPTH)
 	var connector_rect: Rect2=inventory.output_connector.get_global_rect()

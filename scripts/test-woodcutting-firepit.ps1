@@ -79,7 +79,8 @@ func _run() -> void:
 	_expect(absf(float(scene.call("_passive_modules_runtime").call("firepit_stamina_regen_bonus", "woodcutting", now)) - 0.08) < 0.001, "Warm Momentum should reach +8% after one uninterrupted minute")
 	print("woodcutting-firepit-partial-burn-ok")
 	firepit_state = scene.passive_modules["woodcutting-firepit"] as Dictionary
-	firepit_state["last_update"] = now - 90
+	# Two remaining Scrapwood run out precisely at this update.
+	firepit_state["last_update"] = now - 60
 	scene.passive_modules["woodcutting-firepit"] = firepit_state
 	scene.call("_passive_modules_runtime").apply_firepit_fuel(now)
 	_expect(not _firepit_active(scene), "firepit should shut down when Scrapwood runs out")
@@ -89,10 +90,10 @@ func _run() -> void:
 	_expect(absf(float(scene.call("_passive_modules_runtime").firepit_heat_bonus_progress_pct(now)) - (0.08 / 0.60 * 100.0)) < 0.25, "Firepit bonus ring should show remaining cooling bonus after shutdown")
 	print("woodcutting-firepit-shutdown-ok")
 	scene.material_runtime.set_amount("scrapwood", 3.0)
-	_expect(bool(scene.call("_passive_modules_runtime").start_firepit(int(scene.call("_unix_now")))), "firepit should restart from a cooling state with available Scrapwood")
-	var restart_now := int(scene.call("_unix_now"))
+	_expect(bool(scene.call("_passive_modules_runtime").start_firepit(now)), "firepit should restart from a cooling state with available Scrapwood")
+	var restart_now := now
 	_expect(absf(float(scene.call("_passive_modules_runtime").call("firepit_stamina_regen_bonus", "woodcutting", restart_now)) - 0.08) < 0.001, "Warm Momentum restart should preserve the cooling warmth tier instead of resetting to +4%")
-	scene.call("_passive_modules_runtime").extinguish_firepit(int(scene.call("_unix_now")))
+	scene.call("_passive_modules_runtime").extinguish_firepit(restart_now)
 	_expect(absf(float(scene.call("_passive_modules_runtime").call("firepit_stamina_regen_bonus", "woodcutting", restart_now + 20)) - 0.04) < 0.001, "Warm Momentum should decay by 1 percentage point every 5 seconds")
 	_expect(absf(float(scene.call("_passive_modules_runtime").call("firepit_stamina_regen_bonus", "woodcutting", restart_now + 40))) < 0.001, "Warm Momentum should fully fade after enough cooling time")
 	print("woodcutting-firepit-restart-warmth-ok")
@@ -194,7 +195,7 @@ func _check_card_ui(scene: Node) -> void:
 		if burn_progress != null:
 			_expect(absf(float(burn_progress.get("inner_value"))) < 0.001, "firepit XP timing should hold the yellow next-Scrapwood ring empty")
 			_expect(int(burn_progress.get_meta("firepit_consume_hold_until_msec", 0)) > Time.get_ticks_msec(), "firepit yellow ring empty hold should be active when XP pops")
-		scene.call("_passive_firepit_surface").call("_float_firepit_xp_reward_from_fire", 0)
+		scene.call("_passive_firepit_surface").call("_float_firepit_xp_reward_from_fire")
 		var after_floats := get_node_count_in_group("skill_reward_float")
 		_expect(after_floats >= before_floats + 1, "firepit should spawn visible +XP floats from the fire anchor")
 	if root != null:

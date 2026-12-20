@@ -2,6 +2,16 @@ class_name GameFormatting
 
 const COMPACT_NUMBER_SUFFIXES := ["K", "M", "B", "T", "Qa", "Qi"]
 
+static func drop_rate(odds: int) -> String:
+	return "1 in " + grouped_digits(odds) if odds > 0 else ""
+
+static func grouped_digits(value: int) -> String:
+	var digits := str(value)
+	for i in range(digits.length() - 3, 0, -3):
+		digits = digits.insert(i, ",")
+	return digits
+
+
 static func stamina_cost_detail(value: float) -> String:
 	return "%.2f" % maxf(0.0, value)
 
@@ -45,6 +55,14 @@ static func compact_number(value: float, digits := 3) -> String:
 
 
 # Inventory must never round up across an unaffordable purchase threshold.
+static func fish_balance(value: float) -> String:
+	if value <= 0.0: return "0"
+	if value >= 1000.0: return compact_inventory_number(value)
+	if value < 0.005: return "<0.01"
+	# Keep the next currency tier hidden until the balance reaches it.
+	return trim_trailing_decimal_zeroes("%.2f" % minf(999.99, roundf(value * 100.0) / 100.0))
+
+
 static func compact_inventory_number(value: float, digits := 3) -> String:
 	var amount := maxf(0.0, value)
 	if amount < 0.000001:
@@ -83,8 +101,7 @@ static func bonus_percent_delta(delta: float) -> String:
 
 
 static func trim_trailing_decimal_zeroes(text: String) -> String:
-	if text.find(".") == -1:
-		return text
+	if text.find(".") == -1: return text
 	while text.ends_with("0"):
 		text = text.substr(0, text.length() - 1)
 	if text.ends_with("."):

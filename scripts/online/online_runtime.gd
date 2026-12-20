@@ -590,8 +590,7 @@ func account_recovery_code() -> String:
 
 
 func _save_identity_state(reason: String) -> bool:
-	if not _save_restore_complete():
-		return false
+	if not _save_restore_complete(): return false
 	app._mark_save_dirty(reason)
 	# Account state is confirmed on disk before the caller acts on it.
 	return bool(app.save_game_now())
@@ -630,8 +629,7 @@ func _legacy_authless_google_transition_eligible() -> bool:
 		leaderboard_auth_bound_uid,
 		leaderboard_auth_provider
 	)
-	if not base_identity_is_authless:
-		return false
+	if not base_identity_is_authless: return false
 	# Legacy authless builds could only publish scores under a claimed name, so a
 	# placeholder id with progress but no claim has nothing on the server to
 	# recover. Treating it as legacy locked every fresh install out of the
@@ -684,8 +682,7 @@ func deleted_auth_google_transition_required() -> bool:
 
 func prepare_profile_recovery_on_open() -> void:
 	ensure_leaderboard_http()
-	if not _save_restore_complete() or leaderboard_name_transfer_required:
-		return
+	if not _save_restore_complete() or leaderboard_name_transfer_required: return
 	if _anonymous_legacy_authless_transition_allowed():
 		app.leaderboard_state.status_message = "Moving this legacy profile to a secure login..."
 		_leaderboard_ensure_auth()
@@ -744,8 +741,7 @@ func _fresh_start_anonymous_restart_allowed() -> bool:
 	if not IdentitySafety.LEADERBOARD_FRESH_START or leaderboard_auth_provider == "google" or leaderboard_auth_recovery_required:
 		return false
 	var player_uid := LeaderboardProfile.sanitize_player_id(app.leaderboard_profile.player_id)
-	if player_uid.is_empty():
-		return false
+	if player_uid.is_empty(): return false
 	if not leaderboard_fresh_start_restart_source_uid.is_empty():
 		return leaderboard_fresh_start_restart_source_uid == player_uid
 	return leaderboard_auth_refresh_token.is_empty() and _identity_has_prior_binding()
@@ -757,8 +753,7 @@ func _fresh_start_restart_after_definitive_failure(failure_code: String) -> bool
 	if not IdentitySafety.fresh_start_anonymous_restart_failure_code(failure_code):
 		return false
 	var player_uid := LeaderboardProfile.sanitize_player_id(app.leaderboard_profile.player_id)
-	if player_uid.is_empty():
-		return false
+	if player_uid.is_empty(): return false
 	leaderboard_auth_id_token = ""
 	leaderboard_auth_expires_unix = 0
 	leaderboard_fresh_start_restart_source_uid = player_uid
@@ -853,8 +848,7 @@ func send_chat(raw_text: String) -> void:
 func mark_chat_opened_to_latest(save_now = false) -> void:
 	_chat_mark_opened_to_latest(save_now)
 func ensure_leaderboard_http() -> void:
-	if leaderboard_http_built:
-		return
+	if leaderboard_http_built: return
 	leaderboard_http_built = true
 	_build_leaderboard_http()
 func _build_leaderboard_http() -> void:
@@ -927,18 +921,14 @@ func _build_leaderboard_http() -> void:
 			if child is HTTPRequest:
 				child.accept_gzip = false
 func _leaderboard_firebase_enabled() -> bool:
-	if OS.get_environment(DISABLE_ONLINE_REQUESTS_ENV) == "1":
-		return false
+	if OS.get_environment(DISABLE_ONLINE_REQUESTS_ENV) == "1": return false
 	return not _leaderboard_firebase_base_url().is_empty() and not _leaderboard_firebase_api_key().is_empty()
 func _leaderboard_load_firebase_config() -> void:
-	if leaderboard_config_loaded:
-		return
+	if leaderboard_config_loaded: return
 	leaderboard_config_loaded = true
-	if not FileAccess.file_exists(FIREBASE_LOCAL_CONFIG_PATH):
-		return
+	if not FileAccess.file_exists(FIREBASE_LOCAL_CONFIG_PATH): return
 	var file = FileAccess.open(FIREBASE_LOCAL_CONFIG_PATH, FileAccess.READ)
-	if file == null:
-		return
+	if file == null: return
 	var parsed = _parse_json_silent(file.get_as_text())
 	if typeof(parsed) != TYPE_DICTIONARY:
 		push_warning("Online leaderboard config must be a JSON object.")
@@ -949,8 +939,7 @@ func _leaderboard_load_firebase_config() -> void:
 	google_auth_web_client_id = str(firebase_config.get(GOOGLE_AUTH_WEB_CLIENT_ID_CONFIG_KEY, "")).strip_edges()
 func _parse_json_silent(raw_text: String) -> Variant:
 	var json := JSON.new()
-	if json.parse(raw_text) != OK:
-		return null
+	if json.parse(raw_text) != OK: return null
 	return json.data
 
 func _leaderboard_firebase_base_url() -> String:
@@ -965,36 +954,30 @@ func _firebase_sanitized_database_url(config_url: String, default_url: String) -
 	var url := (config_url if not config_url.is_empty() else default_url).strip_edges()
 	while url.ends_with("/"):
 		url = url.substr(0, url.length() - 1)
-	if url == FIREBASE_PLACEHOLDER_DATABASE_URL:
-		return ""
+	if url == FIREBASE_PLACEHOLDER_DATABASE_URL: return ""
 	if not _leaderboard_database_url_allowed(url):
 		return ""
 	return url
 
 func _firebase_sanitized_api_key(config_key: String, default_key: String) -> String:
 	var key := (config_key if not config_key.is_empty() else default_key).strip_edges()
-	if key == FIREBASE_PLACEHOLDER_WEB_API_KEY:
-		return ""
+	if key == FIREBASE_PLACEHOLDER_WEB_API_KEY: return ""
 	if key.length() < 20 or key.find(" ") >= 0 or key.find("\t") >= 0 or key.find("\n") >= 0 or key.find("\r") >= 0:
 		return ""
 	return key
 
 func _leaderboard_database_url_allowed(url: String) -> bool:
-	if url.is_empty() or not url.begins_with(FIREBASE_URL_SCHEME):
-		return false
+	if url.is_empty() or not url.begins_with(FIREBASE_URL_SCHEME): return false
 	var host := url.substr(FIREBASE_URL_SCHEME.length()).to_lower()
-	if host.is_empty() or host.find("/") >= 0 or host.find(":") >= 0:
-		return false
-	if host.find("your-project") >= 0 or host.find("your_project") >= 0:
-		return false
+	if host.is_empty() or host.find("/") >= 0 or host.find(":") >= 0: return false
+	if host.find("your-project") >= 0 or host.find("your_project") >= 0: return false
 	if host.ends_with(FIREBASE_US_HOST_SUFFIX):
 		var database_name := host.substr(0, host.length() - FIREBASE_US_HOST_SUFFIX.length())
 		return _leaderboard_firebase_host_label_allowed(database_name)
 	if host.ends_with(FIREBASE_REGIONAL_HOST_SUFFIX):
 		var database_and_region := host.substr(0, host.length() - FIREBASE_REGIONAL_HOST_SUFFIX.length())
 		var separator := database_and_region.find(".")
-		if separator <= 0 or separator >= database_and_region.length() - 1:
-			return false
+		if separator <= 0 or separator >= database_and_region.length() - 1: return false
 		return (
 			_leaderboard_firebase_host_label_allowed(database_and_region.substr(0, separator))
 			and _leaderboard_firebase_host_label_allowed(database_and_region.substr(separator + 1))
@@ -1002,11 +985,9 @@ func _leaderboard_database_url_allowed(url: String) -> bool:
 	return false
 
 func _leaderboard_firebase_host_label_allowed(value: String) -> bool:
-	if value.is_empty() or value.begins_with("-") or value.ends_with("-"):
-		return false
+	if value.is_empty() or value.begins_with("-") or value.ends_with("-"): return false
 	for i in range(value.length()):
-		if FIREBASE_HOST_CHARS.find(value.substr(i, 1)) < 0:
-			return false
+		if FIREBASE_HOST_CHARS.find(value.substr(i, 1)) < 0: return false
 	return true
 
 func _leaderboard_firebase_url(path = "", query = "") -> String:
@@ -1036,14 +1017,11 @@ func _firebase_database_url(root_path: String, path = "", query = "") -> String:
 	return url
 
 func _leaderboard_authenticated_query(query = "") -> String:
-	if _leaderboard_web_authless_writes_enabled():
-		return query
+	if _leaderboard_web_authless_writes_enabled(): return query
 	var token = leaderboard_auth_id_token.strip_edges()
-	if token.is_empty():
-		return query
+	if token.is_empty(): return query
 	var auth_param = "auth=%s" % token.uri_encode()
-	if query.is_empty():
-		return auth_param
+	if query.is_empty(): return auth_param
 	return "%s&%s" % [query, auth_param]
 
 func _firebase_server_timestamp() -> Dictionary:
@@ -1116,8 +1094,7 @@ func _leaderboard_auth_retry_wait_seconds() -> int:
 func _leaderboard_note_auth_failure(message: String, definitive_identity_failure = false, definitive_failure_code := "") -> void:
 	var leaderboard_state = app.leaderboard_state
 	if definitive_identity_failure:
-		if _fresh_start_restart_after_definitive_failure(definitive_failure_code):
-			return
+		if _fresh_start_restart_after_definitive_failure(definitive_failure_code): return
 		_set_auth_recovery_required(message, definitive_failure_code)
 		if not google_auth_pending_id_token.is_empty():
 			var recovery_intent: String = "deleted_auth_transition" if _deleted_auth_google_transition_eligible() else "recover_same_uid"
@@ -1161,19 +1138,16 @@ func _leaderboard_note_fetch_failure(category_id: String, message: String) -> vo
 
 func _firebase_error_detail(body: PackedByteArray) -> String:
 	var raw := body.get_string_from_utf8().strip_edges()
-	if raw.is_empty():
-		return ""
+	if raw.is_empty(): return ""
 	var parsed = _parse_json_silent(raw)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return raw.substr(0, 120)
 	var error = (parsed as Dictionary).get("error", {})
 	if typeof(error) == TYPE_DICTIONARY:
 		var message := str((error as Dictionary).get("message", "")).strip_edges()
-		if not message.is_empty():
-			return message
+		if not message.is_empty(): return message
 	var data_message := str((parsed as Dictionary).get("message", "")).strip_edges()
-	if not data_message.is_empty():
-		return data_message
+	if not data_message.is_empty(): return data_message
 	return raw.substr(0, 120)
 
 func _leaderboard_ensure_auth() -> bool:
@@ -1181,8 +1155,7 @@ func _leaderboard_ensure_auth() -> bool:
 	if not _leaderboard_firebase_enabled():
 		app.leaderboard_state.status_message = "Online services are not connected yet."
 		return false
-	if _leaderboard_auth_ready():
-		return true
+	if _leaderboard_auth_ready(): return true
 	if not _save_restore_complete():
 		app.leaderboard_state.status_message = "Online login is waiting for save recovery."
 		return false
@@ -1197,11 +1170,10 @@ func _leaderboard_ensure_auth() -> bool:
 		if not _recovery_refresh_allowed():
 			app.leaderboard_state.status_message = "%s Sign in with Google to recover this account." % leaderboard_auth_recovery_reason
 			return false
-	if leaderboard_auth_request == null or not is_instance_valid(leaderboard_auth_request):
+	if not is_instance_valid(leaderboard_auth_request):
 		app.leaderboard_state.status_message = "Online login is still starting."
 		return false
-	if leaderboard_auth_in_flight:
-		return false
+	if leaderboard_auth_in_flight: return false
 	var retry_wait = _leaderboard_auth_retry_wait_seconds()
 	if retry_wait > 0:
 		app.leaderboard_state.status_message = "Online login is cooling down for %s." % GameFormatting.duration(float(retry_wait))
@@ -1221,8 +1193,7 @@ func _leaderboard_ensure_auth() -> bool:
 			HTTPClient.METHOD_POST,
 			body
 		)
-		if err == OK:
-			return false
+		if err == OK: return false
 	else:
 		var sign_up_mode := _anonymous_sign_up_mode()
 		if sign_up_mode.is_empty():
@@ -1238,29 +1209,23 @@ func _leaderboard_ensure_auth() -> bool:
 			HTTPClient.METHOD_POST,
 			JSON.stringify({"returnSecureToken": true})
 		)
-		if err == OK:
-			return false
+		if err == OK: return false
 	leaderboard_auth_in_flight = false
 	leaderboard_auth_mode = ""
 	_leaderboard_note_auth_failure("Online login failed to start.")
 	return false
 
 func _google_auth_available() -> bool:
-	if WebGoogleBridge.enabled():
-		return true
+	if WebGoogleBridge.enabled(): return true
 	_ensure_google_auth_plugin()
-	return google_auth_plugin != null and is_instance_valid(google_auth_plugin) and google_auth_plugin_connected and (google_auth_plugin.has_method("sign_in") or google_auth_plugin.has_method("sign_in_with_client_id"))
+	return is_instance_valid(google_auth_plugin) and google_auth_plugin_connected and (google_auth_plugin.has_method("sign_in") or google_auth_plugin.has_method("sign_in_with_client_id"))
 
 func _ensure_google_auth_plugin() -> void:
-	if google_auth_plugin != null and is_instance_valid(google_auth_plugin):
-		return
-	if OS.get_name() != "Android":
-		return
-	if not Engine.has_singleton(GOOGLE_AUTH_ANDROID_SINGLETON):
-		return
+	if is_instance_valid(google_auth_plugin): return
+	if OS.get_name() != "Android": return
+	if not Engine.has_singleton(GOOGLE_AUTH_ANDROID_SINGLETON): return
 	google_auth_plugin = Engine.get_singleton(GOOGLE_AUTH_ANDROID_SINGLETON)
-	if google_auth_plugin == null or google_auth_plugin_connected:
-		return
+	if google_auth_plugin == null or google_auth_plugin_connected: return
 	if not google_auth_plugin.has_signal("google_sign_in_succeeded") or not google_auth_plugin.has_signal("google_sign_in_failed"):
 		return
 	google_auth_plugin.connect("google_sign_in_succeeded", _on_google_sign_in_succeeded)
@@ -1278,8 +1243,7 @@ func prepare_web_google_sign_in() -> void:
 
 func _start_google_account_sign_in(switch_account := false) -> void:
 	ensure_leaderboard_http()
-	if google_auth_in_flight or leaderboard_auth_in_flight or accounts().busy:
-		return
+	if google_auth_in_flight or leaderboard_auth_in_flight or accounts().busy: return
 	if not _leaderboard_firebase_enabled():
 		google_auth_status_message = "Online services are not connected yet."
 		app._profile_chat_overlay_surface()._rebuild_profile_overlay_if_visible()
@@ -1355,7 +1319,7 @@ func _exchange_google_id_token_for_firebase(google_id_token: String, account_ema
 		google_auth_status_message = "Google sign-in returned an empty token."
 		app._profile_chat_overlay_surface()._rebuild_profile_overlay_if_visible()
 		return
-	if google_auth_exchange_request == null or not is_instance_valid(google_auth_exchange_request):
+	if not is_instance_valid(google_auth_exchange_request):
 		google_auth_status_message = "Online login is still starting."
 		app._profile_chat_overlay_surface()._rebuild_profile_overlay_if_visible()
 		return
@@ -1740,8 +1704,7 @@ func _cloud_save_status_text() -> String:
 		return "Uploading cloud save..."
 	if cloud_save_fetch_in_flight:
 		return "Checking cloud save..."
-	if not cloud_save_status_message.is_empty():
-		return cloud_save_status_message
+	if not cloud_save_status_message.is_empty(): return cloud_save_status_message
 	return "Google connected. Progress saves to your account automatically."
 
 func _cloud_save_summary(payload: Dictionary) -> Dictionary:
@@ -1754,11 +1717,9 @@ func _cloud_save_summary(payload: Dictionary) -> Dictionary:
 
 func _cloud_save_payload_json(payload: Dictionary) -> String:
 	var safe_payload = IdentitySafety.cloud_safe_payload(payload)
-	if typeof(safe_payload) != TYPE_DICTIONARY:
-		return ""
+	if typeof(safe_payload) != TYPE_DICTIONARY: return ""
 	var text := JSON.stringify(safe_payload)
-	if text.length() > CLOUD_SAVE_MAX_PAYLOAD_CHARS:
-		return ""
+	if text.length() > CLOUD_SAVE_MAX_PAYLOAD_CHARS: return ""
 	return text
 
 
@@ -1794,11 +1755,9 @@ func _cloud_save_payload_from_record(record: Dictionary, allow_legacy_checksum :
 	):
 		return {}
 	var parsed = _parse_json_silent(payload_text)
-	if typeof(parsed) != TYPE_DICTIONARY:
-		return {}
+	if typeof(parsed) != TYPE_DICTIONARY: return {}
 	var safe_payload = IdentitySafety.cloud_safe_payload(parsed)
-	if typeof(safe_payload) != TYPE_DICTIONARY:
-		return {}
+	if typeof(safe_payload) != TYPE_DICTIONARY: return {}
 	var payload := safe_payload as Dictionary
 	var schema_value = payload.get("save_schema_version", 0)
 	var record_schema_value = record.get("save_schema_version", null)
@@ -1806,15 +1765,11 @@ func _cloud_save_payload_from_record(record: Dictionary, allow_legacy_checksum :
 		return {}
 	var schema_version := int(schema_value)
 	var record_schema_version := int(record_schema_value)
-	if record_schema_version != schema_version:
-		return {}
-	if schema_version < 0 or schema_version > SaveRuntime.SAVE_SCHEMA_VERSION:
-		return {}
-	if not SaveRuntime._payload_semantic_error(payload, schema_version).is_empty():
-		return {}
+	if record_schema_version != schema_version: return {}
+	if schema_version < 0 or schema_version > SaveRuntime.SAVE_SCHEMA_VERSION: return {}
+	if not SaveRuntime._payload_semantic_error(payload, schema_version).is_empty(): return {}
 	var migrated_payload: Dictionary = app._save_runtime()._migrate_save_to_current_schema(payload)
-	if migrated_payload.is_empty():
-		return {}
+	if migrated_payload.is_empty(): return {}
 	return migrated_payload
 
 
@@ -1832,8 +1787,7 @@ func _cloud_save_archival_record(record: Dictionary, payload: Dictionary) -> Dic
 		payload_json = original_json
 	else:
 		payload_json = _cloud_save_payload_json(payload)
-	if payload_json.is_empty():
-		return {}
+	if payload_json.is_empty(): return {}
 	var now_unix: int = app._unix_now()
 	return {
 		"uid": app.leaderboard_profile.player_id,
@@ -1912,8 +1866,7 @@ func _firebase_response_etag(headers: PackedStringArray) -> String:
 	for raw_header in headers:
 		var header := str(raw_header).strip_edges()
 		var separator := header.find(":")
-		if separator <= 0:
-			continue
+		if separator <= 0: continue
 		if header.substr(0, separator).strip_edges().to_lower() == "etag":
 			return header.substr(separator + 1).strip_edges()
 	return ""
@@ -1944,14 +1897,10 @@ func _fetch_cloud_save() -> void:
 
 func _upload_cloud_save(force = true) -> void:
 	ensure_leaderboard_http()
-	if not _save_restore_complete():
-		return
-	if cloud_save_fetch_in_flight:
-		return
-	if cloud_save_upload_in_flight:
-		return
-	if cloud_save_history_in_flight:
-		return
+	if not _save_restore_complete(): return
+	if cloud_save_fetch_in_flight: return
+	if cloud_save_upload_in_flight: return
+	if cloud_save_history_in_flight: return
 	if cloud_save_remote_write_blocked:
 		cloud_save_status_message = "The current cloud save is invalid. It was not overwritten."
 		return
@@ -1969,8 +1918,7 @@ func _upload_cloud_save(force = true) -> void:
 	var now = app._unix_now()
 	if not force and cloud_save_last_upload_unix > 0 and now - cloud_save_last_upload_unix < CLOUD_SAVE_UPLOAD_INTERVAL_SECONDS:
 		return
-	if not force and now < cloud_save_retry_after_unix:
-		return
+	if not force and now < cloud_save_retry_after_unix: return
 	var explicit_choice := not cloud_save_manual_choice_payload.is_empty()
 	if explicit_choice and (cloud_save_manual_choice_etag.is_empty() or cloud_save_manual_choice_etag != cloud_save_remote_etag):
 		cloud_save_manual_choice_payload.clear()
@@ -2235,15 +2183,13 @@ func _on_cloud_save_history_completed(result: int, response_code: int, _headers:
 
 
 func _fetch_cloud_save_history(reason: String) -> void:
-	if cloud_save_history_fetch_in_flight:
-		return
+	if cloud_save_history_fetch_in_flight: return
 	if cloud_save_history_checked:
 		cloud_save_status_message = "Cloud save was invalid and no valid backup was found. The device save was preserved."
 		cloud_save_remote_checked = false
 		app._profile_chat_overlay_surface()._rebuild_profile_overlay_if_visible()
 		return
-	if not _cloud_save_account_ready():
-		return
+	if not _cloud_save_account_ready(): return
 	cloud_save_history_fetch_in_flight = true
 	cloud_save_history_fetch_reason = reason
 	cloud_save_status_message = "Checking cloud save backups..."
@@ -2287,12 +2233,10 @@ func _on_cloud_save_history_fetch_completed(result: int, response_code: int, _he
 	var local_payload: Dictionary = app._save_runtime()._save_payload(app._unix_now())
 	for raw_slot in (parsed as Dictionary).keys():
 		var raw_record = (parsed as Dictionary).get(raw_slot, {})
-		if typeof(raw_record) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_record) != TYPE_DICTIONARY: continue
 		var record := raw_record as Dictionary
 		var payload := _cloud_save_payload_from_record(record, false)
-		if payload.is_empty():
-			continue
+		if payload.is_empty(): continue
 		var comparison := IdentitySafety.payload_with_preserved_identity_for_comparison(payload, local_payload)
 		if best_payload.is_empty() or SaveRuntime.should_replace_best_save(best_comparison, comparison, app.skill_defs):
 			best_payload = payload
@@ -2310,8 +2254,7 @@ func _on_cloud_save_history_fetch_completed(result: int, response_code: int, _he
 
 
 func _process_cloud_save_sync() -> void:
-	if not _save_restore_complete():
-		return
+	if not _save_restore_complete(): return
 	if leaderboard_auth_provider == "google" and not _cloud_save_account_ready():
 		_leaderboard_ensure_auth()
 		return
@@ -2323,10 +2266,8 @@ func _process_cloud_save_sync() -> void:
 func _cloud_save_payload_should_replace_local(remote_payload: Dictionary) -> bool:
 	var local_payload: Dictionary = app._save_runtime()._save_payload(app._unix_now())
 	var comparison_payload: Dictionary = IdentitySafety.payload_with_preserved_identity_for_comparison(remote_payload, local_payload)
-	if _cloud_progress_regresses(local_payload, comparison_payload):
-		return false
-	if _cloud_progress_regresses(comparison_payload, local_payload):
-		return true
+	if _cloud_progress_regresses(local_payload, comparison_payload): return false
+	if _cloud_progress_regresses(comparison_payload, local_payload): return true
 	# Revision counters are local to each device. Equal permanent progress must
 	# not restore older consumables, settings, or mission deadlines just because
 	# another device has saved more often. Equal timestamps keep the local state.
@@ -2356,18 +2297,15 @@ func _maybe_recover_profile_from_legacy_cloud_payload(remote_payload: Dictionary
 
 
 func _restore_cloud_save_payload(remote_payload: Dictionary) -> bool:
-	if not _save_restore_complete():
-		return false
+	if not _save_restore_complete(): return false
 	var save_runtime = app._save_runtime()
 	var local_payload: Dictionary = save_runtime._save_payload(app._unix_now())
 	var restored_payload := IdentitySafety.payload_with_preserved_identity_for_comparison(remote_payload, local_payload)
-	if _cloud_progress_regresses(local_payload, restored_payload):
-		return false
+	if _cloud_progress_regresses(local_payload, restored_payload): return false
 	restored_payload["save_reset_generation"] = local_payload.get("save_reset_generation", 0)
 	restored_payload["save_repair_generation"] = local_payload.get("save_repair_generation", 0)
 
-	if not save_runtime._preserve_payload_as_recovery_snapshot(local_payload):
-		return false
+	if not save_runtime._preserve_payload_as_recovery_snapshot(local_payload): return false
 	var auth_id_token := leaderboard_auth_id_token
 	var auth_expires_unix := leaderboard_auth_expires_unix
 	var pending_refresh_token := leaderboard_auth_recovery_pending_refresh_token
@@ -2403,8 +2341,7 @@ func _leaderboard_fetch_category(category_id: String, allow_recent_refresh = fal
 	var last_fetch = maxi(last_success_fetch, last_failed_fetch)
 	if not allow_recent_refresh and last_fetch > 0 and now - last_fetch < LEADERBOARD_FETCH_INTERVAL_SECONDS:
 		return
-	if leaderboard_state.fetch_in_flight:
-		return
+	if leaderboard_state.fetch_in_flight: return
 	leaderboard_state.fetch_in_flight = true
 	leaderboard_state.fetch_category_id = valid_id
 	leaderboard_state.status_message = "Loading %s..." % leaderboard_state.category_label(valid_id)
@@ -2452,14 +2389,12 @@ func _leaderboard_submit_scores() -> void:
 	if not IdentitySafety.LEADERBOARD_FRESH_START and (leaderboard_name_transfer_required or leaderboard_legacy_username_recovery_required):
 		app.leaderboard_state.status_message = "Leaderboard publishing is paused until legacy username recovery is complete."
 		return
-	if not _leaderboard_write_ready():
-		return
+	if not _leaderboard_write_ready(): return
 	if not LeaderboardProfile.profile_claim_valid(app, app.PROFILE_GUEST_NAME_PREFIX, app.PROFILE_DISPLAY_NAME_MAX_CHARS, app.PROFILE_NAME_KEY_MAX_CHARS):
 		app.leaderboard_state.status_message = "Save a unique leaderboard name before publishing."
 		return
 	var leaderboard_state = app.leaderboard_state
-	if leaderboard_submit_in_flight or not leaderboard_state.submit_ready():
-		return
+	if leaderboard_submit_in_flight or not leaderboard_state.submit_ready(): return
 	if profile_reference_update_in_flight or profile_recovery_fetch_in_flight or leaderboard_name_claim_in_flight:
 		return
 	if IdentitySafety.LEADERBOARD_FRESH_START and leaderboard_fresh_start_profile_confirmed_uid != app.leaderboard_profile.player_id:
@@ -2482,18 +2417,15 @@ func _leaderboard_submit_scores() -> void:
 	app.leaderboard_state.last_submit_payload_categories.clear()
 	app.leaderboard_state.pending_repair_publish_version = 0
 	for raw_category in leaderboard_state.categories():
-		if typeof(raw_category) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_category) != TYPE_DICTIONARY: continue
 		var category = raw_category as Dictionary
 		var category_id = leaderboard_state.valid_category_id(str(category.get("id", "")))
-		if category_id.is_empty():
-			continue
+		if category_id.is_empty(): continue
 		var score = maxi(0, leaderboard_state.score_for_category(category_id))
 		var last_score = int(app.leaderboard_state.last_submitted_scores_by_category.get(category_id, 0))
 		if not (category_id == LeaderboardState.CATEGORY_TOTAL_LEVEL and leaderboard_state.total_level_score_looks_legacy_xp(last_score)):
 			score = maxi(score, last_score)
-		if score <= 0:
-			continue
+		if score <= 0: continue
 		if not repair_publish_due and score <= last_score:
 			if not (category_id == LeaderboardState.CATEGORY_TOTAL_LEVEL and leaderboard_state.score() > app.leaderboard_state.last_submitted_total_xp):
 				continue
@@ -2624,8 +2556,7 @@ func _leaderboard_finish_submit(all_accepted: bool) -> void:
 func _process_leaderboard_sync(delta: float) -> void:
 	var leaderboard_state = app.leaderboard_state
 	leaderboard_state.process_seconds += delta
-	if leaderboard_state.process_seconds < LEADERBOARD_PROCESS_INTERVAL_SECONDS:
-		return
+	if leaderboard_state.process_seconds < LEADERBOARD_PROCESS_INTERVAL_SECONDS: return
 	leaderboard_state.process_seconds = 0.0
 	if not _leaderboard_firebase_enabled():
 		return
@@ -2668,15 +2599,12 @@ func _on_leaderboard_fetch_completed(result: int, response_code: int, _headers: 
 	if typeof(parsed) == TYPE_DICTIONARY:
 		for raw_player_id in (parsed as Dictionary).keys():
 			var player_id := LeaderboardProfile.sanitize_player_id(str(raw_player_id))
-			if player_id.is_empty():
-				continue
+			if player_id.is_empty(): continue
 			var entry = (parsed as Dictionary).get(raw_player_id, {})
-			if typeof(entry) != TYPE_DICTIONARY:
-				continue
+			if typeof(entry) != TYPE_DICTIONARY: continue
 			var row = entry as Dictionary
 			var score = maxi(0, int(row.get("score", 0)))
-			if score <= 0:
-				continue
+			if score <= 0: continue
 			rows.append({
 				"player_id": player_id,
 				"name": LeaderboardProfile.sanitize_display_name(str(row.get("name", "Player")), app.PROFILE_DISPLAY_NAME_MAX_CHARS),
@@ -2721,8 +2649,7 @@ func _on_leaderboard_auth_completed(result: int, response_code: int, _headers: P
 		return
 	_fetch_profile_recovery_record()
 	app._profile_chat_overlay_surface()._rebuild_profile_overlay_if_visible()
-	if profile_recovery_blocks_username_edit():
-		return
+	if profile_recovery_blocks_username_edit(): return
 	if app.current_screen == "leaderboard":
 		_leaderboard_fetch_category(app.leaderboard_state.category_id)
 	if app._profile_chat_overlay_surface()._chat_strip_visible_on_current_screen():
@@ -2739,8 +2666,7 @@ func _on_leaderboard_auth_completed(result: int, response_code: int, _headers: P
 		_chat_send(queued_chat)
 
 func _claim_leaderboard_name(display_name: String) -> void:
-	if leaderboard_name_claim_in_flight:
-		return
+	if leaderboard_name_claim_in_flight: return
 	if leaderboard_name_transfer_required or leaderboard_legacy_username_recovery_required:
 		app._profile_chat_overlay_surface()._set_profile_status_text("Complete the approved username transfer first.")
 		return
@@ -2777,15 +2703,13 @@ func _claim_leaderboard_name(display_name: String) -> void:
 
 
 func _start_queued_name_claim() -> void:
-	if not leaderboard_name_claim_in_flight or leaderboard_name_claim_request_started:
-		return
+	if not leaderboard_name_claim_in_flight or leaderboard_name_claim_request_started: return
 	if leaderboard_name_transfer_required or leaderboard_legacy_username_recovery_required or profile_recovery_blocks_username_edit():
 		return
 	if leaderboard_name_claim_pending_name.is_empty() or leaderboard_name_claim_pending_key.is_empty():
 		leaderboard_name_claim_in_flight = false
 		return
-	if not _leaderboard_write_ready():
-		return
+	if not _leaderboard_write_ready(): return
 	var now_unix = app._unix_now()
 	var server_timestamp = _firebase_server_timestamp()
 	var payload = {
@@ -2863,8 +2787,7 @@ func _profile_recovery_record(display_name: String, name_key: String, now_unix: 
 
 
 func complete_legacy_name_transfer() -> void:
-	if not leaderboard_name_transfer_required or leaderboard_name_recovery_in_flight:
-		return
+	if not leaderboard_name_transfer_required or leaderboard_name_recovery_in_flight: return
 	if not _leaderboard_auth_ready():
 		_leaderboard_ensure_auth()
 		app.leaderboard_state.status_message = "Reconnect Google, then press Complete Username Transfer again." if leaderboard_auth_recovery_required else "Login is refreshing. Press Complete Username Transfer again."
@@ -3083,10 +3006,8 @@ func _on_profile_recovery_fetch_completed(result: int, response_code: int, _head
 
 
 func _attempt_leaderboard_name_recovery() -> bool:
-	if leaderboard_name_recovery_in_flight:
-		return true
-	if not _leaderboard_firebase_enabled():
-		return false
+	if leaderboard_name_recovery_in_flight: return true
+	if not _leaderboard_firebase_enabled(): return false
 	var recovery_display := LeaderboardProfile.sanitize_display_name(leaderboard_name_recovery_pending_display, app.PROFILE_DISPLAY_NAME_MAX_CHARS)
 	var recovery_name_key := LeaderboardProfile.sanitize_name_key(leaderboard_name_recovery_pending_key, app.PROFILE_NAME_KEY_MAX_CHARS)
 	if recovery_name_key.is_empty():
@@ -3098,10 +3019,8 @@ func _attempt_leaderboard_name_recovery() -> bool:
 			recovery_name_key = app.leaderboard_profile.name_key
 	if recovery_name_key.is_empty() or LeaderboardProfile.make_name_key(recovery_display, app.PROFILE_DISPLAY_NAME_MAX_CHARS, app.PROFILE_NAME_KEY_MAX_CHARS) != recovery_name_key:
 		return false
-	if not _leaderboard_write_ready():
-		return false
-	if app.leaderboard_profile.player_id.is_empty():
-		return false
+	if not _leaderboard_write_ready(): return false
+	if app.leaderboard_profile.player_id.is_empty(): return false
 	leaderboard_name_recovery_pending_display = recovery_display
 	leaderboard_name_recovery_pending_key = recovery_name_key
 	var now_unix = app._unix_now()
@@ -3224,8 +3143,7 @@ func _on_leaderboard_submit_completed(result: int, response_code: int, _headers:
 			HTTPClient.METHOD_PATCH,
 			JSON.stringify(app.leaderboard_state.pending_score_updates)
 		)
-		if err == OK:
-			return
+		if err == OK: return
 		leaderboard_submit_in_flight = false
 		app.leaderboard_state.pending_score_updates.clear()
 		_leaderboard_note_submit_failure("Leaderboard score write failed: %s" % error_string(err))
@@ -3285,8 +3203,7 @@ func _on_profile_reference_update_completed(result: int, response_code: int, _he
 			HTTPClient.METHOD_PATCH,
 			JSON.stringify(reference_updates)
 		)
-		if err == OK:
-			return
+		if err == OK: return
 	_finish_profile_reference_update()
 
 
@@ -3322,8 +3239,7 @@ func _chat_stream_connect(force_reconnect = false) -> void:
 	if chat_stream_connecting and chat_stream_visible_count >= visible_count and not force_reconnect:
 		_start_chat_stream_poll_timer()
 		return
-	if not force_reconnect and chat_stream_retry_unix > now:
-		return
+	if not force_reconnect and chat_stream_retry_unix > now: return
 	_chat_stream_disconnect(false)
 	chat_stream_visible_count = visible_count
 	var query = "orderBy=%%22created_at%%22&limitToLast=%s" % visible_count
@@ -3338,8 +3254,7 @@ func _chat_stream_connect(force_reconnect = false) -> void:
 	chat_stream_next_connect_unix = now + app.CHAT_STREAM_RECONNECT_MIN_SECONDS
 func _start_chat_stream_poll_timer() -> void:
 	ensure_leaderboard_http()
-	if chat_stream_poll_timer == null:
-		return
+	if chat_stream_poll_timer == null: return
 	if chat_stream_poll_timer.is_stopped():
 		chat_stream_poll_timer.start()
 	_process_chat_live_sync(0.0)
@@ -3364,8 +3279,7 @@ func _process_chat_live_sync(delta: float) -> void:
 		return
 	if chat_stream_client == null:
 		ensure_leaderboard_http()
-		if chat_stream_client == null:
-			return
+		if chat_stream_client == null: return
 		if app._profile_chat_overlay_surface()._chat_strip_visible_on_current_screen():
 			_chat_stream_connect()
 		return
@@ -3404,8 +3318,7 @@ func _process_chat_live_sync(delta: float) -> void:
 		chat_status_message = "Opening global chat stream..."
 		return
 	if status == HTTPClient.STATUS_BODY:
-		if not chat_stream_response_checked:
-			return
+		if not chat_stream_response_checked: return
 		if not chat_stream_connected:
 			chat_stream_connected = true
 			chat_stream_connecting = false
@@ -3425,17 +3338,15 @@ func _chat_web_polling_enabled() -> bool:
 
 func _chat_poll_messages(force_refresh = false) -> void:
 	ensure_leaderboard_http()
-	if chat_fetch_request == null or not is_instance_valid(chat_fetch_request):
+	if not is_instance_valid(chat_fetch_request):
 		chat_status_message = "Chat refresh is not ready yet."
 		return
-	if chat_fetch_in_flight:
-		return
+	if chat_fetch_in_flight: return
 	var now = app._unix_now()
 	var visible_count = _chat_target_visible_count()
 	if not force_refresh and chat_stream_connected and chat_stream_visible_count >= visible_count and chat_stream_next_connect_unix > now:
 		return
-	if not force_refresh and chat_stream_retry_unix > now:
-		return
+	if not force_refresh and chat_stream_retry_unix > now: return
 	var query = "orderBy=%%22created_at%%22&limitToLast=%s" % visible_count
 	chat_fetch_in_flight = true
 	chat_stream_connecting = true
@@ -3592,8 +3503,7 @@ func _chat_send(raw_text: String) -> void:
 		app._profile_chat_overlay_surface()._render_chat_if_visible()
 
 func _on_chat_send_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-	if not chat_send_in_flight or chat_pending_send_message_id.is_empty():
-		return
+	if not chat_send_in_flight or chat_pending_send_message_id.is_empty(): return
 	var completed_stage = chat_send_stage
 	if completed_stage == "gate":
 		if result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 300:
@@ -3604,8 +3514,7 @@ func _on_chat_send_completed(result: int, response_code: int, _headers: PackedSt
 				HTTPClient.METHOD_PUT,
 				JSON.stringify(chat_pending_send_payload)
 			)
-			if message_err == OK:
-				return
+			if message_err == OK: return
 			chat_send_in_flight = false
 			chat_send_stage = ""
 			_chat_remove_row(chat_pending_send_message_id)
@@ -3703,8 +3612,7 @@ func _chat_stream_receive_line(line: String) -> void:
 	if line.is_empty():
 		_chat_stream_dispatch_event()
 		return
-	if line.begins_with(":"):
-		return
+	if line.begins_with(":"): return
 	if line.begins_with("event:"):
 		chat_stream_event_name = line.substr(6).strip_edges()
 	elif line.begins_with("data:"):
@@ -3715,17 +3623,14 @@ func _chat_stream_dispatch_event() -> void:
 	var data_text = "\n".join(chat_stream_event_data_lines)
 	chat_stream_event_name = ""
 	chat_stream_event_data_lines.clear()
-	if event_name.is_empty() and data_text.is_empty():
-		return
+	if event_name.is_empty() and data_text.is_empty(): return
 	if event_name == "cancel" or event_name == "auth_revoked":
 		_chat_note_stream_failure("Chat stream was cancelled.")
 		app._profile_chat_overlay_surface()._render_chat_if_visible()
 		return
-	if data_text.is_empty():
-		return
+	if data_text.is_empty(): return
 	var parsed = _parse_json_silent(data_text)
-	if typeof(parsed) != TYPE_DICTIONARY:
-		return
+	if typeof(parsed) != TYPE_DICTIONARY: return
 	_chat_apply_stream_payload(parsed as Dictionary, event_name)
 	chat_status_message = "Global chat is live."
 	app._profile_chat_overlay_surface()._render_chat_if_visible()
@@ -3744,11 +3649,9 @@ func _chat_apply_stream_payload(payload: Dictionary, event_name = "") -> void:
 		return
 	var clean_path = path.substr(1) if path.begins_with("/") else path
 	var parts = clean_path.split("/", false)
-	if parts.is_empty():
-		return
+	if parts.is_empty(): return
 	var message_id = ChatState.normalized_message_id(parts[0])
-	if message_id.is_empty():
-		return
+	if message_id.is_empty(): return
 	if stream_data == null:
 		_chat_remove_row(message_id)
 		return
@@ -3762,8 +3665,7 @@ func _chat_apply_stream_payload(payload: Dictionary, event_name = "") -> void:
 			_chat_upsert_row(message_id, stream_data as Dictionary)
 		else:
 			var existing = _chat_existing_row(message_id)
-			if existing.is_empty():
-				return
+			if existing.is_empty(): return
 			existing[str(parts[1])] = stream_data
 			_chat_upsert_row(message_id, existing)
 
@@ -3771,8 +3673,7 @@ func _chat_replace_rows(data: Dictionary) -> void:
 	var rows = []
 	for raw_message_id in data.keys():
 		var entry = data.get(raw_message_id, {})
-		if typeof(entry) != TYPE_DICTIONARY:
-			continue
+		if typeof(entry) != TYPE_DICTIONARY: continue
 		var row = _chat_row_from_entry(str(raw_message_id), entry as Dictionary)
 		if not row.is_empty():
 			rows.append(row)
@@ -3794,8 +3695,7 @@ func _chat_merge_rows(data: Dictionary) -> void:
 
 func _chat_upsert_row(message_id: String, entry: Dictionary) -> void:
 	var row = _chat_row_from_entry(message_id, entry)
-	if row.is_empty():
-		return
+	if row.is_empty(): return
 	_chat_remove_row(message_id)
 	chat_rows.append(row)
 	_chat_sort_and_trim_rows()
@@ -3810,16 +3710,14 @@ func _chat_existing_row(message_id: String) -> Dictionary:
 	message_id = ChatState.normalized_message_id(message_id)
 	for raw_row in chat_rows:
 		var row = raw_row as Dictionary
-		if str(row.get("message_id", "")) == message_id:
-			return row.duplicate()
+		if str(row.get("message_id", "")) == message_id: return row.duplicate()
 	return {}
 
 func _chat_row_from_entry(message_id: String, entry: Dictionary) -> Dictionary:
 	message_id = ChatState.normalized_message_id(message_id)
 	var text = ChatState.sanitize_message(str(entry.get("text", "")), app.CHAT_MESSAGE_MAX_CHARS, app.CHAT_CENSORED_WORDS)
 	var deleted = bool(entry.get("deleted", false))
-	if message_id.is_empty() or (text.is_empty() and not deleted):
-		return {}
+	if message_id.is_empty() or (text.is_empty() and not deleted): return {}
 	return {
 		"message_id": message_id,
 			"sender_id": LeaderboardProfile.sanitize_player_id(str(entry.get("sender_id", ""))),
@@ -3867,8 +3765,7 @@ func _chat_cursor_after(created_at: int, message_id: String, cursor_created_at: 
 	return message_id > cursor_message_id
 
 func _chat_has_unread_messages() -> bool:
-	if app._profile_chat_overlay_surface().chat_overlay_visible():
-		return false
+	if app._profile_chat_overlay_surface().chat_overlay_visible(): return false
 	var latest = _chat_latest_message_cursor()
 	return _chat_cursor_after(
 		int(latest.get("created_at", 0)),
@@ -3893,16 +3790,13 @@ func _chat_mark_opened_to_latest(save_now = false) -> void:
 		app._mark_save_dirty("chat read cursor")
 
 func _firebase_stream_target(url: String) -> Dictionary:
-	if not url.begins_with(FIREBASE_URL_SCHEME):
-		return {}
+	if not url.begins_with(FIREBASE_URL_SCHEME): return {}
 	var rest := url.substr(FIREBASE_URL_SCHEME.length())
 	var slash_index := rest.find("/")
-	if slash_index <= 0:
-		return {}
+	if slash_index <= 0: return {}
 	var host := rest.substr(0, slash_index)
 	var path := rest.substr(slash_index)
-	if not _leaderboard_database_url_allowed(FIREBASE_URL_SCHEME + host):
-		return {}
+	if not _leaderboard_database_url_allowed(FIREBASE_URL_SCHEME + host): return {}
 	return {
 		"host": host,
 		"path": path
@@ -3919,8 +3813,7 @@ func _chat_note_send_rejected(message: String) -> void:
 	app._mark_save_dirty("chat send rejected")
 
 func _chat_fail_queued_send(message: String) -> void:
-	if chat_pending_send_after_auth.is_empty():
-		return
+	if chat_pending_send_after_auth.is_empty(): return
 	chat_pending_send_after_auth = ""
 	_chat_note_send_rejected(message)
 	app._profile_chat_overlay_surface()._render_chat_if_visible()
@@ -3928,14 +3821,12 @@ func _chat_fail_queued_send(message: String) -> void:
 func _chat_restore_failed_send() -> void:
 	chat_pending_send_message_id = ""
 	chat_pending_send_payload.clear()
-	if chat_pending_send_text.is_empty():
-		return
+	if chat_pending_send_text.is_empty(): return
 	app._profile_chat_overlay_surface().set_chat_draft_message(chat_pending_send_text)
 	chat_pending_send_text = ""
 
 func _chat_next_send_seconds() -> int:
-	if chat_last_send_unix <= 0:
-		return 0
+	if chat_last_send_unix <= 0: return 0
 	return maxi(0, app.CHAT_SEND_INTERVAL_SECONDS - (app._unix_now() - chat_last_send_unix))
 
 func _fresh_start_reclaim_saved_name() -> void:
@@ -3963,11 +3854,10 @@ func _fresh_start_name_reclaimed() -> void:
 func _start_fresh_start_claim_probe() -> bool:
 	if not LeaderboardProfile.profile_claim_valid(app, app.PROFILE_GUEST_NAME_PREFIX, app.PROFILE_DISPLAY_NAME_MAX_CHARS, app.PROFILE_NAME_KEY_MAX_CHARS):
 		return false
-	if profile_reference_update_request == null or not is_instance_valid(profile_reference_update_request) or not _leaderboard_auth_ready():
+	if not is_instance_valid(profile_reference_update_request) or not _leaderboard_auth_ready():
 		return false
 	var name_key := LeaderboardProfile.sanitize_name_key(app.leaderboard_profile.name_key, app.PROFILE_NAME_KEY_MAX_CHARS)
-	if name_key.is_empty():
-		return false
+	if name_key.is_empty(): return false
 	var server_timestamp = _firebase_server_timestamp()
 	var payload = {
 		"uid": app.leaderboard_profile.player_id,
@@ -3993,8 +3883,7 @@ func _start_fresh_start_claim_probe() -> bool:
 
 func _on_fresh_start_claim_probe_completed(result: int, response_code: int) -> void:
 	_finish_profile_reference_update()
-	if result != HTTPRequest.RESULT_SUCCESS:
-		return
+	if result != HTTPRequest.RESULT_SUCCESS: return
 	if response_code >= 200 and response_code < 300:
 		# The claim belongs to this UID; only the canonical profile write was
 		# refused (for example before the new rules are deployed). Keep the name
@@ -4017,8 +3906,7 @@ func _fresh_start_release_unavailable_name() -> void:
 		"name_claim_verified": app.leaderboard_profile.name_claim_verified,
 		"released_name_key": leaderboard_released_name_key
 	}
-	if released_key.is_empty():
-		return
+	if released_key.is_empty(): return
 	# The persisted released key is what lets the save guard accept dropping this
 	# claimed name for the same UID (IdentitySafety.fresh_start_claimed_name_released).
 	leaderboard_released_name_key = released_key
@@ -4053,18 +3941,14 @@ func _refresh_profile_references() -> void:
 	_refresh_local_profile_references()
 	if leaderboard_name_transfer_required or leaderboard_legacy_username_recovery_required:
 		return
-	if not _leaderboard_firebase_enabled():
-		return
+	if not _leaderboard_firebase_enabled(): return
 	if profile_reference_update_in_flight:
 		profile_reference_refresh_queued = true
 		return
-	if not _leaderboard_write_ready():
-		return
-	if app.leaderboard_profile.player_id.is_empty():
-		return
+	if not _leaderboard_write_ready(): return
+	if app.leaderboard_profile.player_id.is_empty(): return
 	var updates = _profile_reference_updates()
-	if updates.is_empty():
-		return
+	if updates.is_empty(): return
 	var canonical_updates := {}
 	var reference_updates := {}
 	for raw_path in updates.keys():
@@ -4089,19 +3973,16 @@ func _refresh_profile_references() -> void:
 func _refresh_local_profile_references() -> void:
 	for category_id in app.leaderboard_state.rows_by_category.keys():
 		var rows = app.leaderboard_state.rows_by_category.get(category_id, [])
-		if typeof(rows) != TYPE_ARRAY:
-			continue
+		if typeof(rows) != TYPE_ARRAY: continue
 		for row in rows:
-			if typeof(row) != TYPE_DICTIONARY:
-				continue
+			if typeof(row) != TYPE_DICTIONARY: continue
 			var row_data = row as Dictionary
 			if str(row_data.get("player_id", "")) == app.leaderboard_profile.player_id:
 				row_data["name"] = app.leaderboard_profile.display_name
 				row_data["name_key"] = app.leaderboard_profile.name_key
 				row_data["avatar_index"] = app.leaderboard_profile.avatar_index
 	for raw_row in chat_rows:
-		if typeof(raw_row) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_row) != TYPE_DICTIONARY: continue
 		var row = raw_row as Dictionary
 		if str(row.get("sender_id", "")) == app.leaderboard_profile.player_id:
 			row["name"] = app.leaderboard_profile.display_name
@@ -4131,16 +4012,13 @@ func _profile_reference_updates() -> Dictionary:
 	var category_scores = {}
 	var leaderboard_state = app.leaderboard_state
 	for raw_category in leaderboard_state.categories():
-		if typeof(raw_category) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_category) != TYPE_DICTIONARY: continue
 		var category = raw_category as Dictionary
 		var category_id = leaderboard_state.valid_category_id(str(category.get("id", "")))
-		if category_id.is_empty():
-			continue
+		if category_id.is_empty(): continue
 		var score = int(app.leaderboard_state.last_submitted_scores_by_category.get(category_id, 0))
 		for row in leaderboard_state.rows_for_category(category_id):
-			if typeof(row) != TYPE_DICTIONARY:
-				continue
+			if typeof(row) != TYPE_DICTIONARY: continue
 			var row_data = row as Dictionary
 			if str(row_data.get("player_id", "")) == app.leaderboard_profile.player_id:
 				score = maxi(score, int(row_data.get("score", 0)))
@@ -4163,13 +4041,10 @@ func _profile_reference_updates() -> Dictionary:
 		}
 	for raw_row in chat_rows:
 		var row = raw_row as Dictionary
-		if str(row.get("sender_id", "")) != app.leaderboard_profile.player_id:
-			continue
-		if bool(row.get("deleted", false)):
-			continue
+		if str(row.get("sender_id", "")) != app.leaderboard_profile.player_id: continue
+		if bool(row.get("deleted", false)): continue
 		var message_id = str(row.get("message_id", ""))
-		if message_id.is_empty():
-			continue
+		if message_id.is_empty(): continue
 		updates["global_chat/v1/messages/%s" % message_id] = {
 			"sender_id": app.leaderboard_profile.player_id,
 			"name": app.leaderboard_profile.display_name,
@@ -4203,15 +4078,12 @@ func _chat_stream_open_target(target: Dictionary) -> void:
 	_start_chat_stream_poll_timer()
 
 
-
-
 func _chat_stream_check_response(response_code: int, headers: PackedStringArray) -> bool:
 	var location := ""
 	var content_type := ""
 	for header in headers:
 		var separator := header.find(":")
-		if separator < 0:
-			continue
+		if separator < 0: continue
 		var key := header.substr(0, separator).strip_edges().to_lower()
 		var value := header.substr(separator + 1).strip_edges()
 		if key == "location":
@@ -4234,8 +4106,6 @@ func _chat_stream_check_response(response_code: int, headers: PackedStringArray)
 	return true
 
 
-
-
 func _chat_stream_receive_bytes(chunk: PackedByteArray) -> void:
 	# Decode only complete lines so UTF-8 characters split across packets survive.
 	chat_stream_pending_bytes.append_array(chunk)
@@ -4243,13 +4113,10 @@ func _chat_stream_receive_bytes(chunk: PackedByteArray) -> void:
 		_chat_note_stream_failure("Chat stream sent too much pending data.")
 		return
 	var last_newline := chat_stream_pending_bytes.rfind(10)
-	if last_newline < 0:
-		return
+	if last_newline < 0: return
 	var complete := chat_stream_pending_bytes.slice(0, last_newline + 1)
 	chat_stream_pending_bytes = chat_stream_pending_bytes.slice(last_newline + 1)
 	_chat_stream_receive_text(complete.get_string_from_utf8())
-
-
 
 
 func _cloud_progress_regresses(existing_payload: Dictionary, next_payload: Dictionary) -> bool:
@@ -4258,8 +4125,6 @@ func _cloud_progress_regresses(existing_payload: Dictionary, next_payload: Dicti
 		SaveStateNormalizers.payload_with_canonical_action_keys(next_payload, app.FISHING_ACTION_ID_ALIASES),
 		app.skill_defs
 	)
-
-
 
 
 func _resume_pending_online_writes() -> void:

@@ -38,11 +38,23 @@ func run() -> void:
 			game.mastery.clear()
 			for i in 3:
 				game.mastery[skill_id + ":" + starters[skill_id][i]] = {"level":levels[i], "xp":MasteryState.xp_for_level(levels[i])}
+			# Saw Planks now precedes Patch Fence. Gather Sand is exempt from
+			# medal bonuses. Test the actual neighbor and the old route separately.
+			var saw_level := 0
+			if skill_id == "build" and levels[2] == 2:
+				SkillState.invalidate_stat_caches(game)
+				var fence: Dictionary = game._action_data("build", "patch-fence")
+				check(runtime._success_chance("build", fence) < 100.0, "Skipping Saw Planks leaves Patch Fence uncapped")
+				saw_level = levels[1]
+				game.mastery["build:saw-planks"] = {"level":saw_level, "xp":MasteryState.xp_for_level(saw_level)}
 			SkillState.invalidate_stat_caches(game)
 			var rates := []
 			for id in starters[skill_id]:
 				rates.append(runtime._success_chance(skill_id, game._action_data(skill_id, id)))
-			profiles.append({"skill":skill_id,"medals":levels,"rates":rates})
+			var profile := {"skill":skill_id,"medals":levels,"rates":rates}
+			if skill_id == "build":
+				profile["saw_planks_medal"] = saw_level
+			profiles.append(profile)
 			if levels == [0,0,0]:
 				check(rates.min() >= 95.0, "Opening activities remain reliable: " + skill_id)
 			if levels == [1,1,0]:
@@ -79,13 +91,13 @@ func run() -> void:
 	game.mastery["fight:kick-mud-off-boot"] = {"level":1,"xp":MasteryState.xp_for_level(1)}
 	SkillState.invalidate_stat_caches(game)
 	check(AchievementState.activity_medal_accuracy_bonus(game,"fight",game._action_data("fight","square-up-with-rake")) == 0.0, "Starter support has bounded reach")
-	# The existing tier reward remains exactly five points, measured on its own.
+	# Measure the foundation reward independently of nearby activities.
 	game.mastery.clear()
 	for action in AchievementState.playable_actions_for_medal_buffs(game,"build"):
 		if AchievementState.action_tier(game,action) == 1:
 			game.mastery["build:"+str(action.id)] = {"level":1,"xp":MasteryState.xp_for_level(1)}
 	SkillState.invalidate_stat_caches(game)
-	check(AchievementState.activity_tier_accuracy_bonus(game,"build",game._action_data("build","build-bridge-over-tiny-puddle")) == 5.0, "Prior tier Bronze still grants five accuracy points")
+	check(AchievementState.activity_tier_accuracy_bonus(game,"build",game._action_data("build","build-bridge-over-tiny-puddle")) == 12.0, "Prior tier Bronze grants twelve accuracy points")
 	var baseline: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://scripts/tests/fixtures/medal-strategy-before-2026-10-24.json"))
 	game.mastery.clear()
 	SkillState.invalidate_stat_caches(game)
@@ -95,8 +107,8 @@ func run() -> void:
 		check(is_equal_approx(action.xp/action.seconds, float(old.xp)/old.seconds), "Base XP/sec preserved: " + str(old.id))
 		check(is_equal_approx(float(action.stamina)/action.seconds, float(old.stamina)/old.seconds), "Stamina/sec preserved: " + str(old.id))
 		check(is_equal_approx(MasteryState.xp_reward(action)/action.seconds, float(old.get("mastery_xp_per_completion",1))/old.seconds), "Mastery/sec preserved: " + str(old.id))
-		if old.has("unlock_drop"):
-			check(action.unlock_drop.amount == old.unlock_drop.amount*2, "Resource output doubles: " + str(old.id))
+		# The old fixture predates direct barrier work. Only ordinary rewards scale.
+		check(not action.has("unlock_drop") and not action.has("skill_unlock_drop") and not action.has("seasonal_unlock_drop"), "No obsolete project drops: " + str(old.id))
 		if old.has("wisdom_reward"):
 			check(action.wisdom_reward == old.wisdom_reward*2, "Wisdom output doubles: " + str(old.id))
 		for skill in old.get("xp_rewards", {}):

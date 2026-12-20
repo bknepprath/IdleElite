@@ -1,4 +1,4 @@
-extends "res://scripts/tests/action_art_oct22.gd"
+extends "res://scripts/tests/rockslide_capture.gd"
 
 func raw_capture(label: String) -> void:
 	await RenderingServer.frame_post_draw
@@ -25,9 +25,9 @@ func audit_action_art() -> void:
 	var before: Dictionary=runtime.upgrades.duplicate()
 	for index in 3:
 		var kind: String=runtime.UPGRADE_KINDS[index]
-		await click(stage.resource_buttons[index].get_global_rect().get_center(),true)
-		check(stage.resource_name_label.visible and stage.resource_name_label.text==game.material_runtime.display_name(str(runtime.upgrade_cost(kind).id)),"Resource tap shows catalog name: "+kind)
-		check(runtime.upgrades==before and not runtime.active(),"Resource tap neither purchases nor starts the activity")
+		await inspect_upgrade(stage.buttons[index])
+		check(stage.resource_name_label.visible and stage.resource_name_label.text==game.material_runtime.display_name(str(runtime.upgrade_cost(kind).id)),"Holding shows the material name: "+kind)
+		check(runtime.upgrades==before and not runtime.active(),"Holding neither purchases nor starts the activity")
 		for button in stage.buttons:
 			check(not stage.resource_name_label.get_global_rect().intersects(button.get_global_rect()),"Resource name clears the upgrade controls")
 		if index==2: await raw_capture("wooden-parts-name")

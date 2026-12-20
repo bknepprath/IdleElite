@@ -53,8 +53,9 @@ func _run() -> void:
 	await _drag_probe_from_first_location_tile(main, "touch-tile-up", true, -720.0)
 	await _drag_probe_from_first_location_tile(main, "mouse-tile-up", false, -720.0)
 	_write_json(_summary(main))
-	root.remove_child(main)
+	await main._app_lifecycle_runtime().shutdown()
 	main.queue_free()
+	await process_frame
 	quit(0)
 
 
@@ -158,9 +159,11 @@ func _drag_probe(main: Node, label: String, use_touch: bool, drag_distance_y: fl
 	active_probe_label = label
 	var max_scroll: int = scroll.get_max_scroll_vertical()
 	var start_scroll: int = int(clampi(max_scroll / 2, 300, maxi(300, max_scroll - 300)))
-	scroll.scroll_vertical = start_scroll
-	scroll.set("drag_scroll_position", float(start_scroll))
+	# A prior drag can still be coasting. Use the same immediate jump as the
+	# game so its velocity and tween cannot move the page before the first drag.
+	scroll.call("scroll_to_vertical", start_scroll, 0.0)
 	await process_frame
+	start_scroll = int(scroll.scroll_vertical)
 	var rect := scroll.get_global_rect()
 	var start := Vector2(rect.position.x + rect.size.x * 0.5, rect.position.y + rect.size.y * 0.62)
 	await _run_drag_sequence(main, scroll, label, use_touch, drag_distance_y, start, start_scroll)

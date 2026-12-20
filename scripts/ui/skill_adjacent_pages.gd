@@ -9,11 +9,13 @@ extends RefCounted
 ## finger, and a committed swipe swaps the per-page references so the neighbour
 ## becomes the current page without being rendered again.
 
+const UiLayout = preload("res://scripts/ui/ui_layout.gd")
 const SkillState = preload("res://scripts/progression/skill_state.gd")
 
 const OFFSETS := [-1, 1]
 const BUILD_START_DELAY_FRAMES := 1
 const MOUNT_STEPS_LIMIT := 24
+const DRAG_PREPARE_MOUNT_BUDGET := 2
 const SETTLE_RETRY_LIMIT := 3
 const STALE_CHECK_INTERVAL_FRAMES := 45
 # Full signature re-check of one page even when the cheap key did not move.
@@ -37,7 +39,6 @@ const CONTEXT_PROPERTIES := [
 	"detail_actions_scroll",
 	"detail_actions_top_spacer",
 	"detail_unlock_scroll_spacer",
-	"detail_back_button",
 	"detail_jump_top_button",
 	"detail_jump_bottom_button",
 	"detail_pull_tip_root",
@@ -87,8 +88,13 @@ var render_saved_transients := {}
 var render_saved_skill_id := ""
 var render_chunk_started_usec := 0
 var refresh_all_pages_now := false
+var refresh_only_skill_id := ""
+var drag_refreshed_offsets := {}
+var last_drag_refreshed_offsets: Array[int] = []
+var last_drag_prepare_mounts := 0
 var last_swap_process_frame := -1
 var stale_backstop_counter := 0
+var stale_backstop_checked_offsets: Array[int] = []
 # The stride the neighbour pages and the header shelves were last laid out for.
 var laid_out_stride := 0.0
 var preferred_offset := 1
@@ -107,19 +113,14 @@ func _swipe():
 
 
 func enabled() -> bool:
-	if host.desktop_layout.enabled():
-		return false
+	if host.shutdown_cleanup_started or host.desktop_layout.enabled(): return false
 	if disabled_by_env == -1:
 		disabled_by_env = 1 if OS.get_environment("IDLE_ELITE_DISABLE_ADJACENT_SKILL_PAGES") == "1" else 0
-	if disabled_by_env == 1:
-		return false
-	if host.current_screen != "skill":
-		return false
-	if host.skill_defs.size() < 3:
-		return false
+	if disabled_by_env == 1: return false
+	if host.current_screen != "skill": return false
+	if host.skill_defs.size() < 3: return false
 	var onboarding = host._onboarding_runtime()
-	if onboarding.tutorial_active:
-		return false
+	if onboarding.tutorial_active: return false
 	if host.boot_detail_render_in_progress or host.boot_detail_scroll_locked or not host.boot_detail_render_queue.is_empty():
 		return false
 	return true
@@ -142,8 +143,7 @@ func active() -> bool:
 
 func has_page(offset: int) -> bool:
 	var record := pages.get(offset, {}) as Dictionary
-	if record.is_empty():
-		return false
+	if record.is_empty(): return false
 	var page: Control = host._app_lifecycle_runtime().valid_control_ref(record.get("page"))
 	return page != null and not page.is_queued_for_deletion()
 
@@ -153,8 +153,7 @@ func page_ready(offset: int) -> bool:
 
 
 func page_for_offset(offset: int) -> Control:
-	if not has_page(offset):
-		return null
+	if not has_page(offset): return null
 	return _control((pages[offset] as Dictionary).get("page"))
 
 
@@ -166,14 +165,15 @@ func reset() -> void:
 	build_token += 1
 	pages.clear()
 	refresh_all_pages_now = false
+	refresh_only_skill_id = ""
+	drag_refreshed_offsets.clear()
 
 
 func debug_state() -> Dictionary:
 	var state := {}
 	for offset in OFFSETS:
 		var record := pages.get(offset, {}) as Dictionary
-		if record.is_empty():
-			continue
+		if record.is_empty(): continue
 		var page := page_for_offset(offset)
 		state[offset] = {
 			"skill_id": str(record.get("skill_id", "")),
@@ -207,8 +207,7 @@ func apply_context(context: Dictionary) -> void:
 ## Freed nodes can sit in a stored context (a page was cleared meanwhile);
 ## never hand them back to typed properties.
 func _live(value):
-	if typeof(value) == TYPE_OBJECT and not is_instance_valid(value):
-		return null
+	if typeof(value) == TYPE_OBJECT and not is_instance_valid(value): return null
 	return value
 
 
@@ -232,7 +231,6 @@ func blank_context() -> Dictionary:
 		"detail_actions_scroll": null,
 		"detail_actions_top_spacer": null,
 		"detail_unlock_scroll_spacer": null,
-		"detail_back_button": null,
 		"detail_jump_top_button": null,
 		"detail_jump_bottom_button": null,
 		"detail_pull_tip_root": null,
@@ -284,9 +282,9 @@ func _run_in_page_context(record: Dictionary, work: Callable) -> Variant:
 # --- Building ---------------------------------------------------------------
 
 func schedule_build() -> void:
+	if host.shutdown_cleanup_started: return
 	build_token += 1
-	if host.current_screen != "skill":
-		return
+	if host.current_screen != "skill": return
 	# The page just rendered and its shelf are laid out for the stride of now.
 	laid_out_stride = stride()
 	_build_loop(build_token)
@@ -325,9 +323,11 @@ func _build_loop(token: int) -> void:
 	var idle_frames := 0
 	var stale_frames := 0
 	var off_rest_frames := 0
-	while is_instance_valid(host) and host.is_inside_tree():
+	# SceneTree signals keep firing during the audio drain after shutdown.
+	# Do not mount a new card once its fonts and textures have been released.
+	while is_instance_valid(host) and host.is_inside_tree() and not host.shutdown_cleanup_started:
 		await _get_tree().process_frame
-		if not is_instance_valid(host) or not host.is_inside_tree() or token != build_token:
+		if not is_instance_valid(host) or not host.is_inside_tree() or host.shutdown_cleanup_started or token != build_token:
 			return
 		if host.current_screen != "skill":
 			if active():
@@ -355,8 +355,7 @@ func _build_loop(token: int) -> void:
 			idle_frames = 0
 			continue
 		idle_frames += 1
-		if idle_frames < BUILD_START_DELAY_FRAMES:
-			continue
+		if idle_frames < BUILD_START_DELAY_FRAMES: continue
 		if await _build_step():
 			idle_frames = BUILD_START_DELAY_FRAMES
 			stale_frames = 0
@@ -369,8 +368,7 @@ func _build_loop(token: int) -> void:
 
 func _frame_parked_off_rest() -> bool:
 	var swipe = _swipe()
-	if absf(float(swipe.skill_swipe_drag_offset_x)) <= 0.5:
-		return false
+	if absf(float(swipe.skill_swipe_drag_offset_x)) <= 0.5: return false
 	if swipe.skill_swipe_frame == null or not is_instance_valid(swipe.skill_swipe_frame):
 		return false
 	if swipe.skill_swipe_handoff_cover != null and is_instance_valid(swipe.skill_swipe_handoff_cover):
@@ -390,30 +388,25 @@ func _build_step() -> bool:
 		if record.is_empty():
 			if expected_skill_id.is_empty() or expected_skill_id == host.selected_skill_id:
 				continue
-			if not host._onboarding_runtime()._swipe_offset_accessible(offset):
-				continue
+			if not host._onboarding_runtime()._swipe_offset_accessible(offset): continue
 			await _build_page_skeleton(offset, expected_skill_id)
 			return true
-		if not has_page(offset):
-			continue
+		if not has_page(offset): continue
 		if bool(record.get("ready", false)) and not bool(record.get("needs_landing", false)):
 			continue
-		if _advance_page(record):
-			return true
+		if _advance_page(record): return true
 	return false
 
 
 ## Header shelf backgrounds bleed sideways past the page column. With pages
 ## side by side they may only reach the middle of the gutter.
 func clamp_shelf_bleed(page: Control) -> void:
-	if page == null or not is_instance_valid(page):
-		return
+	if not is_instance_valid(page): return
 	var bleed := half_gutter()
 	var shelves := page.find_children("SkillDetailFullBleedShelfBackground", "", true, false)
 	for raw_shelf in shelves:
 		var shelf := raw_shelf as Control
-		if shelf == null:
-			continue
+		if shelf == null: continue
 		if absf(shelf.offset_left + bleed) > 0.5 or absf(shelf.offset_right - bleed) > 0.5:
 			shelf.offset_left = -bleed
 			shelf.offset_right = bleed
@@ -424,6 +417,8 @@ func clamp_shelf_bleed(page: Control) -> void:
 ## put back (see yield_neighbour_render), so no single frame carries the whole
 ## page and nothing else ever sees half a neighbour as the current page.
 func _build_page_skeleton(offset: int, skill_id: String) -> void:
+	# Let the texture loader work while the header and empty slots are built.
+	_detail()._queue_landing_textures(skill_id)
 	var frame: Control = _control(_swipe().skill_swipe_frame)
 	clamp_shelf_bleed(_swipe().skill_swipe_page)
 	var record := {
@@ -443,13 +438,12 @@ func _build_page_skeleton(offset: int, skill_id: String) -> void:
 	render_aborted = false
 	_enter_neighbour_render(record)
 	await _detail()._render_skill_detail(false, -1, false, 1)
-	if not is_instance_valid(host) or not host.is_inside_tree():
-		return
+	if not is_instance_valid(host) or not host.is_inside_tree(): return
 	if neighbour_render_active:
 		_leave_neighbour_render(record)
 	render_record = {}
 	var page := _control((record.get("context", {}) as Dictionary).get("skill_swipe_page"))
-	if render_aborted or render_token != build_token or page == null or not is_instance_valid(page) or page.get_parent() != frame:
+	if host.shutdown_cleanup_started or render_aborted or render_token != build_token or page == null or not is_instance_valid(page) or page.get_parent() != frame:
 		_free_partial_page(record)
 		return
 	record["page"] = page
@@ -497,9 +491,8 @@ func yield_neighbour_render() -> void:
 	_leave_neighbour_render(record)
 	while true:
 		await _get_tree().process_frame
-		if not is_instance_valid(host) or not host.is_inside_tree():
-			return
-		if token != build_token or render_record != record or not enabled():
+		if not is_instance_valid(host) or not host.is_inside_tree(): return
+		if host.shutdown_cleanup_started or token != build_token or render_record != record or not enabled():
 			_abort_neighbour_render(record)
 			return
 		# A quick reversal can arrive while the other side is only half built.
@@ -511,11 +504,10 @@ func yield_neighbour_render() -> void:
 			return
 		var frame: Control = _control(_swipe().skill_swipe_frame)
 		var page := _control((record.get("context", {}) as Dictionary).get("skill_swipe_page"))
-		if frame == null or not is_instance_valid(frame) or page == null or not is_instance_valid(page) or page.get_parent() != frame:
+		if not is_instance_valid(frame) or page == null or not is_instance_valid(page) or page.get_parent() != frame:
 			_abort_neighbour_render(record)
 			return
-		if not _build_blocked():
-			break
+		if not _build_blocked(): break
 	_enter_neighbour_render(record)
 
 
@@ -529,8 +521,7 @@ func _abort_neighbour_render(record: Dictionary) -> void:
 func _free_partial_page(record: Dictionary) -> void:
 	_discard_record_cards(record)
 	var page: Control = host._app_lifecycle_runtime().valid_control_ref((record.get("context", {}) as Dictionary).get("skill_swipe_page"))
-	if page == null or page == _swipe().skill_swipe_page:
-		return
+	if page == null or page == _swipe().skill_swipe_page: return
 	var parent := page.get_parent()
 	if parent != null:
 		parent.remove_child(page)
@@ -545,18 +536,11 @@ func prepare_neighbour_page(page: Control) -> void:
 
 
 func layout_page(page: Control, offset: int) -> void:
-	if page == null or not is_instance_valid(page):
-		return
+	if not is_instance_valid(page): return
 	var column_width: float = host._skill_content_width()
 	var left := float(offset) * stride()
-	page.anchor_left = 0.0
-	page.anchor_right = 0.0
-	page.anchor_top = 0.0
-	page.anchor_bottom = 1.0
-	page.offset_left = left
-	page.offset_right = left + column_width
-	page.offset_top = 0.0
-	page.offset_bottom = 0.0
+	page.set_anchors_preset(Control.PRESET_LEFT_WIDE, true)
+	UiLayout.offsets(page, left, 0.0, left + column_width, 0.0)
 	page.custom_minimum_size.x = column_width
 	page.visible = true
 	page.modulate = Color.WHITE
@@ -570,14 +554,12 @@ func layout_page(page: Control, offset: int) -> void:
 ## places change: the pages, their scroll and their mounted cards are kept.
 func _sync_layout_to_stride() -> void:
 	var current := stride()
-	if absf(current - laid_out_stride) <= 0.5:
-		return
+	if absf(current - laid_out_stride) <= 0.5: return
 	laid_out_stride = current
 	var column_width: float = host._skill_content_width()
 	for offset in OFFSETS:
 		var page := page_for_offset(offset)
-		if page == null:
-			continue
+		if page == null: continue
 		var left := float(offset) * current
 		page.offset_left = left
 		page.offset_right = left + column_width
@@ -586,13 +568,9 @@ func _sync_layout_to_stride() -> void:
 
 
 func layout_current_page(page: Control) -> void:
-	if page == null or not is_instance_valid(page):
-		return
+	if not is_instance_valid(page): return
 	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	page.offset_left = 0.0
-	page.offset_top = 0.0
-	page.offset_right = 0.0
-	page.offset_bottom = 0.0
+	UiLayout.offsets(page, 0.0, 0.0, 0.0, 0.0)
 	page.position = Vector2.ZERO
 	page.visible = true
 	page.modulate = Color.WHITE
@@ -610,7 +588,18 @@ func _advance_page(record: Dictionary) -> bool:
 		record["mount_steps"] = 0
 	match stage:
 		"layout":
-			# Containers sort at the end of the frame the page was added in.
+			# Build the landing card now, then attach and position it on the
+			# scroll step after the containers have settled.
+			_run_in_page_context(record, func():
+				var detail = _detail()
+				var skill_id: String = host.selected_skill_id
+				if detail._has_only_one_unlocked_activity(skill_id): return null
+				var entry: Dictionary = detail._detail_lazy_entry_for_track_id(detail._latest_unlocked_action_id(skill_id))
+				if not entry.is_empty():
+					var width: float = host._skill_content_width()
+					detail._detail_lazy_build_cached_entry(entry, skill_id, width, width)
+				return null
+			)
 			record["stage"] = "scroll"
 			return true
 		"scroll":
@@ -622,11 +611,11 @@ func _advance_page(record: Dictionary) -> bool:
 			return true
 		"mount":
 			var mounted = _run_in_page_context(record, func():
-				return _detail()._sync_detail_lazy_visible_cards(true, 1)
+				return _detail()._sync_detail_lazy_visible_cards(true, 1, true)
 			)
+			if int(mounted) < 0: return true
 			record["mount_steps"] = int(record.get("mount_steps", 0)) + 1
-			if int(mounted) > 0 and int(record["mount_steps"]) < MOUNT_STEPS_LIMIT:
-				return true
+			if int(mounted) > 0 and int(record["mount_steps"]) < MOUNT_STEPS_LIMIT: return true
 			record["stage"] = "settle"
 			return true
 		"settle":
@@ -647,26 +636,21 @@ func _advance_page(record: Dictionary) -> bool:
 func _landing_scroll_target() -> int:
 	var detail = _detail()
 	var scroll = detail.detail_actions_scroll
-	if scroll == null or not is_instance_valid(scroll):
-		return -1
+	if not is_instance_valid(scroll): return -1
 	var skill_id: String = host.selected_skill_id
-	if detail._has_only_one_unlocked_activity(skill_id):
-		return 0
+	if detail._has_only_one_unlocked_activity(skill_id): return 0
 	var action_id: String = detail._latest_unlocked_action_id(skill_id)
-	if action_id.is_empty():
-		return 0
+	if action_id.is_empty(): return 0
 	detail._ensure_detail_lazy_entry_mounted(action_id)
 	var card: Control = host._app_lifecycle_runtime().valid_control_ref(detail.detail_action_card_nodes.get(action_id))
-	if card == null or card.is_queued_for_deletion():
-		return -1
+	if card == null or card.is_queued_for_deletion(): return -1
 	return detail._detail_actions_scroll_target_for_card(card, false)
 
 
 func _apply_landing_scroll(record: Dictionary) -> void:
 	var detail = _detail()
 	var scroll = detail.detail_actions_scroll
-	if scroll == null or not is_instance_valid(scroll):
-		return
+	if not is_instance_valid(scroll): return
 	detail._sync_detail_actions_scroll_limit()
 	var target := _landing_scroll_target()
 	if target < 0:
@@ -680,8 +664,7 @@ func _apply_landing_scroll(record: Dictionary) -> void:
 func _settle_page(record: Dictionary) -> bool:
 	var detail = _detail()
 	var scroll = detail.detail_actions_scroll
-	if scroll == null or not is_instance_valid(scroll):
-		return false
+	if not is_instance_valid(scroll): return false
 	detail._sync_detail_actions_scroll_limit()
 	var target := _landing_scroll_target()
 	var moved := false
@@ -704,25 +687,59 @@ func _mounted_count(record: Dictionary) -> int:
 	return count
 
 
-## Finishes a neighbour synchronously (used when a swipe commits to a page that
-## was still mid-build). Visible cards are mounted without fades.
-func finish_page_now(offset: int) -> void:
-	if not has_page(offset):
-		return
+## Bounded synchronous preparation when a drag begins or reverses into an
+## unfinished neighbour: positions the landing viewport and mounts at most
+## `max_mounts` visible cards on the input frame; remaining cards finish in
+## `_build_loop()` across subsequent drag frames without blocking input.
+func prepare_page_for_drag(offset: int, max_mounts := DRAG_PREPARE_MOUNT_BUDGET) -> void:
+	last_drag_prepare_mounts = 0
+	if not has_page(offset): return
 	var record := pages[offset] as Dictionary
-	if bool(record.get("ready", false)):
+	if bool(record.get("ready", false)) and not bool(record.get("needs_landing", false)):
+		return
+	if bool(record.get("needs_landing", false)) and str(record.get("stage", "")) == "ready":
+		record["stage"] = "scroll"
+		record["needs_landing"] = false
+		record["ready"] = false
+		record["settle_retries"] = 0
+		record["mount_steps"] = 0
+	if str(record.get("stage", "")) == "layout":
+		_advance_page(record)
+	if str(record.get("stage", "")) == "scroll":
+		_advance_page(record)
+	if str(record.get("stage", "")) == "mount":
+		var budget := maxi(1, max_mounts)
+		var mounted := int(_run_in_page_context(record, func():
+			return _detail()._sync_detail_lazy_visible_cards(true, budget, true)
+		))
+		if mounted > 0:
+			last_drag_prepare_mounts = mounted
+			record["mount_steps"] = int(record.get("mount_steps", 0)) + mounted
+		if mounted == 0 or int(record.get("mount_steps", 0)) >= MOUNT_STEPS_LIMIT:
+			record["stage"] = "settle"
+			_advance_page(record)
+
+
+## Finishes a neighbour synchronously when a swipe commits to a page that was
+## still mid-build. Visible cards are mounted with a bounded ceiling.
+func finish_page_now(offset: int) -> void:
+	if not has_page(offset): return
+	var record := pages[offset] as Dictionary
+	if bool(record.get("ready", false)) and not bool(record.get("needs_landing", false)):
 		return
 	var guard := 0
 	while not bool(record.get("ready", false)) and guard < MOUNT_STEPS_LIMIT * 2:
 		guard += 1
 		if str(record.get("stage", "")) == "mount":
-			_run_in_page_context(record, func():
-				return _detail()._sync_detail_lazy_visible_cards(true, -1)
-			)
+			var remaining_budget := maxi(1, MOUNT_STEPS_LIMIT - int(record.get("mount_steps", 0)))
+			var mounted := int(_run_in_page_context(record, func():
+				return _detail()._sync_detail_lazy_visible_cards(true, remaining_budget, true)
+			))
+			if mounted > 0:
+				record["mount_steps"] = int(record.get("mount_steps", 0)) + mounted
 			record["stage"] = "settle"
 			continue
-		if not _advance_page(record):
-			break
+		if not _advance_page(record): break
 
 
 # --- Freshness --------------------------------------------------------------
@@ -764,10 +781,15 @@ func freshness_key(skill_id: String) -> int:
 	var unlock_runtime = host._activity_unlock_runtime()
 	var parts := [
 		levels,
+		host.actions_by_skill.get(skill_id, []).size(),
 		unlock_runtime.manual_activity_unlocks,
 		unlock_runtime.pending_activity_unlock_ceremony,
 		host._temporary_event_runtime().temporary_event_active,
 		host._fighting_runtime().completed_bosses,
+		host.material_runtime.wisdom_by_skill,
+		host._project_runtime()._completed_projects_signature(),
+		int(host._production_runtime().state.get("wheel_clearance", 0)),
+		host.built_modules,
 	]
 	if skill_id == "thieving":
 		parts.append(host.thieving_state.visible_heists_for_render().size())
@@ -781,24 +803,25 @@ func _discard_stale_pages() -> void:
 	var backstop := stale_backstop_counter >= STALE_BACKSTOP_INTERVAL_CHECKS
 	if backstop:
 		stale_backstop_counter = 0
+		stale_backstop_checked_offsets.clear()
 	for offset in OFFSETS:
-		if not has_page(offset):
-			continue
+		if not has_page(offset): continue
 		var record := pages[offset] as Dictionary
-		if not bool(record.get("ready", false)):
-			continue
+		if not bool(record.get("ready", false)): continue
 		var skill_id := str(record.get("skill_id", ""))
-		if host._activity_unlock_runtime().has_pending_readiness_for_skill(skill_id):
-			continue
+		if host._activity_unlock_runtime().has_pending_readiness_for_skill(skill_id): continue
 		var key := freshness_key(skill_id)
-		if key == int(record.get("fresh_key", 0)) and not backstop:
-			continue
+		if key == int(record.get("fresh_key", 0)) and not backstop: continue
+		if backstop:
+			stale_backstop_checked_offsets.append(offset)
 		if _page_signature_current(record):
 			record["fresh_key"] = key
-			backstop = false
 			continue
 		_trace("stale skill=%s" % skill_id)
 		discard_page(offset)
+		if backstop:
+			# Ensure the sibling neighbour still gets its backstop check next tick.
+			stale_backstop_counter = STALE_BACKSTOP_INTERVAL_CHECKS
 		return
 
 
@@ -806,26 +829,29 @@ func _discard_stale_pages() -> void:
 
 func _discard_record_cards(record: Dictionary) -> void:
 	var skill_id := str(record.get("skill_id", ""))
-	if skill_id.is_empty():
-		return
+	if skill_id.is_empty(): return
 	var context := record.get("context", {}) as Dictionary
+	if skill_id == "fight":
+		var stage_owner = host._fighting_runtime()
+		stage_owner.keep_combat_before_discard(host._app_lifecycle_runtime().valid_control_ref(record.get("page")))
+		stage_owner.keep_combat_before_discard(host._app_lifecycle_runtime().valid_control_ref(context.get("skill_swipe_page")))
+		stage_owner.keep_combat_before_discard(host._app_lifecycle_runtime().valid_control_ref(context.get("detail_lazy_cache_bin")))
 	var plan := context.get("detail_lazy_plan", []) as Array
 	var detail = _detail()
 	for raw_entry in plan:
 		var lazy_entry := raw_entry as Dictionary
 		var cached_root: Control = host._app_lifecycle_runtime().valid_control_ref(lazy_entry.get("cached_root"))
 		if cached_root != null and cached_root.get_parent() == null:
+			if skill_id == "fight": host._fighting_runtime().keep_combat_before_discard(cached_root)
 			cached_root.queue_free()
 	for raw_key in host.action_cards.keys().duplicate():
 		var card := host.action_cards[raw_key] as Dictionary
-		if card == null:
-			continue
+		if card == null: continue
 		if str(card.get("skill_id", "")) != skill_id and not str(raw_key).begins_with("%s:" % skill_id):
 			continue
 		var root: Control = host._app_lifecycle_runtime().valid_control_ref(card.get("root"))
 		var page: Control = host._app_lifecycle_runtime().valid_control_ref(record.get("page"))
-		if root != null and page != null and not page.is_ancestor_of(root):
-			continue
+		if root != null and page != null and not page.is_ancestor_of(root): continue
 		detail._discard_action_card_key(str(raw_key))
 	var cache_bin: Control = host._app_lifecycle_runtime().valid_control_ref(context.get("detail_lazy_cache_bin"))
 	if cache_bin != null:
@@ -835,8 +861,7 @@ func _discard_record_cards(record: Dictionary) -> void:
 func discard_page(offset: int) -> void:
 	var record := pages.get(offset, {}) as Dictionary
 	pages.erase(offset)
-	if record.is_empty():
-		return
+	if record.is_empty(): return
 	_discard_record_cards(record)
 	var page: Control = host._app_lifecycle_runtime().valid_control_ref(record.get("page"))
 	if page != null:
@@ -854,34 +879,53 @@ func discard_all() -> void:
 
 # --- Drag and commit --------------------------------------------------------
 
-## Brings neighbour headers and cards up to date the moment a horizontal drag
-## starts, so nothing changes on them while or after they slide in.
-func refresh_for_drag() -> void:
-	if not active():
+func clear_drag_refresh_state() -> void:
+	drag_refreshed_offsets.clear()
+	last_drag_refreshed_offsets.clear()
+	refresh_only_skill_id = ""
+
+
+## Brings the incoming neighbour's header and cards up to date when a horizontal
+## drag starts or reverses direction, avoiding redundant work on the opposite side.
+func refresh_for_drag(target_offset := 0) -> void:
+	if not active(): return
+	if target_offset != 0:
+		if drag_refreshed_offsets.has(target_offset): return
+		if not has_page(target_offset): return
+		drag_refreshed_offsets[target_offset] = true
+		last_drag_refreshed_offsets.append(target_offset)
+		var record := pages[target_offset] as Dictionary
+		_run_in_page_context(record, func():
+			_detail()._update_detail_header_gauges(true, true, true, 0.0, true)
+			return null
+		)
+		refresh_only_skill_id = str(record.get("skill_id", ""))
+		host.activity_card_surface._refresh_visible_action_cards(0.0, true, true, true, true)
+		refresh_only_skill_id = ""
 		return
 	for offset in OFFSETS:
-		if not has_page(offset):
-			continue
+		if not has_page(offset): continue
+		drag_refreshed_offsets[offset] = true
+		last_drag_refreshed_offsets.append(offset)
 		var record := pages[offset] as Dictionary
 		_run_in_page_context(record, func():
 			_detail()._update_detail_header_gauges(true, true, true, 0.0, true)
 			return null
 		)
 	refresh_all_pages_now = true
-	_swipe()._refresh_visible_action_cards(0.0, true, true, true, true)
+	host.activity_card_surface._refresh_visible_action_cards(0.0, true, true, true, true)
 	refresh_all_pages_now = false
 
 
 ## Card refresh gate: cards on neighbour pages only update while a drag or a
-## settle makes them visible, or during an explicit full refresh.
+## settle makes them visible, or during an explicit targeted/full refresh.
 func card_update_allowed(skill_id: String) -> bool:
-	if refresh_all_pages_now or not active():
-		return true
-	if skill_id.is_empty() or skill_id == host.selected_skill_id:
-		return true
+	if not refresh_only_skill_id.is_empty():
+		return skill_id == refresh_only_skill_id
+	if refresh_all_pages_now or not active(): return true
+	if skill_id.is_empty() or skill_id == host.selected_skill_id: return true
 	var swipe = _swipe()
-	if not (swipe.skill_swipe_tracking or swipe.skill_swipe_animating):
-		return false
+	if not (swipe.skill_swipe_tracking or swipe.skill_swipe_animating): return false
 	return skill_id == host.running_skill_id or skill_id == host._temporary_event_runtime().event_running_skill_id
 
 
@@ -913,7 +957,7 @@ func swap_to(offset: int, current_drag_x: float) -> float:
 		"settle_retries": 0,
 		"fresh_key": freshness_key(outgoing_skill_id),
 	}
-	if outgoing_page != null and is_instance_valid(outgoing_page):
+	if is_instance_valid(outgoing_page):
 		pages[-offset] = outgoing_record
 		layout_page(outgoing_page, -offset)
 		outgoing_page.process_mode = Node.PROCESS_MODE_DISABLED
@@ -928,8 +972,7 @@ func _reset_transient_page_chrome() -> void:
 	var detail = _detail()
 	for raw_button in [detail.detail_jump_top_button, detail.detail_jump_bottom_button]:
 		var button: Control = host._app_lifecycle_runtime().valid_control_ref(raw_button)
-		if button == null:
-			continue
+		if button == null: continue
 		button.modulate = Color(1, 1, 1, 0)
 		if button is BaseButton:
 			(button as BaseButton).disabled = true

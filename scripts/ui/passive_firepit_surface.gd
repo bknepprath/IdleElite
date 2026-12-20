@@ -1,5 +1,6 @@
 extends RefCounted
 
+const UiLayout = preload("res://scripts/ui/ui_layout.gd")
 const ActivityCardBorder = preload("res://scripts/ui/activity_card_border.gd")
 const ActivityCardStyles = preload("res://scripts/ui/activity_card_styles.gd")
 const GameFormatting = preload("res://scripts/core/formatting.gd")
@@ -61,8 +62,7 @@ class _FirepitFuelRing:
 
 	func set_value(next_value: float) -> void:
 		var clamped := clampf(next_value, 0.0, 100.0)
-		if absf(value - clamped) <= 0.001 and absf(target_value - clamped) <= 0.001:
-			return
+		if absf(value - clamped) <= 0.001 and absf(target_value - clamped) <= 0.001: return
 		value = clamped
 		target_value = clamped
 		queue_redraw()
@@ -82,8 +82,7 @@ class _FirepitFuelRing:
 		if instant:
 			set_value(clamped)
 			return
-		if absf(target_value - clamped) <= 0.001:
-			return
+		if absf(target_value - clamped) <= 0.001: return
 		target_value = clamped
 		if not is_processing():
 			set_process(true)
@@ -93,8 +92,7 @@ class _FirepitFuelRing:
 		if instant:
 			set_inner_value(clamped)
 			return
-		if absf(inner_target_value - clamped) <= 0.001:
-			return
+		if absf(inner_target_value - clamped) <= 0.001: return
 		inner_target_value = clamped
 		if not is_processing():
 			set_process(true)
@@ -116,8 +114,7 @@ class _FirepitFuelRing:
 			set_process(false)
 
 	func _draw() -> void:
-		if size.x <= 8.0 or size.y <= 8.0:
-			return
+		if size.x <= 8.0 or size.y <= 8.0: return
 		var center := size * 0.5
 		var radius := minf(size.x, size.y) * 0.42
 		var tube_width := maxf(11.0, radius * 0.13)
@@ -142,8 +139,7 @@ class _FirepitFuelRing:
 				_draw_round_arc(center, inner_radius, start_angle, sweep * inner_fill_pct, inner_fill_color, inner_tube_width)
 
 	func _draw_round_arc(center: Vector2, radius: float, start_angle: float, sweep: float, color: Color, width: float) -> void:
-		if sweep <= 0.001 or color.a <= 0.0 or width <= 0.0:
-			return
+		if sweep <= 0.001 or color.a <= 0.0 or width <= 0.0: return
 		var segments := maxi(12, int(ceil(absf(sweep) / TAU * 96.0)))
 		var end_angle := start_angle + sweep
 		draw_arc(center, radius, start_angle, end_angle, segments, color, width, true)
@@ -153,8 +149,7 @@ class _FirepitFuelRing:
 		draw_circle(end_point, width * 0.5, color)
 
 	func _draw_heat_arc(center: Vector2, radius: float, start_angle: float, filled_sweep: float, full_sweep: float, width: float) -> void:
-		if filled_sweep <= 0.001 or full_sweep <= 0.001 or width <= 0.0:
-			return
+		if filled_sweep <= 0.001 or full_sweep <= 0.001 or width <= 0.0: return
 		var segments := maxi(18, int(ceil(absf(filled_sweep) / TAU * 128.0)))
 		for segment in range(segments):
 			var start_t := float(segment) / float(segments)
@@ -178,8 +173,7 @@ class _FirepitFuelRing:
 		draw_circle(center + Vector2(cos(end_angle), sin(end_angle)) * radius, width * 0.5, _heat_gradient_color(end_t))
 
 	func _heat_gradient_color(t: float) -> Color:
-		if heat_gradient_colors.is_empty():
-			return fill_color
+		if heat_gradient_colors.is_empty(): return fill_color
 		if heat_gradient_colors.size() == 1:
 			return heat_gradient_colors[0]
 		var scaled := clampf(t, 0.0, 1.0) * float(heat_gradient_colors.size() - 1)
@@ -227,8 +221,7 @@ class _FirepitWarmthOverlay:
 		queue_redraw()
 
 	func _draw() -> void:
-		if not cover_visible:
-			return
+		if not cover_visible: return
 		if not active:
 			_draw_rounded_cover(Color(0.03, 0.022, 0.014, unlit_darkness))
 			return
@@ -251,8 +244,7 @@ class _FirepitWarmthOverlay:
 	var _cover_rects_radius := -1.0
 
 	func _draw_rounded_cover(color: Color) -> void:
-		if color.a <= 0.0 or size.x <= 1.0 or size.y <= 1.0:
-			return
+		if color.a <= 0.0 or size.x <= 1.0 or size.y <= 1.0: return
 		# The lit fire repaints every frame; the shape only changes with the card.
 		if _cover_rects_size != size or _cover_rects_radius != corner_radius:
 			_cover_rects = rounded_cover_rects(size, corner_radius)
@@ -307,7 +299,6 @@ class FirepitFlameFx:
 	const SMOKE_FRAME_COUNT := 8
 	const FLAME_CELL_SIZE := Vector2(512, 512)
 	const SMOKE_CELL_SIZE := Vector2(256, 256)
-	const FRAME_SEQUENCE := [0, 1, 2, 3]
 	const FRAME_DURATION_SECONDS := 1.5
 	const SMOKE_PUFF_COUNT := 4
 	const FLAME_WARBLE_SHADER := """
@@ -326,50 +317,55 @@ void fragment() {
 	var heat := 0.0
 	var sequence_index := 0
 	var frame_elapsed := 0.0
-	var frame_textures: Array[Texture2D] = []
-	var smoke_textures: Array[Texture2D] = []
+	# Only the artwork and shader are shared. Each live fire has its own
+	# material, clock and heat so two pages can animate independently.
+	static var frame_textures: Array[Texture2D] = []
+	static var smoke_textures: Array[Texture2D] = []
+	static var flame_shader: Shader
 	var flame_rect: TextureRect
 	var flame_material: ShaderMaterial
 	var smoke_puffs: Array[TextureRect] = []
 
 	func set_active(next_active: bool) -> void:
-		if active == next_active:
-			if active and not is_processing():
-				set_process(true)
-			return
 		active = next_active
 		set_process(active or heat > 0.01)
 
 	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_build_frame_textures()
-		flame_rect = TextureRect.new()
-		flame_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-		flame_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		flame_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		flame_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		flame_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		flame_rect.z_index = 1
-		_build_flame_material()
-		if flame_material != null:
-			flame_rect.material = flame_material
-		add_child(flame_rect)
-		_build_smoke_puffs()
-		_apply_frame(0)
-		_sync_visual_transform()
-		set_process(active or heat > 0.01)
+		set_process(active)
 
-	func _notification(what: int) -> void:
-		if what == NOTIFICATION_RESIZED and flame_rect != null:
-			flame_rect.pivot_offset = size * Vector2(0.5, 0.80)
-
-	func _build_flame_material() -> void:
-		var shader := Shader.new()
-		shader.code = FLAME_WARBLE_SHADER
+	func _build_effects() -> void:
+		if frame_textures.is_empty():
+			frame_textures = _atlas_frames(FLAME_ATLAS_PATH, FLAME_CELL_SIZE, FRAME_COUNT)
+		if smoke_textures.is_empty():
+			smoke_textures = _atlas_frames(SMOKE_ATLAS_PATH, SMOKE_CELL_SIZE, SMOKE_FRAME_COUNT)
+		if flame_shader == null:
+			flame_shader = Shader.new()
+			flame_shader.code = FLAME_WARBLE_SHADER
 		flame_material = ShaderMaterial.new()
-		flame_material.shader = shader
+		flame_material.shader = flame_shader
+		flame_rect = _effect_layer(1)
+		flame_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		flame_rect.material = flame_material
+		if not frame_textures.is_empty():
+			flame_rect.texture = frame_textures[0]
+		for i in mini(SMOKE_PUFF_COUNT, smoke_textures.size()):
+			var puff := _effect_layer(2)
+			puff.texture = smoke_textures[i]
+			smoke_puffs.append(puff)
+
+	func _effect_layer(depth: int) -> TextureRect:
+		var layer := TextureRect.new()
+		layer.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		layer.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.z_index = depth
+		add_child(layer)
+		return layer
 
 	func _process(delta: float) -> void:
+		# An unlit Firepit can scroll past without loading either sheet.
+		if flame_rect == null: _build_effects()
 		var target := 1.0 if active else 0.0
 		heat = lerpf(heat, target, 1.0 - exp(-delta * 5.0))
 		if active:
@@ -379,70 +375,32 @@ void fragment() {
 			heat = 0.0
 			set_process(false)
 
-	func _build_frame_textures() -> void:
-		frame_textures.clear()
-		var atlas := load(FLAME_ATLAS_PATH) as Texture2D
-		if atlas == null:
-			return
-		for frame_index in range(FRAME_COUNT):
+	static func _atlas_frames(path: String, cell: Vector2, count: int) -> Array[Texture2D]:
+		var frames: Array[Texture2D] = []
+		var atlas := load(path) as Texture2D
+		if atlas == null: return frames
+		for i in count:
 			var frame := AtlasTexture.new()
 			frame.atlas = atlas
-			frame.region = Rect2(Vector2(float(frame_index) * FLAME_CELL_SIZE.x, 0.0), FLAME_CELL_SIZE)
+			frame.region = Rect2(Vector2(i * cell.x, 0.0), cell)
 			frame.filter_clip = true
-			frame_textures.append(frame)
+			frames.append(frame)
+		return frames
 
 	func _advance_frame(delta: float) -> void:
-		if frame_textures.is_empty():
-			return
+		if frame_textures.is_empty(): return
 		frame_elapsed += maxf(0.0, delta)
 		var guard := 0
 		while guard < 8 and frame_elapsed >= _current_duration():
 			frame_elapsed -= _current_duration()
-			sequence_index = (sequence_index + 1) % FRAME_SEQUENCE.size()
-			_apply_frame(sequence_index)
+			sequence_index = (sequence_index + 1) % frame_textures.size()
+			flame_rect.texture = frame_textures[sequence_index]
 			guard += 1
 
 	func _current_duration() -> float:
 		return FRAME_DURATION_SECONDS
 
-	func _apply_frame(next_sequence_index: int) -> void:
-		if flame_rect == null or frame_textures.is_empty():
-			return
-		sequence_index = clampi(next_sequence_index, 0, FRAME_SEQUENCE.size() - 1)
-		var frame_index := clampi(int(FRAME_SEQUENCE[sequence_index]), 0, frame_textures.size() - 1)
-		flame_rect.texture = frame_textures[frame_index]
-
-	func _build_smoke_puffs() -> void:
-		smoke_puffs.clear()
-		_build_smoke_textures()
-		if smoke_textures.is_empty():
-			return
-		for index in range(SMOKE_PUFF_COUNT):
-			var puff := TextureRect.new()
-			puff.texture = smoke_textures[index % smoke_textures.size()]
-			puff.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			puff.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			puff.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-			puff.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			puff.z_index = 2
-			add_child(puff)
-			smoke_puffs.append(puff)
-
-	func _build_smoke_textures() -> void:
-		smoke_textures.clear()
-		var atlas := load(SMOKE_ATLAS_PATH) as Texture2D
-		if atlas == null:
-			return
-		for frame_index in range(SMOKE_FRAME_COUNT):
-			var frame := AtlasTexture.new()
-			frame.atlas = atlas
-			frame.region = Rect2(Vector2(float(frame_index) * SMOKE_CELL_SIZE.x, 0.0), SMOKE_CELL_SIZE)
-			frame.filter_clip = true
-			smoke_textures.append(frame)
-
 	func _sync_visual_transform() -> void:
-		if flame_rect == null:
-			return
 		var t := float(Time.get_ticks_msec()) / 1000.0
 		flame_rect.modulate = Color(1.0, 1.0, 1.0, clampf(heat, 0.0, 1.0))
 		flame_rect.pivot_offset = size * Vector2(0.5, 0.80)
@@ -451,13 +409,11 @@ void fragment() {
 		var height_scale := 1.0 + sin(t * 2.4 + 1.1) * 0.014 * heat
 		flame_rect.scale = Vector2(warm_scale * side_scale, warm_scale * height_scale)
 		flame_rect.rotation = sin(t * 1.7 + 0.4) * 0.018 * heat
-		if flame_material != null:
-			flame_material.set_shader_parameter("heat", clampf(heat, 0.0, 1.0))
+		flame_material.set_shader_parameter("heat", clampf(heat, 0.0, 1.0))
 		_sync_smoke_puffs(t)
 
 	func _sync_smoke_puffs(t: float) -> void:
-		if smoke_puffs.is_empty():
-			return
+		if smoke_puffs.is_empty(): return
 		var base := size * Vector2(0.5, 0.44)
 		for index in range(smoke_puffs.size()):
 			var puff := smoke_puffs[index]
@@ -490,8 +446,7 @@ class _ActivityCardInnerShadow:
 			queue_redraw()
 
 	func _draw() -> void:
-		if size.x <= 1.0 or size.y <= 1.0:
-			return
+		if size.x <= 1.0 or size.y <= 1.0: return
 		var left := inset
 		var right := maxf(left, size.x - inset)
 		var bottom := maxf(inset, size.y - inset * 0.62)
@@ -575,8 +530,7 @@ class PassiveIconSprite:
 		queue_redraw()
 
 	func _draw() -> void:
-		if texture == null:
-			return
+		if texture == null: return
 		var rect := Rect2(draw_offset, draw_size)
 		if shadow_alpha > 0.0:
 			draw_texture_rect(texture, Rect2(draw_offset + shadow_offset, draw_size), false, Color(0, 0, 0, shadow_alpha))
@@ -626,8 +580,7 @@ class PassiveLogPileSprite:
 
 	func _draw() -> void:
 		_draw_shadow()
-		if texture == null:
-			return
+		if texture == null: return
 		var count := mini(visible_logs, log_slots.size())
 		for i in range(count):
 			var base_position := log_slots[i] as Vector2
@@ -637,8 +590,7 @@ class PassiveLogPileSprite:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	func _draw_shadow() -> void:
-		if shadow_rect.size.x <= 1.0 or shadow_rect.size.y <= 1.0:
-			return
+		if shadow_rect.size.x <= 1.0 or shadow_rect.size.y <= 1.0: return
 		var center := shadow_rect.position + shadow_rect.size * 0.5
 		var radius_x := shadow_rect.size.x * 0.5
 		var radius_y := shadow_rect.size.y * 0.5
@@ -679,8 +631,7 @@ func _init(host_ref) -> void:
 
 
 func _route_passive_button_global_input(event: InputEvent) -> bool:
-	if passive_button_press_source == null or not is_instance_valid(passive_button_press_source):
-		return false
+	if not is_instance_valid(passive_button_press_source): return false
 	var event_position := Vector2.ZERO
 	var is_drag := false
 	var is_release := false
@@ -696,8 +647,7 @@ func _route_passive_button_global_input(event: InputEvent) -> bool:
 	elif event is InputEventScreenTouch and (passive_button_press_touch_index < 0 or (event as InputEventScreenTouch).index == passive_button_press_touch_index):
 		event_position = (event as InputEventScreenTouch).position
 		is_release = not (event as InputEventScreenTouch).pressed
-	if not is_drag and not is_release:
-		return false
+	if not is_drag and not is_release: return false
 	if event_position.distance_to(passive_button_press_position) > host.PASSIVE_BUTTON_TAP_RELEASE_SLOP:
 		passive_button_press_dragged = true
 		_invalidate_passive_button_tap()
@@ -721,25 +671,20 @@ func _route_passive_info_button_press(event: InputEvent) -> bool:
 		event_position = touch_event.position
 		touch_index = touch_event.index
 		pressed = touch_event.pressed
-	if not pressed:
-		return false
+	if not pressed: return false
 	if host._input_routing_shell()._position_inside_bottom_interactive_ui(event_position):
 		return false
 	if not host._input_routing_shell()._position_inside_detail_actions_viewport(event_position):
 		return false
 	for raw_card in host.action_cards.values():
 		var card := raw_card as Dictionary
-		if not bool(card.get("passive", false)):
-			continue
+		if not bool(card.get("passive", false)): continue
 		var info_button: Control = host._app_lifecycle_runtime().valid_control_ref(card.get("info_button"))
 		var info_popover: Control = host._app_lifecycle_runtime().valid_control_ref(card.get("info_popover"))
 		var action := card.get("action", {}) as Dictionary
-		if info_button == null or info_popover == null or action.is_empty():
-			continue
-		if not info_button.is_visible_in_tree():
-			continue
-		if not info_button.get_global_rect().grow(8.0).has_point(event_position):
-			continue
+		if info_button == null or info_popover == null or action.is_empty(): continue
+		if not info_button.is_visible_in_tree(): continue
+		if not info_button.get_global_rect().grow(8.0).has_point(event_position): continue
 		var module_id := str(action.get("id", PassiveModulesRuntime.WOODCUTTING_LOG_MODULE_ID))
 		passive_button_press_source = info_button
 		passive_button_press_kind = "info"
@@ -765,20 +710,16 @@ func _schedule_passive_info_click_away_dismiss(event: InputEvent) -> void:
 		var touch_event := event as InputEventScreenTouch
 		event_position = touch_event.position
 		pressed = touch_event.pressed
-	if not pressed:
-		return
+	if not pressed: return
 	for raw_card in host.action_cards.values():
 		var card := raw_card as Dictionary
-		if not bool(card.get("passive", false)):
-			continue
+		if not bool(card.get("passive", false)): continue
 		var info_popover: Control = host._app_lifecycle_runtime().valid_control_ref(card.get("info_popover"))
-		if info_popover == null or not info_popover.visible:
-			continue
+		if info_popover == null or not info_popover.visible: continue
 		var info_button: Control = host._app_lifecycle_runtime().valid_control_ref(card.get("info_button"))
 		if info_button != null and info_button.get_global_rect().grow(8.0).has_point(event_position):
 			continue
-		if info_popover.get_global_rect().grow(8.0).has_point(event_position):
-			continue
+		if info_popover.get_global_rect().grow(8.0).has_point(event_position): continue
 		_schedule_passive_info_popover_dismiss(info_popover)
 
 
@@ -843,7 +784,7 @@ func _on_passive_module_button_input(event: InputEvent, action_kind: String, mod
 func _route_passive_module_button_input_by_position(event: InputEvent) -> bool:
 	if host.current_screen != "skill" and host.current_screen != "pinned" and host.current_screen != "menu":
 		return false
-	if passive_button_press_source != null and is_instance_valid(passive_button_press_source):
+	if is_instance_valid(passive_button_press_source):
 		if event is InputEventMouseMotion or event is InputEventScreenDrag or host.button_press_runtime._input_event_releases_primary_pointer(event):
 			var active_source := passive_button_press_source
 			var routed_event := _passive_button_event_for_source(event, active_source)
@@ -856,19 +797,15 @@ func _route_passive_module_button_input_by_position(event: InputEvent) -> bool:
 				active_source
 			)
 			return true
-	if not host._input_routing_shell()._is_primary_press_event(event):
-		return false
-	var event_position := _passive_button_global_event_position(event)
-	if event_position == Vector2.INF:
-		return false
+	if not host._input_routing_shell()._is_primary_press_event(event): return false
+	var event_position := ModuleUiRuntime.press_event_position(event)
+	if event_position == Vector2.INF: return false
 	if host._input_routing_shell()._position_inside_bottom_interactive_ui(event_position) or not host._input_routing_shell()._position_inside_detail_actions_viewport(event_position):
 		return false
 	var hit := _passive_button_hit_at_position(event_position)
-	if hit.is_empty():
-		return false
+	if hit.is_empty(): return false
 	var source := hit.get("source", null) as Control
-	if source == null or not is_instance_valid(source):
-		return false
+	if not is_instance_valid(source): return false
 	_on_passive_module_button_input(
 		_passive_button_event_for_source(event, source),
 		str(hit.get("kind", "")),
@@ -880,24 +817,10 @@ func _route_passive_module_button_input_by_position(event: InputEvent) -> bool:
 	return true
 
 
-func _passive_button_global_event_position(event: InputEvent) -> Vector2:
-	if event is InputEventMouseButton:
-		return (event as InputEventMouseButton).global_position
-	if event is InputEventMouseMotion:
-		return (event as InputEventMouseMotion).global_position
-	if event is InputEventScreenTouch:
-		return (event as InputEventScreenTouch).position
-	if event is InputEventScreenDrag:
-		return (event as InputEventScreenDrag).position
-	return Vector2.INF
-
-
 func _passive_button_event_for_source(event: InputEvent, source: Control) -> InputEvent:
-	if source == null or not is_instance_valid(source):
-		return event
-	var global_position := _passive_button_global_event_position(event)
-	if global_position == Vector2.INF:
-		return event
+	if not is_instance_valid(source): return event
+	var global_position := ModuleUiRuntime.press_event_position(event)
+	if global_position == Vector2.INF: return event
 	var local_position := source.get_global_transform().affine_inverse() * global_position
 	var duplicate_event := event.duplicate()
 	if duplicate_event is InputEventMouseButton:
@@ -925,39 +848,30 @@ func _passive_button_hit_at_position(event_position: Vector2) -> Dictionary:
 			keys.push_front(action_key)
 	for raw_key in keys:
 		var key := str(raw_key)
-		if not host.action_cards.has(key):
-			continue
+		if not host.action_cards.has(key): continue
 		var card := host.action_cards.get(key, {}) as Dictionary
-		if not bool(card.get("passive", false)):
-			continue
+		if not bool(card.get("passive", false)): continue
 		var pop: Control = host._app_lifecycle_runtime().valid_control_ref(card.get("pop", null))
-		if pop == null or not pop.is_inside_tree() or not pop.is_visible_in_tree():
-			continue
-		if not pop.get_global_rect().has_point(event_position):
-			continue
+		if pop == null or not pop.is_inside_tree() or not pop.is_visible_in_tree(): continue
+		if not pop.get_global_rect().has_point(event_position): continue
 		var action := card.get("action", {}) as Dictionary
 		var module_id := str(action.get("id", card.get("action_id", PassiveModulesRuntime.WOODCUTTING_LOG_MODULE_ID)))
 		var info_hit := _passive_source_hit_dict(card.get("info_button", null), event_position, "info", module_id, "", card.get("info_popover", null))
-		if not info_hit.is_empty():
-			return info_hit
+		if not info_hit.is_empty(): return info_hit
 		var plank_hit := _passive_source_hit_dict(card.get("plank", null), event_position, "plank", module_id)
-		if not plank_hit.is_empty():
-			return plank_hit
+		if not plank_hit.is_empty(): return plank_hit
 		var upgrade_buttons := card.get("upgrade_buttons", {}) as Dictionary
 		for raw_stat_type in ["time", "yield", "capacity"]:
 			var stat_type := str(raw_stat_type)
 			var upgrade_hit := _passive_source_hit_dict(upgrade_buttons.get(stat_type, null), event_position, "upgrade", module_id, stat_type)
-			if not upgrade_hit.is_empty():
-				return upgrade_hit
+			if not upgrade_hit.is_empty(): return upgrade_hit
 		var loot: Control = host._app_lifecycle_runtime().valid_control_ref(card.get("loot", null))
 		if loot != null and loot.has_meta("passive_log_collect_hotspot_id"):
 			var hotspot: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(int(loot.get_meta("passive_log_collect_hotspot_id", 0))))
 			var hotspot_hit := _passive_source_hit_dict(hotspot, event_position, "collect", module_id)
-			if not hotspot_hit.is_empty():
-				return hotspot_hit
+			if not hotspot_hit.is_empty(): return hotspot_hit
 		var collect_hit := _passive_source_hit_dict(card.get("button", null), event_position, "collect", module_id)
-		if not collect_hit.is_empty():
-			return collect_hit
+		if not collect_hit.is_empty(): return collect_hit
 	return {}
 
 
@@ -965,12 +879,9 @@ func _passive_source_hit_dict(source_variant, event_position: Vector2, action_ki
 	var source: Control = host._app_lifecycle_runtime().valid_control_ref(source_variant)
 	if source == null or not source.is_inside_tree() or not source.is_visible_in_tree():
 		return {}
-	if source.mouse_filter == Control.MOUSE_FILTER_IGNORE:
-		return {}
-	if source is BaseButton and (source as BaseButton).disabled:
-		return {}
-	if not source.get_global_rect().has_point(event_position):
-		return {}
+	if source.mouse_filter == Control.MOUSE_FILTER_IGNORE: return {}
+	if source is BaseButton and (source as BaseButton).disabled: return {}
+	if not source.get_global_rect().has_point(event_position): return {}
 	return {
 		"source": source,
 		"kind": action_kind,
@@ -986,8 +897,7 @@ func _schedule_passive_module_button_activation(action_kind: String, module_id: 
 	var source_id := source.get_instance_id() if source != null and is_instance_valid(source) else 0
 	var popover_id := info_popover.get_instance_id() if info_popover != null and is_instance_valid(info_popover) else 0
 	await host.get_tree().create_timer(host.PASSIVE_BUTTON_TAP_CONFIRM_SECONDS).timeout
-	if tap_id != passive_button_pending_tap_id:
-		return
+	if tap_id != passive_button_pending_tap_id: return
 	var source_ref: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(source_id)) if source_id != 0 else null
 	if source_ref == null or passive_button_press_source != source_ref or passive_button_press_kind != action_kind:
 		return
@@ -1056,11 +966,10 @@ func _on_firepit_button_down(module_id := "", button: Button = null) -> void:
 	if not passive_runtime.is_firepit_module(module_id) or not passive_runtime.is_passive_module_unlocked(module_id):
 		return
 	passive_runtime.apply_firepit_fuel(now)
-	if not passive_runtime.firepit_active(now):
-		return
+	if not passive_runtime.firepit_active(now): return
 	host._action_stop_hold().cancel_action()
 	var center = host.get_viewport().get_mouse_position()
-	if button != null and is_instance_valid(button):
+	if is_instance_valid(button):
 		center = _control_local_point_to_global(button, button.size * 0.5)
 	_begin_firepit_stop_hold(center)
 
@@ -1068,10 +977,8 @@ func _on_firepit_button_down(module_id := "", button: Button = null) -> void:
 func _on_firepit_button_up(module_id := "") -> void:
 	if module_id.is_empty():
 		module_id = PassiveModulesRuntime.WOODCUTTING_FIREPIT_MODULE_ID
-	if not host._passive_modules_runtime().is_firepit_module(module_id):
-		return
-	if firepit_stop_hold_unloading:
-		return
+	if not host._passive_modules_runtime().is_firepit_module(module_id): return
+	if firepit_stop_hold_unloading: return
 	_cancel_firepit_stop_hold()
 
 
@@ -1087,8 +994,7 @@ func _begin_firepit_stop_hold(pointer_position: Vector2) -> void:
 
 
 func _process_firepit_stop_hold(delta: float) -> void:
-	if not firepit_stop_hold_active and not firepit_stop_hold_unloading:
-		return
+	if not firepit_stop_hold_active and not firepit_stop_hold_unloading: return
 	if not host._passive_modules_runtime().firepit_active(host._unix_now()):
 		_cancel_firepit_stop_hold()
 		return
@@ -1151,14 +1057,8 @@ func _passive_module_shell(skill_id: String, action: Dictionary, content_width: 
 	card_root.mouse_filter = Control.MOUSE_FILTER_IGNORE if not interactive else Control.MOUSE_FILTER_PASS
 
 	var pop_card = Control.new()
-	pop_card.anchor_left = 0.0
-	pop_card.anchor_right = 1.0
-	pop_card.anchor_top = 0.0
-	pop_card.anchor_bottom = 1.0
-	pop_card.offset_left = host.ACTION_CARD_POP_GUTTER
-	pop_card.offset_right = -host.ACTION_CARD_POP_GUTTER
-	pop_card.offset_top = 0.0
-	pop_card.offset_bottom = 0.0
+	pop_card.set_anchors_preset(Control.PRESET_FULL_RECT, true)
+	UiLayout.offsets(pop_card, host.ACTION_CARD_POP_GUTTER, 0.0, -host.ACTION_CARD_POP_GUTTER, 0.0)
 	pop_card.clip_contents = false
 	pop_card.mouse_filter = Control.MOUSE_FILTER_IGNORE if not interactive else Control.MOUSE_FILTER_PASS
 	card_root.add_child(pop_card)
@@ -1166,7 +1066,6 @@ func _passive_module_shell(skill_id: String, action: Dictionary, content_width: 
 	var bg = RoundedTextureRect.new()
 	bg.texture = host.visual_texture_cache._texture_or_visual_fallback(str(action.get("bg", "res://assets/content/woodcutting/backgrounds/01-early.png")))
 	bg.radius = 33.0
-	bg.art_height = host.PASSIVE_MODULE_CARD_HEIGHT
 	bg.fallback_color = ThemeStyles.skill_theme_color(skill_id, host.COLOR_BLUE)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.offset_bottom = -passive_face_bottom_trim
@@ -1270,7 +1169,7 @@ func _passive_info_controls(pop_card: Control, module_id: String, info_text: Str
 func _toggle_passive_info_popover(info_popover: Control) -> void:
 	host._skill_swipe_activity_surface()._cancel_skill_swipe_feedback(false)
 	_clear_passive_button_press()
-	if info_popover != null and is_instance_valid(info_popover):
+	if is_instance_valid(info_popover):
 		if info_popover.visible:
 			_hide_passive_info_popover(info_popover)
 		else:
@@ -1285,8 +1184,7 @@ func _show_passive_info_popover(info_popover: Control) -> void:
 
 
 func _hide_passive_info_popover(info_popover: Control) -> void:
-	if info_popover == null or not is_instance_valid(info_popover):
-		return
+	if not is_instance_valid(info_popover): return
 	_cancel_passive_info_fade(info_popover)
 	info_popover.set_meta("info_popover_show_requested", false)
 	info_popover.visible = false
@@ -1294,30 +1192,26 @@ func _hide_passive_info_popover(info_popover: Control) -> void:
 
 
 func _prewarm_passive_info_popover(info_popover: Control) -> void:
-	if host.desktop_layout.enabled():
-		return
-	if info_popover == null or not is_instance_valid(info_popover):
-		return
-	if bool(info_popover.get_meta("info_popover_prewarm_started", false)):
-		return
+	if host.desktop_layout.enabled(): return
+	if not is_instance_valid(info_popover): return
+	if bool(info_popover.get_meta("info_popover_prewarm_started", false)): return
 	info_popover.set_meta("info_popover_prewarm_started", true)
 	call_deferred("_prewarm_passive_info_popover_deferred", info_popover.get_instance_id())
 
 
 func _prewarm_passive_info_popover_deferred(info_popover_id: int) -> void:
 	var info_popover: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(info_popover_id))
-	if info_popover == null:
-		return
+	if info_popover == null: return
 	if info_popover.visible:
 		info_popover.set_meta("info_popover_prewarmed", true)
 		return
 	info_popover.visible = true
 	info_popover.modulate.a = 0.0
 	for _i in range(INFO_POPOVER_PREWARM_FRAMES):
+		if not is_instance_valid(host) or not host.is_inside_tree() or host.is_queued_for_deletion(): return
 		await host.get_tree().process_frame
 		info_popover = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(info_popover_id))
-		if info_popover == null:
-			return
+		if info_popover == null: return
 	if not bool(info_popover.get_meta("info_popover_show_requested", false)):
 		info_popover.visible = false
 		info_popover.modulate.a = 1.0
@@ -1325,16 +1219,13 @@ func _prewarm_passive_info_popover_deferred(info_popover_id: int) -> void:
 
 
 func _schedule_passive_info_popover_dismiss(info_popover: Control) -> void:
-	if info_popover == null or not is_instance_valid(info_popover) or not info_popover.visible:
-		return
+	if not is_instance_valid(info_popover) or not info_popover.visible: return
 	_cancel_passive_info_fade(info_popover)
 	var dismiss_id := int(info_popover.get_meta("dismiss_id", 0)) + 1
 	info_popover.set_meta("dismiss_id", dismiss_id)
 	await host.get_tree().create_timer(PASSIVE_INFO_CLICK_AWAY_SECONDS).timeout
-	if info_popover == null or not is_instance_valid(info_popover) or not info_popover.visible:
-		return
-	if int(info_popover.get_meta("dismiss_id", 0)) != dismiss_id:
-		return
+	if not is_instance_valid(info_popover) or not info_popover.visible: return
+	if int(info_popover.get_meta("dismiss_id", 0)) != dismiss_id: return
 	_fade_passive_info_popover(info_popover)
 
 
@@ -1357,8 +1248,7 @@ func _finish_passive_info_popover_fade(popover_id: int) -> void:
 
 
 func _cancel_passive_info_fade(info_popover: Control) -> void:
-	if info_popover == null or not is_instance_valid(info_popover):
-		return
+	if not is_instance_valid(info_popover): return
 	info_popover.set_meta("dismiss_id", int(info_popover.get_meta("dismiss_id", 0)) + 1)
 	if info_popover.has_meta("fade_tween"):
 		var tween_variant = info_popover.get_meta("fade_tween")
@@ -1376,10 +1266,7 @@ func _passive_module_resource_controls(pop_card: Control, module_id: String, int
 	plank_button.custom_minimum_size = Vector2(96, 84)
 	plank_button.anchor_left = 1.0
 	plank_button.anchor_right = 1.0
-	plank_button.offset_left = -381
-	plank_button.offset_right = -285
-	plank_button.offset_top = 24
-	plank_button.offset_bottom = 108
+	UiLayout.offsets(plank_button, -381, 24, -285, 108)
 	plank_button.focus_mode = Control.FOCUS_NONE
 	plank_button.mouse_filter = Control.MOUSE_FILTER_STOP if interactive else Control.MOUSE_FILTER_IGNORE
 	plank_button.z_index = 220
@@ -1394,10 +1281,7 @@ func _passive_module_resource_controls(pop_card: Control, module_id: String, int
 	var plank_light = Panel.new()
 	plank_light.anchor_left = 1.0
 	plank_light.anchor_right = 1.0
-	plank_light.offset_left = -406
-	plank_light.offset_right = -389
-	plank_light.offset_top = 55.5
-	plank_light.offset_bottom = 72.5
+	UiLayout.offsets(plank_light, -406, 55.5, -389, 72.5)
 	plank_light.size = Vector2(17, 17)
 	plank_light.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plank_light.z_index = 221
@@ -1407,10 +1291,7 @@ func _passive_module_resource_controls(pop_card: Control, module_id: String, int
 	var currency_panel = PanelContainer.new()
 	currency_panel.anchor_left = 1.0
 	currency_panel.anchor_right = 1.0
-	currency_panel.offset_left = -270
-	currency_panel.offset_right = -48
-	currency_panel.offset_top = 24
-	currency_panel.offset_bottom = 108
+	UiLayout.offsets(currency_panel, -270, 24, -48, 108)
 	currency_panel.custom_minimum_size = Vector2(220, 84)
 	currency_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	currency_panel.z_index = 219
@@ -1522,10 +1403,7 @@ func _passive_module_loot_and_chrome(pop_card: Control, skill_id: String, conten
 	var progress = PassiveModuleStyles.SerpentineProgressBar.new()
 	progress.fill_color = ThemeStyles.progress_fill_color(ThemeStyles.skill_theme_color(skill_id, host.COLOR_BLUE))
 	progress.unlocked_empty_color = ThemeStyles.progress_empty_color(ThemeStyles.skill_theme_color(skill_id, host.COLOR_BLUE), host.COLOR_INK)
-	progress.anchor_left = 0.0
-	progress.anchor_right = 1.0
-	progress.anchor_top = 1.0
-	progress.anchor_bottom = 1.0
+	progress.set_anchors_preset(Control.PRESET_BOTTOM_WIDE, true)
 	progress.offset_left = host.ACTION_PROGRESS_RAIL_INSET
 	progress.offset_right = -host.ACTION_PROGRESS_RAIL_INSET
 	progress.offset_top = -passive_bar_height
@@ -1643,14 +1521,8 @@ func _firepit_entry_shell(content_width: float, firepit_card_height: float, depe
 	root.add_child(card_root)
 
 	var pop_card = Control.new()
-	pop_card.anchor_left = 0.0
-	pop_card.anchor_right = 1.0
-	pop_card.anchor_top = 0.0
-	pop_card.anchor_bottom = 1.0
-	pop_card.offset_left = host.ACTION_CARD_POP_GUTTER
-	pop_card.offset_right = -host.ACTION_CARD_POP_GUTTER
-	pop_card.offset_top = 0.0
-	pop_card.offset_bottom = 0.0
+	pop_card.set_anchors_preset(Control.PRESET_FULL_RECT, true)
+	UiLayout.offsets(pop_card, host.ACTION_CARD_POP_GUTTER, 0.0, -host.ACTION_CARD_POP_GUTTER, 0.0)
 	pop_card.clip_contents = false
 	pop_card.mouse_filter = Control.MOUSE_FILTER_IGNORE if not interactive else Control.MOUSE_FILTER_PASS
 	card_root.add_child(pop_card)
@@ -1673,18 +1545,13 @@ func _firepit_background_layers(pop_card: Control, firepit_card_height: float, p
 	bg_underlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bg_underlay.z_index = 149
 	var underlay_style = host._surface_style(Color("#8d5f3a"), int(host.ACTION_CARD_FACE_RADIUS), 0, false)
-	underlay_style.border_width_left = 0
-	underlay_style.border_width_right = 0
-	underlay_style.border_width_top = 0
-	underlay_style.border_width_bottom = 0
+	underlay_style.set_border_width_all(0)
 	bg_underlay.add_theme_stylebox_override("panel", underlay_style)
 	pop_card.add_child(bg_underlay)
 
 	var bg = RoundedTextureRect.new()
 	bg.texture = host.visual_texture_cache._texture_or_visual_fallback(WOODCUTTING_FIREPIT_BACKGROUND_TEXTURE)
 	bg.radius = host.ACTION_CARD_FACE_RADIUS
-	bg.art_height = firepit_card_height
-	bg.feather_height = 0.0
 	bg.mask_inset = 0.0
 	bg.corner_mask_mode = 1
 	bg.aspect_mode = 2
@@ -1750,7 +1617,7 @@ func _firepit_art_bundle(pop_card: Control, content_width: float, passive_face_b
 	var arrow := preload("res://scripts/ui/soft_tutorial_arrow.gd").new()
 	arrow.host = host
 	arrow.interaction_id = "firepit"
-	arrow.target = firepit_art
+	arrow.target = fuel_ring
 	arrow.eligible = func() -> bool:
 		var runtime = host._passive_modules_runtime()
 		var now: int = host._unix_now()
@@ -1783,44 +1650,29 @@ func _firepit_art_bundle(pop_card: Control, content_width: float, passive_face_b
 
 
 func _firepit_status_controls(pop_card: Control) -> Dictionary:
-	var status_panel = Control.new()
-	status_panel.custom_minimum_size = Vector2(200, 280)
+	var status_panel := VBoxContainer.new()
 	status_panel.anchor_left = 1.0
 	status_panel.anchor_right = 1.0
-	status_panel.position = Vector2(-224, 100)
-	status_panel.size = status_panel.custom_minimum_size
+	UiLayout.offsets(status_panel, -274.0, 18.0, -24.0, 448.0)
+	status_panel.alignment = BoxContainer.ALIGNMENT_CENTER
+	status_panel.add_theme_constant_override("separation", 10)
 	status_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	status_panel.z_index = 242
 	pop_card.add_child(status_panel)
-
-	var status_label = host._label("", 38, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
-	status_label.position = Vector2(0, 0)
-	status_label.size = Vector2(200, 88)
-	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	status_label.add_theme_color_override("font_outline_color", host.COLOR_INK)
-	status_label.add_theme_constant_override("outline_size", 7)
-	status_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-	status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	status_panel.add_child(status_label)
-	var buff_label = host._label("", 34, Color("#ffe27a"), HORIZONTAL_ALIGNMENT_RIGHT)
-	buff_label.position = Vector2(0, 94)
-	buff_label.size = Vector2(200, 116)
-	buff_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	buff_label.add_theme_color_override("font_outline_color", host.COLOR_INK)
-	buff_label.add_theme_constant_override("outline_size", 7)
-	buff_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	buff_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-	buff_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	status_panel.add_child(buff_label)
-	var timer_label = host._label("", 38, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
-	timer_label.position = Vector2(0, 218)
-	timer_label.size = Vector2(200, 56)
+	var status_label: Label = host._label("", 52, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	var buff_label: Label = host._label("", 52, Color("#ffe27a"), HORIZONTAL_ALIGNMENT_CENTER)
+	var timer_label: Label = host._label("", 52, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	for label: Label in [status_label, buff_label, timer_label]:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.add_theme_color_override("font_outline_color", host.COLOR_INK)
+		label.add_theme_constant_override("outline_size", 14)
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if label != timer_label: status_panel.add_child(label)
+	timer_label.position = Vector2(22, 135)
+	timer_label.size = Vector2(250, 196)
 	timer_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	timer_label.add_theme_color_override("font_outline_color", host.COLOR_INK)
-	timer_label.add_theme_constant_override("outline_size", 7)
-	timer_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	status_panel.add_child(timer_label)
+	timer_label.z_index = status_panel.z_index
+	pop_card.add_child(timer_label)
 	return {"panel": status_panel, "status": status_label, "buff": buff_label, "timer": timer_label}
 
 
@@ -1970,59 +1822,58 @@ func _build_firepit_module_card(skill_id: String, action: Dictionary, content_wi
 
 func _hold_firepit_next_scrapwood_ring_empty() -> void:
 	var key: String = host._action_key("woodcutting", PassiveModulesRuntime.WOODCUTTING_FIREPIT_MODULE_ID)
-	if not host.action_cards.has(key):
-		return
+	if not host.action_cards.has(key): return
 	var card := host.action_cards[key] as Dictionary
 	var progress := card.get("progress") as _FirepitFuelRing
-	if progress == null or not is_instance_valid(progress):
-		return
+	if not is_instance_valid(progress): return
 	progress.set_inner_value(0.0)
 	progress.set_meta("firepit_consume_hold_until_msec", Time.get_ticks_msec() + 900)
 
 
-func _float_firepit_xp_reward_from_fire(index := 0) -> void:
+func _float_firepit_xp_reward_from_fire(scrapwood_burned := 1, entry_id := 0) -> void:
 	var key: String = host._action_key("woodcutting", PassiveModulesRuntime.WOODCUTTING_FIREPIT_MODULE_ID)
-	if not host.action_cards.has(key):
-		return
+	if not host.action_cards.has(key): return
 	var card := host.action_cards[key] as Dictionary
+	var entry := card.get("firepit_entry_root") as Control
+	if not is_instance_valid(entry) or (entry_id != 0 and entry.get_instance_id() != entry_id): return
 	var anchor := card.get("flame_fx") as Control
-	if anchor == null or not is_instance_valid(anchor) or not anchor.is_visible_in_tree():
+	if not is_instance_valid(anchor) or not anchor.is_visible_in_tree():
 		anchor = card.get("art_root") as Control
-	if anchor == null or not is_instance_valid(anchor) or not anchor.is_visible_in_tree():
+	if not is_instance_valid(anchor) or not anchor.is_visible_in_tree():
 		anchor = card.get("status_panel") as Control
-	if anchor == null or not is_instance_valid(anchor) or not anchor.is_visible_in_tree():
-		return
-	var per_scrapwood_xp: int = PassiveModulesRuntime.FIREPIT_WOODCUTTING_XP_PER_SCRAPWOOD
-	var lane_x := float((index % 3) - 1) * 21.0
-	host._reward_feedback_surface()._float_reward(
-		host,
+	if not is_instance_valid(anchor) or not anchor.is_visible_in_tree(): return
+	var xp := scrapwood_burned * PassiveModulesRuntime.FIREPIT_WOODCUTTING_XP_PER_SCRAPWOOD
+	# Do not clamp a departing card's XP back onto the incoming page.
+	if not host._reward_feedback_surface()._activity_reward_visible_rect(anchor).has_area(): return
+	var reward: Control = host._reward_feedback_surface()._float_reward(
+		entry,
 		anchor,
-		"+%s XP" % per_scrapwood_xp,
-		48,
-		ThemeStyles.skill_theme_color("woodcutting", host.COLOR_BLUE).lerp(Color("#ffb347"), 0.35),
-		Vector2(lane_x, -30.0 - float(index % 2) * 8.0),
-		Vector2(lane_x * 0.35, -88.0 - float(index % 2) * 9.0),
+		"+%s XP" % xp,
+		52,
+		Color("#2ff06d"),
+		Vector2(0.0, -30.0),
+		Vector2(0.0, -88.0),
 		0.0,
 		false,
 		-1.0,
 		RewardFeedbackSurface.SKILL_REWARD_FLOAT_GROUP
 	)
+	if is_instance_valid(reward):
+		reward.position.x = clampf(reward.position.x, 0.0, maxf(0.0, entry.size.x - reward.size.x))
 
 
 func _animate_firepit_scrapwood_to_fire(scrapwood_burned: int, pronounced := false, arrival_callback := Callable()) -> void:
-	if scrapwood_burned <= 0:
-		return
+	if scrapwood_burned <= 0: return
 	var key: String = host._action_key("woodcutting", PassiveModulesRuntime.WOODCUTTING_FIREPIT_MODULE_ID)
-	if not host.action_cards.has(key):
-		return
+	if not host.action_cards.has(key): return
 	var card := host.action_cards[key] as Dictionary
+	var entry := card.get("firepit_entry_root") as Control
 	var source := card.get("scrapwood_icon") as Control
 	var fire := card.get("flame_fx") as Control
-	if fire == null or not is_instance_valid(fire) or not fire.is_visible_in_tree():
+	if not is_instance_valid(fire) or not fire.is_visible_in_tree():
 		fire = card.get("art_root") as Control
-	if source == null or fire == null or not is_instance_valid(source) or not is_instance_valid(fire):
-		return
-	if not source.is_inside_tree() or not fire.is_inside_tree():
+	if not is_instance_valid(entry) or not is_instance_valid(source) or not is_instance_valid(fire) or not entry.is_visible_in_tree() or not fire.is_visible_in_tree():
+		if arrival_callback.is_valid(): arrival_callback.call()
 		return
 	var visible_count := 1 if pronounced else mini(3, maxi(1, scrapwood_burned))
 	var start_center: Vector2 = _control_local_point_to_global(source, source.size * 0.5)
@@ -2035,10 +1886,13 @@ func _animate_firepit_scrapwood_to_fire(scrapwood_burned: int, pronounced := fal
 		flyer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		flyer.z_index = RewardFeedbackSurface.REWARD_FLOAT_Z
 		flyer.z_as_relative = false
-		host.add_child(flyer)
+		# Keep the entire flight in the same scrolling, swiping card as both endpoints.
+		# The host owns the timer so unloading the card cannot cancel ignition.
+		flyer.name = "FirepitFuelFlight"
+		entry.add_child(flyer)
 		var lane_offset := Vector2(float(index - visible_count / 2) * 28.0, float(index % 2) * -12.0)
-		var start: Vector2 = _control_global_point_to_local(host, start_center + lane_offset) - flyer.size * 0.5
-		var finish: Vector2 = _control_global_point_to_local(host, fire_center + Vector2(float(index % 3 - 1) * 36.0, float(index % 2) * 18.0)) - flyer.size * 0.5
+		var start: Vector2 = _control_global_point_to_local(entry, start_center + lane_offset) - flyer.size * 0.5
+		var finish: Vector2 = _control_global_point_to_local(entry, fire_center + Vector2(float(index % 3 - 1) * 36.0, float(index % 2) * 18.0)) - flyer.size * 0.5
 		var arc_mid := (start + finish) * 0.5 + Vector2(0, (-120.0 if pronounced else -230.0) - float(index) * 20.0)
 		flyer.position = start
 		flyer.scale = Vector2(0.72, 0.72)
@@ -2053,8 +1907,10 @@ func _animate_firepit_scrapwood_to_fire(scrapwood_burned: int, pronounced := fal
 		tween.tween_property(flyer, "rotation_degrees", randf_range(-56.0, 56.0), flight_seconds).set_delay(delay)
 		if index == 0 and arrival_callback.is_valid():
 			tween.tween_callback(arrival_callback).set_delay(delay + flight_seconds * 0.94)
-		else:
-			tween.tween_callback(_float_firepit_xp_reward_from_fire.bind(index)).set_delay(delay + flight_seconds * 0.94)
+		elif index == visible_count - 1:
+			# The flyers represent the whole batch, which can be much larger
+			# than the three visible pieces after an absence.
+			tween.tween_callback(_float_firepit_xp_reward_from_fire.bind(scrapwood_burned, entry.get_instance_id())).set_delay(delay + flight_seconds * 0.94)
 		tween.tween_property(flyer, "scale", Vector2(0.72, 0.72), 0.14).set_delay(delay + flight_seconds * 0.86)
 		tween.tween_property(flyer, "modulate:a", 0.0, 0.16).set_delay(delay + flight_seconds * 0.88)
 		tween.chain().tween_callback(host._app_lifecycle_runtime()._queue_free_instance_id.bind(flyer.get_instance_id()))
@@ -2062,8 +1918,7 @@ func _animate_firepit_scrapwood_to_fire(scrapwood_burned: int, pronounced := fal
 
 func _move_firepit_scrapwood_flyer(progress: float, flyer_id: int, start: Vector2, arc_mid: Vector2, finish: Vector2) -> void:
 	var flyer: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(flyer_id))
-	if flyer == null:
-		return
+	if flyer == null: return
 	var a := start.lerp(arc_mid, progress)
 	var b := arc_mid.lerp(finish, progress)
 	flyer.position = a.lerp(b, progress)
@@ -2088,10 +1943,9 @@ func _float_firepit_need_scrapwood() -> void:
 	if host.action_cards.has(key):
 		var card := host.action_cards[key] as Dictionary
 		anchor = card.get("art_root") as Control
-		if anchor == null or not is_instance_valid(anchor) or not anchor.is_visible_in_tree():
+		if not is_instance_valid(anchor) or not anchor.is_visible_in_tree():
 			anchor = card.get("toggle") as Control
-	if anchor == null or not is_instance_valid(anchor) or not anchor.is_visible_in_tree():
-		return
+	if not is_instance_valid(anchor) or not anchor.is_visible_in_tree(): return
 	host._reward_feedback_surface()._float_reward(
 		host,
 		anchor,
@@ -2109,8 +1963,7 @@ func _float_firepit_need_scrapwood() -> void:
 
 func _render_passive_loot(card: Dictionary, module_id: String, unlocked: bool) -> void:
 	var loot := card.get("loot") as Control
-	if loot == null or not is_instance_valid(loot):
-		return
+	if not is_instance_valid(loot): return
 	var state: Dictionary = host._passive_modules_runtime().passive_module_state(module_id, host._unix_now())
 	var stored := maxi(0, int(state.get("stored", 0))) if unlocked else 0
 	var previous_stored := int(card.get("last_rendered_stored", -1))
@@ -2164,11 +2017,10 @@ func _render_passive_loot(card: Dictionary, module_id: String, unlocked: bool) -
 
 func _add_passive_log_collect_hotspot(loot: Control, module_id: String, visible_bounds: Rect2, click_prompt: Label) -> void:
 	var hotspot_rect := visible_bounds.grow(15.0)
-	if click_prompt != null and is_instance_valid(click_prompt):
+	if is_instance_valid(click_prompt):
 		hotspot_rect = hotspot_rect.merge(Rect2(click_prompt.position, click_prompt.size).grow(7.0))
 	hotspot_rect = hotspot_rect.intersection(Rect2(Vector2.ZERO, loot.size))
-	if hotspot_rect.size.x <= 1.0 or hotspot_rect.size.y <= 1.0:
-		return
+	if hotspot_rect.size.x <= 1.0 or hotspot_rect.size.y <= 1.0: return
 	var collect_hotspot := Button.new()
 	collect_hotspot.text = ""
 	collect_hotspot.name = "PassiveLogCollectHotspot"
@@ -2284,10 +2136,8 @@ func _passive_log_pile_config(tier: String, stored: int) -> Dictionary:
 
 
 func _animate_passive_log_pile(log_layer: Control, shadow: Control, tier_changed: bool, count_increased: bool) -> void:
-	if log_layer == null or not is_instance_valid(log_layer):
-		return
-	if not tier_changed and not count_increased:
-		return
+	if not is_instance_valid(log_layer): return
+	if not tier_changed and not count_increased: return
 	var pop_scale := Vector2(0.84, 0.84) if tier_changed else Vector2(0.94, 0.94)
 	var peak_scale := Vector2(1.10, 1.10) if tier_changed else Vector2(1.04, 1.04)
 	log_layer.scale = pop_scale
@@ -2296,7 +2146,7 @@ func _animate_passive_log_pile(log_layer: Control, shadow: Control, tier_changed
 	tween.tween_property(log_layer, "scale", peak_scale, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.parallel().tween_property(log_layer, "modulate:a", 1.0, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(log_layer, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	if shadow != null and is_instance_valid(shadow):
+	if is_instance_valid(shadow):
 		shadow.scale = Vector2(0.92, 0.92) if tier_changed else Vector2(0.97, 0.97)
 		var shadow_tween: Tween = host.create_tween()
 		shadow_tween.tween_property(shadow, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -2322,31 +2172,28 @@ func _passive_upgrade_arrow_icon(icon_size: Vector2) -> Control:
 
 func _float_log_currency_feedback(module_id: String, amount: int) -> void:
 	var key: String = host._action_key("woodcutting", module_id)
-	if amount <= 0 or not host.action_cards.has(key):
-		return
+	if amount <= 0 or not host.action_cards.has(key): return
 	var card := host.action_cards[key] as Dictionary
 	var panel := card.get("currency_panel") as Control
 	var currency_icon := card.get("currency_icon") as Control
 	var loot := card.get("loot") as Control
 	if loot != null and panel != null and is_instance_valid(loot) and is_instance_valid(panel):
 		_arc_passive_collection_logs(loot, panel, currency_icon, amount, module_id)
-	if panel != null and is_instance_valid(panel) and panel.is_inside_tree():
+	if is_instance_valid(panel) and panel.is_inside_tree():
 		host._reward_feedback_surface()._flash_bonus_control(panel)
 		host._reward_feedback_surface()._float_reward(host, panel, "+%s Softwood" % amount, 58, RewardFeedbackSurface.BONUS_EMPHASIS_FLOAT_COLOR, Vector2(0, -22), Vector2(0, -73), 0.0)
 
 
 func _play_build_log_spend_feedback(action_key: String) -> void:
-	if not host.action_cards.has(action_key):
-		return
+	if not host.action_cards.has(action_key): return
 	var card := host.action_cards[action_key] as Dictionary
 	var anchor := card.get("progress") as Control
-	if anchor != null and is_instance_valid(anchor) and anchor.is_inside_tree():
+	if is_instance_valid(anchor) and anchor.is_inside_tree():
 		_float_build_log_spend(anchor)
 
 
 func _float_log_spend(anchor: Control, cost: int) -> void:
-	if cost <= 0:
-		return
+	if cost <= 0: return
 	var text := "-%s" % cost
 	var reward_size := Vector2(150, 58)
 	var holder := Control.new()
@@ -2430,15 +2277,13 @@ func _float_build_log_spend(anchor: Control) -> void:
 
 func _float_passive_production_feedback(module_id: String, amount: int) -> void:
 	var key: String = host._action_key("woodcutting", module_id)
-	if amount <= 0 or not host.action_cards.has(key):
-		return
+	if amount <= 0 or not host.action_cards.has(key): return
 	var card := host.action_cards[key] as Dictionary
 	var loot := card.get("loot") as Control
-	if loot == null or not is_instance_valid(loot) or not loot.is_visible_in_tree():
-		return
+	if not is_instance_valid(loot) or not loot.is_visible_in_tree(): return
 	var stat_panels := card.get("stat_panels", {}) as Dictionary
 	var yield_panel := stat_panels.get("yield") as Control
-	if yield_panel == null or not is_instance_valid(yield_panel) or not yield_panel.is_visible_in_tree():
+	if not is_instance_valid(yield_panel) or not yield_panel.is_visible_in_tree():
 		host._reward_feedback_surface()._flash_bonus_control(loot)
 		host._reward_feedback_surface()._float_reward(host, loot, "+%s" % amount, 50, RewardFeedbackSurface.BONUS_EMPHASIS_FLOAT_COLOR, Vector2(0, -9), Vector2(0, -52), 0.0)
 		return
@@ -2518,8 +2363,7 @@ func _arc_passive_collection_logs(source: Control, target: Control, currency_ico
 
 func _passive_effect_parent() -> Control:
 	var toast_root: Control = host._achievement_toast_surface().toast_root()
-	if toast_root != null and is_instance_valid(toast_root):
-		return toast_root
+	if is_instance_valid(toast_root): return toast_root
 	return host
 
 
@@ -2528,7 +2372,7 @@ func _passive_log_flyer_size(module_id: String, storage: Control = null) -> Vect
 	var stored := maxi(1, int(state.get("stored", 1)))
 	var pile_config := _passive_log_pile_config(_passive_log_pile_tier(stored), stored)
 	var fallback_size := pile_config["icon_size"] as Vector2
-	if storage != null and is_instance_valid(storage) and storage.has_meta("passive_log_flyer_size"):
+	if is_instance_valid(storage) and storage.has_meta("passive_log_flyer_size"):
 		return host._app_lifecycle_runtime().meta_vector2(storage, "passive_log_flyer_size", fallback_size)
 	return fallback_size
 
@@ -2540,12 +2384,10 @@ func _passive_log_flyer_shadow_offset(flyer_size: Vector2) -> Vector2:
 func _passive_local_effect_parent(source: Control, target: Control) -> Control:
 	if source != null and target != null:
 		var source_parent := source.get_parent() as Control
-		if source_parent != null and source_parent == target.get_parent():
-			return source_parent
+		if source_parent != null and source_parent == target.get_parent(): return source_parent
 	if source != null:
 		var parent := source.get_parent() as Control
-		if parent != null:
-			return parent
+		if parent != null: return parent
 	return host
 
 
@@ -2567,8 +2409,7 @@ func _passive_storage_destination_points(target: Control, effect_parent: Control
 		var meta_points: Array[Vector2] = []
 		for point in target.get_meta("passive_log_flight_points_local") as Array:
 			meta_points.append(_control_global_point_to_local(effect_parent, _control_local_point_to_global(target, point as Vector2)))
-		if not meta_points.is_empty():
-			return meta_points
+		if not meta_points.is_empty(): return meta_points
 	var local_points: Array[Vector2] = [
 		Vector2(167, 146),
 		Vector2(142, 152),
@@ -2585,14 +2426,12 @@ func _passive_storage_destination_points(target: Control, effect_parent: Control
 
 
 func _control_global_point_to_local(control: Control, global_point: Vector2) -> Vector2:
-	if control == null or not is_instance_valid(control) or not control.is_inside_tree():
-		return global_point
+	if not is_instance_valid(control) or not control.is_inside_tree(): return global_point
 	return control.get_global_transform_with_canvas().affine_inverse() * global_point
 
 
 func _control_local_point_to_global(control: Control, local_point: Vector2) -> Vector2:
-	if control == null or not is_instance_valid(control) or not control.is_inside_tree():
-		return local_point
+	if not is_instance_valid(control) or not control.is_inside_tree(): return local_point
 	return control.get_global_transform_with_canvas() * local_point
 
 
@@ -2602,8 +2441,7 @@ func _on_passive_yield_log_stored_bound(target_id: int, module_id: String, index
 
 
 func _on_passive_yield_log_stored(target: Control, module_id: String, index: int) -> void:
-	if target == null or not is_instance_valid(target) or not target.is_inside_tree():
-		return
+	if not is_instance_valid(target) or not target.is_inside_tree(): return
 	host._audio_director()._play_passive_log_land_sfx(index)
 	_refresh_passive_loot_for_module(module_id)
 	_pop_passive_control(target)
@@ -2611,8 +2449,7 @@ func _on_passive_yield_log_stored(target: Control, module_id: String, index: int
 
 func _refresh_passive_loot_for_module(module_id: String) -> void:
 	var key: String = host._action_key("woodcutting", module_id)
-	if not host.action_cards.has(key):
-		return
+	if not host.action_cards.has(key): return
 	var card := host.action_cards[key] as Dictionary
 	card["last_rendered_stored"] = -999999
 	card["last_rendered_unlocked"] = false
@@ -2626,8 +2463,7 @@ func _on_passive_log_landed_bound(target_id: int, currency_icon_id: int, index: 
 
 
 func _on_passive_log_landed(target: Control, currency_icon: Control, index: int) -> void:
-	if target == null or not is_instance_valid(target) or not target.is_inside_tree():
-		return
+	if not is_instance_valid(target) or not target.is_inside_tree(): return
 	host._audio_director()._play_passive_log_land_sfx(index)
 	var pop_anchor := currency_icon if currency_icon != null and is_instance_valid(currency_icon) and currency_icon.is_inside_tree() else target
 	_pop_passive_currency_icon(pop_anchor)
@@ -2639,8 +2475,7 @@ func _pop_passive_currency_icon(anchor: Control) -> void:
 
 
 func _pop_passive_control(anchor: Control) -> void:
-	if anchor == null or not is_instance_valid(anchor):
-		return
+	if not is_instance_valid(anchor): return
 	anchor.pivot_offset = anchor.size * 0.5
 	var tween: Tween = host.create_tween()
 	tween.tween_property(anchor, "scale", Vector2(1.18, 1.18), 0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -2649,20 +2484,17 @@ func _pop_passive_control(anchor: Control) -> void:
 
 func _float_passive_upgrade_feedback(module_id: String, stat_type: String, cost: int, old_value: int, new_value: int) -> void:
 	var key: String = host._action_key("woodcutting", module_id)
-	if not host.action_cards.has(key):
-		return
+	if not host.action_cards.has(key): return
 	var card := host.action_cards[key] as Dictionary
 	var currency_panel := card.get("currency_panel") as Control
-	if currency_panel != null and is_instance_valid(currency_panel) and currency_panel.is_inside_tree():
+	if is_instance_valid(currency_panel) and currency_panel.is_inside_tree():
 		host._reward_feedback_surface()._flash_bonus_control(currency_panel)
 		_float_log_spend(currency_panel, cost)
 	var stats := card.get("stats", {}) as Dictionary
 	var stat_anchor := stats.get(stat_type) as Control
-	if stat_anchor == null or not is_instance_valid(stat_anchor) or not stat_anchor.is_inside_tree():
-		return
+	if not is_instance_valid(stat_anchor) or not stat_anchor.is_inside_tree(): return
 	var gain_text: String = _passive_upgrade_gain_text(stat_type, old_value, new_value)
-	if gain_text.is_empty():
-		return
+	if gain_text.is_empty(): return
 	host._reward_feedback_surface()._flash_bonus_control(stat_anchor)
 	host._reward_feedback_surface()._float_reward(host, stat_anchor, gain_text, 54, RewardFeedbackSurface.BONUS_EMPHASIS_FLOAT_COLOR, Vector2(0, -22), Vector2(0, -69), 0.0)
 
@@ -2680,13 +2512,11 @@ func _passive_upgrade_gain_text(stat_type: String, old_value: int, new_value: in
 
 func _pop_passive_upgrade_button(module_id: String, stat_type: String) -> void:
 	var key: String = host._action_key("woodcutting", module_id)
-	if not host.action_cards.has(key):
-		return
+	if not host.action_cards.has(key): return
 	var card := host.action_cards[key] as Dictionary
 	var upgrade_buttons := card.get("upgrade_buttons", {}) as Dictionary
 	var upgrade := upgrade_buttons.get(stat_type) as Control
-	if upgrade == null or not is_instance_valid(upgrade):
-		return
+	if not is_instance_valid(upgrade): return
 	upgrade.pivot_offset = upgrade.size * 0.5
 	var tween: Tween = host.create_tween()
 	tween.tween_property(upgrade, "scale", Vector2(1.14, 1.14), 0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -2694,12 +2524,117 @@ func _pop_passive_upgrade_button(module_id: String, stat_type: String) -> void:
 
 
 func _update_passive_card_static_state(card: Dictionary, _skill_id: String, action: Dictionary, unlocked: bool) -> void:
-	host._skill_swipe_activity_surface()._update_passive_card_static_state(card, _skill_id, action, unlocked)
+	if bool(card.get("firepit", false)):
+		_update_firepit_card_static_state(card, _skill_id, action, unlocked)
+		return
+	host._skill_detail_surface()._sync_module_action_zones_for_card(card, ModuleUiRuntime.action_for_record(_skill_id, action, host.FISHING_ACTION_ID_ALIASES))
+	var module_id = str(action.get("id", PassiveModulesRuntime.WOODCUTTING_LOG_MODULE_ID))
+	var passive_runtime = host._passive_modules_runtime()
+	var now: int = host._unix_now()
+	var state = passive_runtime.passive_module_state(module_id, now)
+	var ceremony_active = bool(card.get("unlock_ceremony_pending", false)) or bool(card.get("unlock_ceremony_active", false)) or bool(card.get("wisdom_unlock_active", false))
+	host._skill_detail_surface()._sync_activity_lock_overlay(card, action, unlocked)
+	ActivityCardStyles.sync_activity_card_title_layer(card, unlocked, host.MODULE_TITLE_OVER_PIN_Z_INDEX)
+	var button = card.get("button") as Button
+	if button != null:
+		button.disabled = (not unlocked) or ceremony_active
+	var shade = card.get("shade") as Panel
+	if shade != null:
+		shade.visible = (not unlocked) or ceremony_active
+		if not unlocked:
+			shade.modulate = Color.WHITE
+		elif not ceremony_active:
+			shade.modulate = Color(1, 1, 1, 0)
+	var border = card.get("border") as Control
+	if border != null:
+		var border_dirty = false
+		if border.get("border_color") != host.COLOR_INK:
+			border.set("border_color", host.COLOR_INK)
+			border_dirty = true
+		if absf(float(border.get("border_width")) - ActivityCardStyles.ACTION_CARD_STROKE_WIDTH) > 0.001:
+			border.set("border_width", ActivityCardStyles.ACTION_CARD_STROKE_WIDTH)
+			border_dirty = true
+		if border_dirty:
+			border.queue_redraw()
+	var currency_label = card.get("currency") as Label
+	if currency_label != null:
+		var log_currency: float = host.material_runtime.amount("softwood")
+		var currency_text = str(int(floor(log_currency + 0.0001))) if log_currency < 1000 else GameFormatting.compact_number(log_currency)
+		var currency_font_size = 48
+		if currency_label.get_theme_font_size("font_size") != currency_font_size:
+			currency_label.add_theme_font_size_override("font_size", currency_font_size)
+		host._app_lifecycle_runtime().set_label_text_if_changed(currency_label, currency_text)
+	var plank_button = card.get("plank") as Button
+	if plank_button != null:
+		plank_button.button_pressed = host.plank_boost_enabled
+		plank_button.disabled = (not unlocked) or ceremony_active
+		if not plank_button.has_meta("passive_style_active") or bool(plank_button.get_meta("passive_style_active", false)) != host.plank_boost_enabled:
+			plank_button.set_meta("passive_style_active", host.plank_boost_enabled)
+			plank_button.add_theme_stylebox_override("normal", PassiveModuleStyles.icon_button(host.plank_boost_enabled, false, host.COLOR_INK, host.COLOR_GOLD, Callable(host, "_surface_style")))
+			plank_button.add_theme_stylebox_override("hover", PassiveModuleStyles.icon_button(host.plank_boost_enabled, false, host.COLOR_INK, host.COLOR_GOLD, Callable(host, "_surface_style")))
+			plank_button.add_theme_stylebox_override("pressed", PassiveModuleStyles.icon_button(true, true, host.COLOR_INK, host.COLOR_GOLD, Callable(host, "_surface_style")))
+			plank_button.add_theme_stylebox_override("disabled", PassiveModuleStyles.icon_button(false, false, host.COLOR_INK, host.COLOR_GOLD, Callable(host, "_surface_style")))
+	var plank_light = card.get("plank_light") as Panel
+	if plank_light != null:
+		var light_active = host.plank_boost_enabled and unlocked
+		if bool(plank_light.get_meta("passive_light_active", false)) != light_active:
+			plank_light.set_meta("passive_light_active", light_active)
+			plank_light.add_theme_stylebox_override("panel", PassiveModuleStyles.plank_light(light_active, host.COLOR_INK))
+	var stats = card.get("stats", {}) as Dictionary
+	host._app_lifecycle_runtime().set_label_text_if_changed(stats.get("time") as Label, GameFormatting.duration(float(state.get("time_seconds", PassiveModulesRuntime.PASSIVE_TIME_START))))
+	host._app_lifecycle_runtime().set_label_text_if_changed(stats.get("yield") as Label, "+%s" % int(state.get("yield", PassiveModulesRuntime.PASSIVE_YIELD_START)))
+	host._app_lifecycle_runtime().set_label_text_if_changed(stats.get("capacity") as Label, "%s" % int(state.get("capacity", PassiveModulesRuntime.PASSIVE_CAPACITY_START)))
+	var upgrade_buttons = card.get("upgrade_buttons", {}) as Dictionary
+	for stat_type in ["time", "yield", "capacity"]:
+		var upgrade = upgrade_buttons.get(stat_type) as Button
+		if upgrade == null: continue
+		var maxed = passive_runtime.passive_upgrade_maxed(module_id, stat_type, now)
+		var cost = passive_runtime.passive_upgrade_cost(module_id, stat_type, now)
+		upgrade.visible = not maxed
+		upgrade.disabled = (not unlocked) or ceremony_active or maxed or host.material_runtime.amount("softwood") < float(cost)
+		upgrade.modulate = Color(1, 1, 1, 0.42) if upgrade.disabled else Color.WHITE
+		var cost_label = upgrade.get_meta("cost_label", null) as Label
+		if cost_label != null:
+			host._app_lifecycle_runtime().set_label_text_if_changed(cost_label, str(cost))
+	var progress = card.get("progress") as PassiveModuleStyles.SerpentineProgressBar
+	if progress != null:
+		var locked_visual = (not unlocked) or ceremony_active
+		var progress_theme = ThemeStyles.skill_theme_color("woodcutting", host.COLOR_BLUE)
+		var next_unlocked_empty = ThemeStyles.progress_empty_color(progress_theme, host.COLOR_INK)
+		var next_shadow = progress.locked_shadow_color if locked_visual else progress.unlocked_shadow_color
+		var next_empty = progress.locked_empty_color if locked_visual else next_unlocked_empty
+		var next_outline = progress.locked_outline_color if locked_visual else progress.unlocked_outline_color
+		var next_fill = progress.locked_empty_color if locked_visual else ThemeStyles.progress_fill_color(progress_theme)
+		var progress_dirty = false
+		if progress.unlocked_empty_color != next_unlocked_empty:
+			progress.unlocked_empty_color = next_unlocked_empty
+			progress_dirty = true
+		if progress.z_index != host.PASSIVE_PROGRESS_BAR_Z_INDEX:
+			progress.z_index = host.PASSIVE_PROGRESS_BAR_Z_INDEX
+		if progress.shadow_color != next_shadow:
+			progress.shadow_color = next_shadow
+			progress_dirty = true
+		if progress.empty_color != next_empty:
+			progress.empty_color = next_empty
+			progress_dirty = true
+		if progress.outline_color != next_outline:
+			progress.outline_color = next_outline
+			progress_dirty = true
+		if progress.fill_color != next_fill:
+			progress.fill_color = next_fill
+			progress_dirty = true
+		_update_passive_card_progress(card, action, unlocked)
+		if progress_dirty:
+			progress.queue_redraw()
+	if bool(card.get("passive_loot_render_deferred", false)):
+		if host._skill_swipe_activity_surface().skill_swipe_pending_full_finalize or host._skill_swipe_activity_surface()._skill_swipe_handoff_cover_is_opaque_cream_transition():
+			return
+		card.erase("passive_loot_render_deferred")
+	_render_passive_loot(card, module_id, unlocked)
 
 func _update_passive_card_progress(card: Dictionary, action: Dictionary, unlocked: bool, instant := false) -> void:
 	var progress = card.get("progress") as PassiveModuleStyles.SerpentineProgressBar
-	if progress == null:
-		return
+	if progress == null: return
 	var module_id = str(action.get("id", PassiveModulesRuntime.WOODCUTTING_LOG_MODULE_ID))
 	var now: int = host._unix_now()
 	var state = host._passive_modules_runtime().passive_module_state(module_id, now)
@@ -2708,8 +2643,97 @@ func _update_passive_card_progress(card: Dictionary, action: Dictionary, unlocke
 	progress.set_target_value(progress_target, progress_instant)
 
 
-func _update_firepit_card_static_state(card: Dictionary, skill_id: String, action: Dictionary, unlocked: bool, instant := false) -> void:
-	host._skill_swipe_activity_surface()._update_firepit_card_static_state(card, skill_id, action, unlocked, instant)
+func _update_firepit_card_static_state(card: Dictionary, skill_id: String, action: Dictionary, unlocked: bool, instant = false) -> void:
+	host._skill_detail_surface()._sync_module_action_zones_for_card(card, ModuleUiRuntime.action_for_record(skill_id, action, host.FISHING_ACTION_ID_ALIASES))
+	var module_id = str(action.get("id", PassiveModulesRuntime.WOODCUTTING_FIREPIT_MODULE_ID))
+	var passive_runtime = host._passive_modules_runtime()
+	var now: int = host._unix_now()
+	var state = passive_runtime.firepit_state(now)
+	var ceremony_active = bool(card.get("unlock_ceremony_pending", false)) or bool(card.get("unlock_ceremony_active", false)) or bool(card.get("wisdom_unlock_active", false))
+	host._skill_detail_surface()._sync_activity_lock_overlay(card, action, unlocked)
+	ActivityCardStyles.sync_activity_card_title_layer(card, unlocked, host.MODULE_TITLE_OVER_PIN_Z_INDEX)
+	var active = passive_runtime.firepit_active(now)
+	var igniting = bool(state.get("igniting", false)) and not active
+	var regen_bonus = passive_runtime.firepit_stamina_regen_bonus(skill_id, now)
+	var cooling = (not active) and regen_bonus > 0.0001
+	_sync_firepit_dependency_layout(card, unlocked and (active or igniting) and not ceremony_active, instant)
+	var scrapwood = host.material_runtime.amount("scrapwood")
+	var oeat_tier = passive_runtime.firepit_heat_tier(now)
+	var shade = card.get("shade") as Panel
+	if shade != null:
+		shade.visible = (not unlocked) or ceremony_active
+		if not unlocked:
+			shade.modulate = Color.WHITE
+		elif not ceremony_active:
+			shade.modulate = Color(1, 1, 1, 0)
+	var active_dim = card.get("active_dim") as Control
+	if active_dim != null and active_dim.has_method("set_cover"):
+		active_dim.call("set_cover", unlocked and not ceremony_active, active)
+	var corner_crop = card.get("corner_crop") as RoundedCornerCropOverlay
+	if corner_crop != null:
+		var crop_color = host._theme_paper_color()
+		if corner_crop.cover_color != crop_color:
+			corner_crop.cover_color = crop_color
+			corner_crop.queue_redraw()
+	var border = card.get("border") as Control
+	if border != null:
+		var next_color = Color("#ff9c2f") if active else host.COLOR_INK
+		var border_dirty = false
+		if border.get("border_color") != next_color:
+			border.set("border_color", next_color)
+			border_dirty = true
+		if absf(float(border.get("border_width")) - ActivityCardStyles.ACTION_CARD_STROKE_WIDTH) > 0.001:
+			border.set("border_width", ActivityCardStyles.ACTION_CARD_STROKE_WIDTH)
+			border_dirty = true
+		if border_dirty:
+			border.queue_redraw()
+	var status_label = card.get("status") as Label
+	if status_label != null:
+		var status_text = passive_runtime.firepit_comfort_text(oeat_tier) if active else "Starting fire" if igniting else "Warmth fading" if cooling else "Fire is out"
+		host._app_lifecycle_runtime().set_label_text_if_changed(status_label, status_text)
+		status_label.add_theme_color_override("font_color", Color("#ffe27a") if active or cooling or igniting else Color.WHITE)
+	var scrapwood_label = card.get("scrapwood_label") as Label
+	if scrapwood_label != null:
+		host._app_lifecycle_runtime().set_label_text_if_changed(scrapwood_label, host.material_runtime.amount_text_for_host("scrapwood", scrapwood, host))
+	var timer_label = card.get("timer") as Label
+	if timer_label != null:
+		var timer_text = ""
+		if active:
+			timer_text = "%s left" % GameFormatting.duration(passive_runtime.firepit_seconds_available(scrapwood))
+		host._app_lifecycle_runtime().set_label_text_if_changed(timer_label, timer_text)
+		timer_label.visible = not timer_text.is_empty()
+	var buff_label = card.get("buff") as Label
+	if buff_label != null:
+		var buff_text = ""
+		if active or cooling:
+			buff_text = "+%s%% stamina\nregen" % GameFormatting.percent_points(regen_bonus * 100.0)
+		host._app_lifecycle_runtime().set_label_text_if_changed(buff_label, buff_text)
+		buff_label.visible = active or cooling
+	var toggle_button = card.get("toggle") as Button
+	if toggle_button != null:
+		toggle_button.text = ""
+		toggle_button.disabled = (not unlocked) or ceremony_active or igniting
+		toggle_button.modulate = Color(1, 1, 1, 0.42) if toggle_button.disabled else Color.WHITE
+	var flame_fx = card.get("flame_fx") as Control
+	if flame_fx != null and flame_fx.has_method("set_active"):
+		flame_fx.call("set_active", unlocked and active)
+	var progress = card.get("progress") as Control
+	if progress != null and progress.has_method("set_target_value") and progress.has_method("set_inner_target_value"):
+		var show_bonus_ring = unlocked and (active or cooling)
+		var progress_target = passive_runtime.firepit_heat_bonus_progress_pct(now) if show_bonus_ring else 0.0
+		progress.call("set_target_value", progress_target, (not unlocked) or ((not active) and (not cooling)) or progress_target + 8.0 < float(progress.get("value")))
+		var next_scrapwood_target = passive_runtime.firepit_next_scrapwood_progress_pct(state, now) if (unlocked and active) else 0.0
+		var consume_hold_until = int(progress.get_meta("firepit_consume_hold_until_msec", 0))
+		if consume_hold_until > Time.get_ticks_msec() and unlocked and active:
+			progress.call("set_inner_value", 0.0)
+		else:
+			if consume_hold_until > 0:
+				progress.remove_meta("firepit_consume_hold_until_msec")
+			progress.call("set_inner_target_value", next_scrapwood_target, (not unlocked) or (not active) or next_scrapwood_target + 8.0 < float(progress.get("inner_value")))
+	var title = card.get("title") as Label
+	if title != null:
+		title.z_index = ActivityCardStyles.activity_card_title_z_index(unlocked, title, host.MODULE_TITLE_OVER_PIN_Z_INDEX)
+	host.passive_modules[module_id] = state
 
 
 func _passive_action_card_height(action: Dictionary) -> float:
@@ -2720,33 +2744,15 @@ func _passive_action_card_height(action: Dictionary) -> float:
 	return float(host.PASSIVE_MODULE_CARD_HEIGHT)
 
 
-func _apply_firepit_dependency_layout_height(value: float, card_root_id: int, entry_root_id: int, entry_id: int, action_id: String) -> void:
-	var reveal_height = clampf(value, 0.0, WOODCUTTING_FIREPIT_DEPENDENCY_HEIGHT)
-	var target_height = WOODCUTTING_FIREPIT_CARD_HEIGHT + reveal_height
-	var card_root = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(card_root_id)) if card_root_id != 0 else null
-	if card_root != null:
-		card_root.position.y = reveal_height
-	var firepit_entry_root = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(entry_root_id)) if entry_root_id != 0 else null
-	if firepit_entry_root != null:
-		firepit_entry_root.custom_minimum_size.y = target_height
-		firepit_entry_root.size.y = target_height
-		firepit_entry_root.update_minimum_size()
-		var firepit_parent = firepit_entry_root.get_parent() as Container
-		if firepit_parent != null:
-			firepit_parent.queue_sort()
-	var entry = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(entry_id)) if entry_id != 0 else null
-	if entry != null:
-		entry.custom_minimum_size.y = target_height
-		entry.size.y = target_height
-		entry.update_minimum_size()
-		var entry_parent = entry.get_parent() as Container
-		if entry_parent != null:
-			entry_parent.queue_sort()
-	if not action_id.is_empty():
-		var lazy_entry = host._skill_detail_surface()._detail_lazy_entry_for_track_id(action_id)
-		if not lazy_entry.is_empty():
-			host._skill_detail_surface()._apply_detail_lazy_entry_height(target_height, action_id)
-			host._skill_detail_surface()._restack_detail_lazy_plan()
+func _apply_firepit_dependency_layout_height(value: float, card: Dictionary) -> void:
+	var lifecycle = host._app_lifecycle_runtime()
+	var face: Control = lifecycle.valid_control_ref(card.get("root"))
+	var wrapper: Control = lifecycle.valid_control_ref(card.get("firepit_entry_root"))
+	if face == null or wrapper == null: return
+	face.position.y = clampf(value, 0.0, WOODCUTTING_FIREPIT_DEPENDENCY_HEIGHT)
+	var detail = host._skill_detail_surface()
+	detail._set_detail_row_height(wrapper, WOODCUTTING_FIREPIT_CARD_HEIGHT + face.position.y)
+	detail._apply_activity_slot_height(card)
 
 
 func _clear_firepit_dependency_height_tween(card_root_id: int) -> void:
@@ -2759,8 +2765,7 @@ func _finish_firepit_dependency_visuals(module_id: int, connector_id: int, show_
 	var module = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(module_id)) if module_id != 0 else null
 	var connector = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(connector_id)) if connector_id != 0 else null
 	for node in [module, connector]:
-		if node == null:
-			continue
+		if node == null: continue
 		if node.has_meta("firepit_dependency_visual_tween"):
 			node.remove_meta("firepit_dependency_visual_tween")
 		if not show_dependency:
@@ -2770,42 +2775,38 @@ func _finish_firepit_dependency_visuals(module_id: int, connector_id: int, show_
 func _sync_firepit_dependency_layout(card: Dictionary, show_dependency: bool, instant := false) -> void:
 	# Fuel visibility belongs to the fire's state, not the currently focused
 	# desktop column or the gatherer's changing reward display.
-	var firepit_entry_root = card.get("firepit_entry_root") as Control
 	var card_root = card.get("root") as Control
 	var scrapwood_module = card.get("scrapwood_module") as Control
 	var scrapwood_connector = card.get("scrapwood_connector") as Control
 	var entry = card.get("entry") as Control
 	var target_reveal_height = WOODCUTTING_FIREPIT_DEPENDENCY_HEIGHT if show_dependency else 0.0
 	var current_reveal_height = target_reveal_height
-	if card_root != null and is_instance_valid(card_root):
+	if is_instance_valid(card_root):
 		current_reveal_height = clampf(card_root.position.y, 0.0, WOODCUTTING_FIREPIT_DEPENDENCY_HEIGHT)
-	var action = card.get("action", {}) as Dictionary
-	var action_id = str(action.get("id", card.get("action_id", "")))
 	var seed_layout = not bool(card.get("firepit_dependency_layout_initialized", false))
 	var card_root_id = card_root.get_instance_id() if card_root != null and is_instance_valid(card_root) else 0
-	var entry_root_id = firepit_entry_root.get_instance_id() if firepit_entry_root != null and is_instance_valid(firepit_entry_root) else 0
 	var entry_id = entry.get_instance_id() if entry != null and is_instance_valid(entry) else 0
 	if not seed_layout and card.get("firepit_dependency_target") == show_dependency and int(card.get("firepit_dependency_entry_id", 0)) == entry_id:
 		return
 	card["firepit_dependency_target"] = show_dependency
 	card["firepit_dependency_entry_id"] = entry_id
 	if absf(current_reveal_height - target_reveal_height) > 0.5:
-		if card_root != null and is_instance_valid(card_root):
+		if is_instance_valid(card_root):
 			host._app_lifecycle_runtime()._kill_meta_tween(card_root, "firepit_dependency_height_tween")
 		if instant or seed_layout or card_root == null or not is_instance_valid(card_root):
-			_apply_firepit_dependency_layout_height(target_reveal_height, card_root_id, entry_root_id, entry_id, action_id)
+			_apply_firepit_dependency_layout_height(target_reveal_height, card)
 		else:
 			var height_tween = card_root.create_tween()
 			card_root.set_meta("firepit_dependency_height_tween", height_tween)
-			height_tween.tween_method(Callable(self, "_apply_firepit_dependency_layout_height").bind(card_root_id, entry_root_id, entry_id, action_id), current_reveal_height, target_reveal_height, MaterialCollectionSurface.MAT_COLLECTION_APPEAR_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT if show_dependency else Tween.EASE_IN)
+			height_tween.tween_method(_apply_firepit_dependency_layout_height.bind(card), current_reveal_height, target_reveal_height, MaterialCollectionSurface.MAT_COLLECTION_APPEAR_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT if show_dependency else Tween.EASE_IN)
 			height_tween.finished.connect(Callable(self, "_clear_firepit_dependency_height_tween").bind(card_root_id))
 	else:
-		_apply_firepit_dependency_layout_height(target_reveal_height, card_root_id, entry_root_id, entry_id, action_id)
+		_apply_firepit_dependency_layout_height(target_reveal_height, card)
 	card["firepit_dependency_layout_initialized"] = true
 	var visual_nodes: Array[Control] = []
-	if scrapwood_module != null and is_instance_valid(scrapwood_module):
+	if is_instance_valid(scrapwood_module):
 		visual_nodes.append(scrapwood_module)
-	if scrapwood_connector != null and is_instance_valid(scrapwood_connector):
+	if is_instance_valid(scrapwood_connector):
 		visual_nodes.append(scrapwood_connector)
 	for node in visual_nodes:
 		host._app_lifecycle_runtime()._kill_meta_tween(node, "firepit_dependency_visual_tween")

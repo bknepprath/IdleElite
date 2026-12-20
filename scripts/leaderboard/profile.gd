@@ -27,8 +27,7 @@ func ensure_player_id() -> bool:
 
 
 static func valid_avatar_index(index: int, avatar_count: int) -> int:
-	if avatar_count <= 0:
-		return 0
+	if avatar_count <= 0: return 0
 	return clampi(index, 0, avatar_count - 1)
 
 
@@ -68,15 +67,13 @@ static func make_name_key(display_name: String, display_max_chars: int, key_max_
 
 static func sanitize_name_key(raw_key: String, max_chars: int) -> String:
 	var clean := raw_key.strip_edges().to_lower()
-	if clean.length() <= 0 or clean.length() > max_chars:
-		return ""
+	if clean.length() <= 0 or clean.length() > max_chars: return ""
 	for i in range(clean.length()):
 		var code := clean.unicode_at(i)
 		var is_digit := code >= 48 and code <= 57
 		var is_lower := code >= 97 and code <= 122
 		var is_underscore := code == 95
-		if not (is_digit or is_lower or is_underscore):
-			return ""
+		if not (is_digit or is_lower or is_underscore): return ""
 	return clean
 
 
@@ -87,16 +84,12 @@ static func is_default_display_name(display_name: String, max_chars: int) -> boo
 
 static func is_guest_display_name(display_name: String, prefix: String, max_chars: int) -> bool:
 	var clean := sanitize_display_name(display_name, max_chars)
-	if is_default_display_name(clean, max_chars):
-		return true
-	if not clean.begins_with(prefix):
-		return false
-	if clean.length() != prefix.length() + 4:
-		return false
+	if is_default_display_name(clean, max_chars): return true
+	if not clean.begins_with(prefix): return false
+	if clean.length() != prefix.length() + 4: return false
 	for i in range(prefix.length(), clean.length()):
 		var code := clean.unicode_at(i)
-		if code < 48 or code > 57:
-			return false
+		if code < 48 or code > 57: return false
 	return true
 static func make_guest_display_name(prefix: String) -> String:
 	var rng := RandomNumberGenerator.new()
@@ -112,8 +105,7 @@ static func make_player_id() -> String:
 	return "p%s" % token
 static func sanitize_player_id(raw_id: String) -> String:
 	var clean := raw_id.strip_edges()
-	if clean.length() < 8 or clean.length() > 48:
-		return ""
+	if clean.length() < 8 or clean.length() > 48: return ""
 	for i in range(clean.length()):
 		var code := clean.unicode_at(i)
 		var is_digit := code >= 48 and code <= 57
@@ -121,8 +113,7 @@ static func sanitize_player_id(raw_id: String) -> String:
 		var is_upper := code >= 65 and code <= 90
 		var is_dash := code == 45
 		var is_underscore := code == 95
-		if not (is_digit or is_lower or is_upper or is_dash or is_underscore):
-			return ""
+		if not (is_digit or is_lower or is_upper or is_dash or is_underscore): return ""
 	return clean
 static func metadata_for_save(display_name: String, raw_name_key: String, claimed: bool, verified: bool, guest_prefix: String, display_max_chars: int, key_max_chars: int) -> Dictionary:
 	var safe_display_name := sanitize_display_name(display_name, display_max_chars)

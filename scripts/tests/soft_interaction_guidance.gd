@@ -53,6 +53,13 @@ func audit_action_art() -> void:
 	# Test all ordinary activities at the four/five-level boundary, independent of save level.
 	for action in game.actions_by_skill.thieving:
 		var level := int(action.get("unlock", 1))
+		if action.id == game.thieving_state.street.ACTION:
+			check(surface._thieving_action_jail_seconds(action, level) == 0, "Street misses never interrupt the round")
+			continue
+		if level <= 10:
+			check(surface._thieving_action_jail_seconds(action, level) <= 8, "Early jail capped: " + str(action.id))
+		else:
+			check(surface._thieving_action_jail_seconds(action, level) <= maxi(8, ceili(float(action.seconds) * 4)), "Jail cost follows the activity: " + str(action.id))
 		check(surface._thieving_action_jail_seconds(action, level + 4) > 0, "Below immunity boundary: " + str(action.id))
 		check(surface._thieving_action_jail_seconds(action, level + 5) == 0, "Five levels above prevents jail: " + str(action.id))
 	surface._jail_thieving_action("borrow-cookie-permanently", false, 60)

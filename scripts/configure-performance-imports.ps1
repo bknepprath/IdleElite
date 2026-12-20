@@ -84,10 +84,17 @@ foreach ($importFile in $textureImports) {
     }
 
     $next = Set-ImportValue -Text $text -Key "compress/mode" -Value "2"
-    $next = Set-ImportValue -Text $next -Key "compress/high_quality" -Value "true"
+    # Outlined sprites always use BPTC/ASTC in VRAM mode.
+    if ($text -notmatch '(?m)^importer="idle_elite\.outline"\r?$') {
+        $next = Set-ImportValue -Text $next -Key "compress/high_quality" -Value "true"
+    }
     $next = $next -replace '"vram_texture": false', '"vram_texture": true'
     $isUiTexture = $relativeImage -match '(?i)^assets/content/(ui|icons)/' -or $relativeImage -match '(?i)^assets/loading/'
-    if ($isUiTexture) {
+    # Badges and materials also appear at a fraction of their inventory size.
+    if ($relativeImage -match '^assets/content/ui/mastery-medals/(?:winged|(?:elite-)?(?:metals|jewels))\.png$' -or
+        $relativeImage -match '^assets/content/icons/resources/(?:scrapwood|softwood|hardwood|honey)\.png$') {
+        $next = Set-ImportValue -Text $next -Key "mipmaps/generate" -Value "true"
+    } elseif ($isUiTexture) {
         $next = Set-ImportValue -Text $next -Key "mipmaps/generate" -Value "false"
         $disabledUiMipmaps++
     }

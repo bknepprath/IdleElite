@@ -14,24 +14,19 @@ func _init(host_ref) -> void:
 
 
 func _detail_lazy_find_temporary_event_plan_index(plan: Array, event_id: String) -> int:
-	if event_id.is_empty():
-		return -1
+	if event_id.is_empty(): return -1
 	for index in range(plan.size()):
 		var lazy_entry := plan[index] as Dictionary
-		if str(lazy_entry.get("track_id", "")) != event_id:
-			continue
-		if str(lazy_entry.get("kind", "")) != "action":
-			continue
+		if str(lazy_entry.get("track_id", "")) != event_id: continue
+		if str(lazy_entry.get("kind", "")) != "action": continue
 		var entry := lazy_entry.get("entry", {}) as Dictionary
 		var action := entry.get("action", {}) as Dictionary
-		if host._is_event_action(action):
-			return index
+		if host._is_event_action(action): return index
 	return -1
 
 
 func _set_temporary_event_entry_height(entry_host: Control, height: float) -> void:
-	if entry_host == null or not is_instance_valid(entry_host) or entry_host.is_queued_for_deletion():
-		return
+	if not is_instance_valid(entry_host) or entry_host.is_queued_for_deletion(): return
 	var clamped_height := maxf(0.0, height)
 	var next_minimum_size := entry_host.custom_minimum_size
 	if absf(next_minimum_size.y - clamped_height) > 0.5:
@@ -61,12 +56,11 @@ func _finish_temporary_event_entry_reveal(host_id: int, fade_target_id: int, tar
 
 
 func _play_temporary_event_entry_reveal(entry_host: Control, fade_target: Control, target_height: float) -> void:
-	if entry_host == null or not is_instance_valid(entry_host):
-		return
+	if not is_instance_valid(entry_host): return
 	host._app_lifecycle_runtime()._kill_meta_tween(entry_host, "temporary_event_entry_tween")
 	entry_host.clip_contents = true
 	_set_temporary_event_entry_height(entry_host, 0.0)
-	if fade_target != null and is_instance_valid(fade_target):
+	if is_instance_valid(fade_target):
 		fade_target.modulate.a = 0.0
 	var fade_target_id := fade_target.get_instance_id() if fade_target != null and is_instance_valid(fade_target) else 0
 	var host_id := entry_host.get_instance_id()
@@ -79,7 +73,7 @@ func _play_temporary_event_entry_reveal(entry_host: Control, fade_target: Contro
 		target_height,
 		TEMPORARY_EVENT_ENTRY_EXPAND_SECONDS
 	).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
-	if fade_target != null and is_instance_valid(fade_target):
+	if is_instance_valid(fade_target):
 		tween.tween_property(
 			fade_target,
 			"modulate:a",
@@ -100,8 +94,7 @@ func _detail_lazy_insert_animated_temporary_event_entry(
 ) -> bool:
 	host._skill_detail_surface()._detail_lazy_create_slot_for_entry(stack, skill_id, event_entry, content_width, actions_width)
 	var entry_host: Control = host._app_lifecycle_runtime().valid_control_ref(event_entry.get("stack_host"))
-	if entry_host == null or not is_instance_valid(entry_host):
-		return false
+	if not is_instance_valid(entry_host): return false
 	var insert_index: int = host._skill_detail_surface()._detail_lazy_stack_insert_index_for_plan_index(stack, plan_index)
 	stack.move_child(entry_host, clampi(insert_index, 0, maxi(0, stack.get_child_count() - 1)))
 	var target_height := maxf(1.0, float(event_entry.get("height", ActivityCardStyles.root_height(false, host.ACTION_CARD_HEIGHT, host.ACTION_CARD_EXPANDED_HEIGHT, host.ACTION_CARD_3D_DEPTH_OFFSET.y))))
@@ -111,8 +104,7 @@ func _detail_lazy_insert_animated_temporary_event_entry(
 		host._skill_detail_surface()._detail_lazy_remove_unmounted_inserted_host(event_entry)
 		return false
 	entry_host = host._app_lifecycle_runtime().valid_control_ref(event_entry.get("stack_host"))
-	if entry_host == null or not is_instance_valid(entry_host):
-		return false
+	if not is_instance_valid(entry_host): return false
 	var fade_target: Control = host._skill_detail_surface()._detail_lazy_primary_child_control(entry_host)
 	_play_temporary_event_entry_reveal(entry_host, fade_target, target_height)
 	return true
@@ -120,10 +112,24 @@ func _detail_lazy_insert_animated_temporary_event_entry(
 
 func _animate_temporary_event_entry_if_visible(event_def: Dictionary, event_id: String) -> bool:
 	var skill_id := str(event_def.get("page", ""))
-	if event_id.is_empty() or skill_id.is_empty():
+	if event_id.is_empty() or skill_id.is_empty(): return false
+	if host.current_screen != "skill": return false
+	if host.selected_skill_id != skill_id:
+		var desktop = host.desktop_layout
+		if desktop == null or not desktop.enabled() or desktop.rendering: return false
+		for index in desktop.columns.size():
+			if desktop.columns[index].skill_id != skill_id: continue
+			var previous: int = desktop.focused_index
+			desktop.focus_column(index)
+			var inserted := _insert_event_in_current_column(skill_id, event_id)
+			desktop.focus_column(previous)
+			if not inserted: desktop.queue_column_refresh(skill_id)
+			return inserted
 		return false
-	if host.current_screen != "skill" or host.selected_skill_id != skill_id:
-		return false
+	return _insert_event_in_current_column(skill_id, event_id)
+
+
+func _insert_event_in_current_column(skill_id: String, event_id: String) -> bool:
 	if host._navigation_shell().screen_render_in_progress or host.boot_detail_render_in_progress or host._skill_swipe_activity_surface()._skill_swipe_navigation_blocks_detail_refresh():
 		return false
 	if host._skill_swipe_activity_surface().skill_swipe_pending_full_finalize or host._skill_swipe_activity_surface()._skill_swipe_handoff_cover_is_opaque_cream_transition():
@@ -131,10 +137,9 @@ func _animate_temporary_event_entry_if_visible(event_def: Dictionary, event_id: 
 	if host._skill_detail_surface().detail_actions_scroll == null or not is_instance_valid(host._skill_detail_surface().detail_actions_scroll):
 		return false
 	var stack: VBoxContainer = host._skill_detail_surface().detail_lazy_stack
-	if stack == null or not is_instance_valid(stack):
+	if not is_instance_valid(stack):
 		stack = host._skill_detail_surface()._detail_actions_stack() as VBoxContainer
-	if stack == null or not is_instance_valid(stack):
-		return false
+	if not is_instance_valid(stack): return false
 	if host._skill_detail_surface().detail_lazy_plan.is_empty() or not host._skill_swipe_activity_surface()._skill_detail_stack_has_visible_modules(stack):
 		return false
 	if host._skill_detail_surface().detail_rendered_action_ids.has(event_id) or host._skill_detail_surface().detail_action_card_nodes.has(event_id):
@@ -143,14 +148,12 @@ func _animate_temporary_event_entry_if_visible(event_def: Dictionary, event_id: 
 	var new_plan := plan_data.get("plan", []) as Array
 	var new_signature := plan_data.get("signature", []) as Array
 	var event_index := _detail_lazy_find_temporary_event_plan_index(new_plan, event_id)
-	if event_index < 0:
-		return false
+	if event_index < 0: return false
 	var old_entries_by_track_id: Dictionary = host._skill_detail_surface()._detail_lazy_runtime_entries_by_track_id(host._skill_detail_surface().detail_lazy_plan)
 	for raw_new_entry in new_plan:
 		var new_entry := raw_new_entry as Dictionary
 		var track_id := str(new_entry.get("track_id", ""))
-		if track_id == event_id or not old_entries_by_track_id.has(track_id):
-			continue
+		if track_id == event_id or not old_entries_by_track_id.has(track_id): continue
 		host._skill_detail_surface()._detail_lazy_copy_runtime_entry_state(new_entry, old_entries_by_track_id[track_id] as Dictionary)
 	var event_entry := new_plan[event_index] as Dictionary
 	var content_width: float = host._skill_content_width()
@@ -185,7 +188,11 @@ func _play_temporary_event_completion_exit(skill_id: String, action_id: String, 
 	if root == null or not root.is_inside_tree():
 		call_deferred("_refresh_skill_detail_after_temporary_event_despawn", skill_id)
 		return
-	_float_temporary_event_completion_popup(skill_id, action_id, xp_reward)
+	var header = root.get_node_or_null("TimedEventHeader")
+	if header != null:
+		header.finish(xp_reward)
+	else:
+		_float_temporary_event_completion_popup(skill_id, action_id, xp_reward)
 	host._skill_detail_surface()._hold_skill_detail_layout_refresh(2.55)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.clip_contents = true

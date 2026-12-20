@@ -1,5 +1,12 @@
 extends "res://scripts/tests/first_session_input.gd"
 
+class HalloweenCalendar extends "res://scripts/seasonal/halloween_runtime.gd":
+	var date := 20261031
+
+	func today() -> int:
+		return date
+
+
 func _run() -> void:
 	OS.set_environment("IDLE_ELITE_DESKTOP", "1")
 	OS.set_environment("IDLE_ELITE_DISABLE_ADJACENT_SKILL_PAGES", "1")
@@ -81,18 +88,14 @@ func _run() -> void:
 func boot(dimensions: Vector2i, expired := false, expect_greeting := true) -> void:
 	root.size = dimensions
 	game = load("res://scenes/main.tscn").instantiate()
+	game.halloween_runtime = HalloweenCalendar.new(game)
+	if expired: game.halloween_runtime.date = 20261101
 	root.add_child(game)
-	if expired: game.set_process(false)
 	for frame in range(2400):
 		await process_frame
 		if game.startup_initialized and not game._boot_warmup_runtime().active and not is_instance_valid(game._boot_warmup_runtime().overlay): break
 	check(game.startup_initialized,"Production main scene completes startup")
-	if expired:
-		# Deterministic boundary setup; the actual production launch path remains intact.
-		game._halloween_runtime().launch_greeting_end_date = "2026-10-01"
-		game.set_process(true)
-		await settle(.8)
-	elif expect_greeting:
+	if expect_greeting and not expired:
 		for frame in range(600):
 			await process_frame
 			if game._achievement_overlay_surface().offline_summary_visible():

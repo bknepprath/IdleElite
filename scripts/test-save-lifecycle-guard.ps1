@@ -26,6 +26,8 @@ class FakeHost:
 	extends RefCounted
 	var save_restore_complete := false
 	var save_writes_blocked := false
+	var save_dirty := false
+	var queued_follow_up := false
 	var save_result := true
 	var save_calls := 0
 	var background_save_calls := 0
@@ -38,8 +40,11 @@ class FakeHost:
 	# background save in flight and then use the blocking save.
 	func flush_background_save() -> void:
 		flush_calls += 1
+		if queued_follow_up: save_dirty = true
 
-	func save_game_now() -> bool:
+	var requested_recent_backup := false
+	func save_game_now(refresh_recent_backup := false) -> bool:
+		requested_recent_backup = refresh_recent_backup
 		save_calls += 1
 		return save_result
 
@@ -80,9 +85,14 @@ func _init() -> void:
 	_expect(host.save_calls == 3, "Failed lifecycle saves must not be debounced.")
 	_expect(lifecycle._persist_for_lifecycle() == 1, "A successful retry should then debounce the paired notification.")
 	_expect(host.save_calls == 3, "A successful retry should rotate backups only once.")
+	_expect(host.requested_recent_backup, "Lifecycle writes must protect recent progress during short sessions.")
 	_expect(host.background_save_calls == 0, "Lifecycle saves must be blocking saves, never background ones.")
 	_expect(host.flush_calls == 7, "Every lifecycle event must first wait for a background save in flight, even one it then debounces.")
 
+	host.queued_follow_up = true
+	_expect(lifecycle._persist_for_lifecycle() == 1 and host.save_calls == 4, "A queued save must bypass the debounce.")
+	lifecycle.suspended_at_unix = 100
+	_expect(lifecycle._persist_for_lifecycle() == 1 and host.save_calls == 5, "A queued save while suspended must reach disk.")
 	if failures.is_empty():
 		print("save-lifecycle-guard-ok")
 		quit(0)

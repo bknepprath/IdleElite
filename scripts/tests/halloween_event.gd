@@ -1,5 +1,11 @@
 extends "res://scripts/tests/full_width_barriers.gd"
 
+class HalloweenCalendar extends "res://scripts/seasonal/halloween_runtime.gd":
+	var date := 20261031
+
+	func today() -> int:
+		return date
+
 func _run() -> void:
 	print("HALLOWEEN_START")
 	create_timer(160).timeout.connect(func(): quit(1))
@@ -15,6 +21,7 @@ func _run() -> void:
 	root.size = Vector2i(1920, 1080)
 	print("HALLOWEEN_LOAD")
 	game = load("res://scenes/main.tscn").instantiate()
+	game.halloween_runtime = HalloweenCalendar.new(game)
 	print("HALLOWEEN_ADD")
 	root.add_child(game)
 	print("HALLOWEEN_ADDED")
@@ -51,15 +58,9 @@ func _run() -> void:
 	var panel = await show_project("thieving", "halloween-2026-doorstep")
 	check(is_instance_valid(panel), "Construction blocker appears in real skill page")
 	await capture_responsive("halloween-construction")
-	projects.refresh_availability()
-	for step in event.unlock_project.steps:
-		check(projects.needed_resources.has(str(step.resource)), "Relevant seasonal resource visible: " + str(step.resource))
-		var source: Dictionary = projects.best_source(str(step.resource))
-		check(not source.is_empty(), "Requirement links to an unlocked low-level source")
-		projects.record_success(str(step.source_skill), str(step.source_action), int(step.target))
-	check(projects.complete(event), "Three source activities complete doorstep")
-	projects.refresh_availability()
-	check(not projects.needed_resources.has("halloween-webs"), "Seasonal drops stop when complete")
+	projects.toggle_barrier(str(event.unlock_project.id))
+	projects.advance_barrier(120.0)
+	check(projects.complete(event), "Direct work clears the doorstep")
 	locks._mark_action_manually_unlocked("thieving", "trick-or-treat")
 	await game._skill_detail_surface()._refresh_visible_skill_detail_action_list(-1, "thieving")
 	await wait_layout()
@@ -164,14 +165,13 @@ func _run() -> void:
 	game._action_runtime()._apply_offline_active_action(30.0)
 	check(candy.candy > offline_before, "Offline successful completions award candy")
 	check(SkillState.host_stamina_value("thieving", game) < cap + 15.0, "Offline actions spend excess stamina")
-	game.running_skill_id = ""
-	game.running_action_id = ""
 	check(not preload("res://scripts/progression/mastery_state.gd").action_has_mastery(game, event), "Seasonal activity does not change permanent medal requirements")
-	# Simulate the next build with the event absent. Historical keys remain safe.
+	# Midnight removes the live card. Returning to the pre-midnight save must stay safe.
 	var before_retirement: Dictionary = game._save_runtime()._save_payload(game._unix_now())
-	game.actions_by_skill.thieving.erase(event)
-	game.actions_by_key.erase("thieving:trick-or-treat")
-	projects.configure()
+	candy.date = 20261101
+	await settle(1.0)
+	check(game.running_action_id.is_empty() and not projects.definitions.has("halloween-2026-doorstep"), "November 1 stops training and removes the barrier")
+	check(not game.actions_by_key.has("thieving:trick-or-treat"), "Midnight removes Trick or Treat while open")
 	game._save_runtime()._load_game_core(before_retirement)
 	var after_retirement: Dictionary = game._save_runtime()._save_payload(game._unix_now())
 	check(not game._save_runtime()._save_payload_regresses_progress(before_retirement, after_retirement), "Removing seasonal activity preserves save progress")

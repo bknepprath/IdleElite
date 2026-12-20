@@ -3,7 +3,214 @@
   "updated": "2026-10-13",
   "source_of_truth": "Edit this JSON first. The Godot game and HTML activity database both read this file.",
   "global_rules": {
+    "arena_gear": {
+      "shiny_multiplier": 10,
+      "shiny_plus_multiplier": 10,
+      "clear_bonus_rolls": 4,
+      "offline_pace": {
+        "fight-chickens": [
+          [5, 279, 0, 384, 0],
+          [6, 694, 0, 828, 0],
+          [7, 1125, 0, 1236, 0],
+          [8, 1529, 0, 1753, 0],
+          [9, 1785, 0, 1860, 0],
+          [10, 2065, 0, 2148, 0],
+          [52, 2540, 14, 2721, 64],
+          [99, 2843, 80, 2843, 80]
+        ],
+        "fight-goblins": [
+          [16, 51, 0, 86, 0],
+          [17, 171, 0, 288, 0],
+          [18, 585, 0, 735, 6],
+          [19, 1049, 26, 1464, 66],
+          [20, 1563, 80, 1588, 80],
+          [21, 1633, 80, 1633, 80],
+          [58, 1650, 81, 1700, 81],
+          [99, 1793, 94, 1823, 95]
+        ],
+        "fight-r.o.u.s.es": [
+          [24, 9, 0, 34, 0],
+          [25, 234, 0, 359, 0],
+          [26, 541, 0, 653, 5],
+          [27, 954, 35, 1061, 60],
+          [28, 1293, 91, 1326, 96],
+          [29, 1374, 100, 1415, 100],
+          [62, 1395, 100, 1415, 100],
+          [99, 1448, 100, 1460, 100]
+        ],
+        "fight-guys": [
+          [32, 385, 0, 575, 0],
+          [33, 1206, 0, 1548, 0],
+          [34, 2618, 0, 3010, 0],
+          [35, 5025, 6, 5776, 14],
+          [36, 7424, 55, 7504, 58],
+          [37, 7546, 56, 7546, 58],
+          [66, 7598, 60, 7598, 60],
+          [99, 7598, 60, 7598, 60]
+        ],
+        "fight-werewolves": [
+          [47, 4, 0, 44, 0],
+          [48, 74, 0, 104, 0],
+          [49, 123, 0, 206, 0],
+          [50, 284, 0, 405, 3],
+          [51, 505, 8, 711, 28],
+          [52, 854, 41, 973, 64],
+          [73, 1045, 76, 1109, 80],
+          [99, 1173, 80, 1184, 80]
+        ],
+        "fight-cave-trolls": [
+          [59, 1, 0, 3, 0],
+          [60, 4, 0, 68, 0],
+          [61, 65, 0, 110, 0],
+          [62, 111, 0, 188, 0],
+          [63, 195, 0, 329, 0],
+          [64, 348, 1, 453, 14],
+          [79, 463, 13, 634, 30],
+          [99, 781, 55, 836, 65]
+        ],
+        "fight-giants": [
+          [74, 8, 0, 29, 0],
+          [75, 26, 0, 55, 0],
+          [76, 58, 0, 86, 0],
+          [77, 108, 0, 150, 0],
+          [78, 155, 0, 226, 0],
+          [79, 244, 0, 290, 0],
+          [87, 276, 0, 339, 0],
+          [99, 394, 1, 540, 34]
+        ],
+        "fight-vampires": [
+          [88, 5, 0, 16, 0],
+          [89, 5, 0, 30, 0],
+          [90, 13, 0, 30, 0],
+          [91, 18, 0, 30, 0],
+          [92, 31, 0, 85, 0],
+          [93, 43, 0, 89, 0],
+          [94, 53, 0, 89, 0],
+          [99, 88, 3, 143, 8]
+        ],
+        "fight-dragons": [
+          [98, 63, 0, 105, 1],
+          [99, 63, 0, 133, 4]
+        ]
+      },
+      "repeat_xp_odds_unit": 8,
+      "burst_hits": 6,
+      "burst_bonus": 14,
+      "rarities": ["Common", "Rare", "Super rare", "Legendary"],
+      "stats": {"shield": "HP", "cap": "Damage", "cape": "Speed", "companion": "Burst", "boots": "Speed", "gloves": "Damage", "charm": "HP"},
+      "sets": [
+        {
+          "action": "fight-chickens", "name": "Chickens",
+          "drops": [
+            {"slot": "cap", "name": "Rooster Cap", "odds": 12, "bonus": 1, "cell": 0},
+            {"slot": "boots", "name": "Chick Boots", "odds": 120, "bonus": 0.5, "cell": 0},
+            {"slot": "cape", "name": "Feather Cape", "odds": 900, "bonus": 1, "cell": 0},
+            {"slot": "companion", "name": "Chick", "odds": 5400, "bonus": 6, "cell": 0}
+          ],
+          "legacy": [{"slot": "shield", "name": "Egg Shield", "bonus": 2, "cell": 0, "rarity": "Common"}]
+        },
+        {
+          "action": "fight-goblins", "name": "Goblins",
+          "drops": [
+            {"slot": "shield", "name": "Goblin Shield", "odds": 12, "bonus": 2.5, "cell": 1},
+            {"slot": "charm", "name": "Coin Charm", "odds": 120, "bonus": 1, "cell": 0},
+            {"slot": "cape", "name": "Coin Cape", "odds": 900, "bonus": 1.5, "cell": 1},
+            {"slot": "gloves", "name": "Loot Mitts", "odds": 5400, "bonus": 1, "cell": 0}
+          ],
+          "legacy": [{"slot": "cap", "name": "Goblin Cap", "bonus": 1.5, "cell": 1, "rarity": "Rare"}, {"slot": "companion", "name": "Goblin", "bonus": 8, "cell": 1, "rarity": "Legendary"}]
+        },
+        {
+          "action": "fight-r.o.u.s.es", "name": "R.O.U.S.es",
+          "drops": [
+            {"slot": "charm", "name": "Cheese Charm", "odds": 10, "bonus": 1.5, "cell": 1},
+            {"slot": "cap", "name": "Mouse Ears", "odds": 100, "bonus": 2, "cell": 2},
+            {"slot": "companion", "name": "Field Mouse", "odds": 750, "bonus": 10, "cell": 2},
+            {"slot": "shield", "name": "Cheese Shield", "odds": 4500, "bonus": 3, "cell": 2}
+          ],
+          "legacy": [{"slot": "cape", "name": "Cheese Cape", "bonus": 2, "cell": 2, "rarity": "Super rare"}]
+        },
+        {
+          "action": "fight-guys", "name": "Guys",
+          "drops": [
+            {"slot": "gloves", "name": "Red Gloves", "odds": 45, "bonus": 1.5, "cell": 1},
+            {"slot": "shield", "name": "Star Shield", "odds": 450, "bonus": 3.5, "cell": 3},
+            {"slot": "cap", "name": "Star Cap", "odds": 3400, "bonus": 2.5, "cell": 3},
+            {"slot": "cape", "name": "Star Cape", "odds": 20400, "bonus": 2.5, "cell": 3}
+          ],
+          "legacy": [{"slot": "companion", "name": "Little Star", "bonus": 12, "cell": 3, "rarity": "Legendary"}]
+        },
+        {
+          "action": "fight-werewolves", "name": "Werewolves",
+          "drops": [
+            {"slot": "cape", "name": "Moon Cape", "odds": 7, "bonus": 3, "cell": 4},
+            {"slot": "boots", "name": "Wolf Boots", "odds": 70, "bonus": 1, "cell": 1},
+            {"slot": "companion", "name": "Wolf Pup", "odds": 510, "bonus": 14, "cell": 4},
+            {"slot": "charm", "name": "Moon Charm", "odds": 3060, "bonus": 2, "cell": 2}
+          ],
+          "legacy": [{"slot": "shield", "name": "Moon Shield", "bonus": 4, "cell": 4, "rarity": "Common"}, {"slot": "cap", "name": "Wolf Ears", "bonus": 3, "cell": 4, "rarity": "Rare"}]
+        },
+        {
+          "action": "fight-cave-trolls", "name": "Cave Trolls",
+          "drops": [
+            {"slot": "companion", "name": "Pebble", "odds": 3, "bonus": 16, "cell": 5},
+            {"slot": "gloves", "name": "Crystal Gloves", "odds": 24, "bonus": 2, "cell": 2},
+            {"slot": "shield", "name": "Stone Shield", "odds": 180, "bonus": 4.5, "cell": 5},
+            {"slot": "cap", "name": "Crystal Cap", "odds": 1080, "bonus": 3.5, "cell": 5}
+          ],
+          "legacy": [{"slot": "cape", "name": "Crystal Cape", "bonus": 3.5, "cell": 5, "rarity": "Super rare"}]
+        },
+        {
+          "action": "fight-giants", "name": "Giants",
+          "drops": [
+            {"slot": "boots", "name": "Peak Boots", "odds": 2, "bonus": 1.5, "cell": 2},
+            {"slot": "cap", "name": "Giant Helm", "odds": 16, "bonus": 4, "cell": 6},
+            {"slot": "cape", "name": "Summit Cape", "odds": 120, "bonus": 4, "cell": 6},
+            {"slot": "shield", "name": "Peak Shield", "odds": 720, "bonus": 5, "cell": 6}
+          ],
+          "legacy": [{"slot": "companion", "name": "Yeti", "bonus": 18, "cell": 6, "rarity": "Legendary"}]
+        },
+        {
+          "action": "fight-vampires", "name": "Vampires",
+          "drops": [
+            {"slot": "charm", "name": "Ruby Charm", "odds": 2, "bonus": 2.5, "cell": 3},
+            {"slot": "companion", "name": "Fruit Bat", "odds": 5, "bonus": 20, "cell": 7},
+            {"slot": "cape", "name": "Bat Cape", "odds": 34, "bonus": 4.5, "cell": 7},
+            {"slot": "cap", "name": "Bat Crown", "odds": 204, "bonus": 4.5, "cell": 7}
+          ],
+          "legacy": [{"slot": "shield", "name": "Ruby Shield", "bonus": 5.5, "cell": 7, "rarity": "Common"}]
+        },
+        {
+          "action": "fight-dragons", "name": "Dragons",
+          "drops": [
+            {"slot": "shield", "name": "Scale Shield", "odds": 2, "bonus": 6, "cell": 8},
+            {"slot": "boots", "name": "Dragon Boots", "odds": 6, "bonus": 2, "cell": 3},
+            {"slot": "gloves", "name": "Dragon Gloves", "odds": 41, "bonus": 2.5, "cell": 3},
+            {"slot": "companion", "name": "Hatchling", "odds": 246, "bonus": 22, "cell": 8}
+          ],
+          "legacy": [{"slot": "cap", "name": "Dragon Helm", "bonus": 5, "cell": 8, "rarity": "Rare"}, {"slot": "cape", "name": "Scale Cape", "bonus": 5, "cell": 8, "rarity": "Super rare"}]
+        }
+      ]
+    },
+    "barrier_work": {
+      "base_hits": 12,
+      "hits_per_tier_level": 1.45,
+      "strength_per_level": 1.04,
+      "base_seconds": 1.1,
+      "speed_per_level": 0.01,
+      "training_hint_seconds": 90,
+      "legacy_multipliers": {"grit": 3, "clues": 3}
+    },
+    "woodcutting_groves": {
+      "felling_chances": [5, 9, 14, 21, 27, 33, 39, 45, 50],
+      "felling_chance_step": 5,
+      "felling_chance_cap": 50,
+      "reference_tree_strength": 3,
+      "axe_level_felling_bonus": 0.04,
+      "grip_felling_bonus": 0.02
+    },
     "thieving_jail_immunity_levels_above_unlock": 5,
+    "thieving_early_jail_cap_seconds": 8,
+    "thieving_jail_cap_cycles": 4,
     "base_max_stamina": 30,
     "stamina_regen_seconds": 12,
     "max_offline_seconds": 28800,
@@ -120,25 +327,39 @@
         "rocks": 96.2
       }
     },
+    "tier_medals": {
+      "medals_per_rank": {
+        "fight": [8, 5, 2, 3, 2, 3, 2, 6],
+        "thieving": [8, 5, 3, 4, 3, 3, 2, 7],
+        "build": [8, 4, 5, 3, 2, 3, 2, 7],
+        "woodcutting": [6, 3, 4, 3, 2, 4, 3, 7],
+        "fishing": [4, 3, 4, 2, 3, 4, 2, 2, 4, 1]
+      },
+      "mastery_per_rank_above_gold": 0.01,
+      "post_gold_basis_points": [350, 250, 175, 100, 60, 32, 15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1]
+    },
     "tier_support_goals": [
       {
         "medal": "Bronze",
         "medal_level": 1,
-        "target": "all_tier_activities",
+        "target": "cumulative_medals",
         "stat": "accuracy",
-        "amount": 5
+        "final_stat": "mastery",
+        "final_amount": 0.05,
+        "amount": 12
       },
       {
         "medal": "Silver",
         "medal_level": 2,
-        "target": "all_tier_activities",
+        "target": "cumulative_medals",
         "stat": "stamina",
-        "amount": 0.04
+        "fishing_stat": "food",
+        "amount": 0.06
       },
       {
         "medal": "Gold",
         "medal_level": 3,
-        "target": "all_tier_activities",
+        "target": "cumulative_medals",
         "stat": "time",
         "amount": 0.05
       }
@@ -220,7 +441,7 @@
     "xp_formula": "Hand-authored per activity in docs/activity-database.json. Early activity XP stays intentionally small through about level 15; later ladders use explicit organic plateaus and bumps instead of a stamina-based runtime XP multiplier.",
     "combat_reward_contract": "For each diamond Fighting combat action, combat.reward_xp is the XP budget at unlock and combat.par_reward_xp is the XP budget reached eight Fighting levels later (or level 99 when sooner). The runtime uses a squared ramp between them, then holds the par budget while combat throughput grows naturally. combat.unlock_health_scale optionally lowers enemy health at unlock and fades to 1 over the same eight levels. combat.kill_reward_share is the fraction paid across planned kills; its floor is apportioned cumulatively by kill, and area clear pays the exact remainder. Fighting XP is awarded only for enemy kills and area clears.",
     "seconds_formula": "(1 + stamina * 0.75 + unlock * 0.06) * skill.time_scale",
-    "success_formula": "Explicit per-activity base success; additive progression bonuses; cap at 100%. Opening level 1-10 rates remain high.",
+    "success_formula": "Activity base plus earned bonuses, capped at 100%. Each banner rewards the next ten levels. Bronze adds 12 success points.",
     "skill_level_xp_formula": "skill_xp_required(level) = round(22 * pow(level - 1, 2.08) * (1 + 3 * pow(clamp((level - 10) / 89, 0, 1), 2))); levels 1-10 use the original curve; level starts at 1",
     "max_stamina_formula": "max_stamina(skill) = base_max_stamina + floor(cumulative_skill_levels / 10) + global medal/achievement bonuses + floor(skill_medals_earned / 3)",
     "mastery_xp_formula": "mastery_xp_required(level) = round(18 * pow(level, 2.05)); mastery starts at 0 and caps at 20",
@@ -249,7 +470,7 @@
         },
         "glass": {
           "name": "Glass",
-          "icon": "assets/content/production/glass.png",
+          "icon": "assets/content/production/glass-pane.png",
           "color": "#7fcbd7",
           "amount_digits": 0
         },
@@ -266,19 +487,21 @@
           "amount_digits": 0
         },
         "beeswax": {
+          "inventory_visible": false,
           "name": "Beeswax",
           "icon": "assets/content/production/wax.png",
           "color": "#e7ba48",
           "amount_digits": 0
         },
         "candle": {
+          "inventory_visible": false,
           "name": "Candle",
           "icon": "assets/content/production/candle.png",
           "color": "#efcf79",
           "amount_digits": 0
         },
         "bait": {
-          "name": "Bait",
+          "name": "Honeyberry Hook",
           "icon": "assets/content/production/bait.png",
           "color": "#bd5465",
           "amount_digits": 0
@@ -296,6 +519,7 @@
           "amount_digits": 0
         },
         "lantern": {
+          "inventory_visible": false,
           "name": "Lantern",
           "icon": "assets/content/production/lantern.png",
           "color": "#d9a84b",
@@ -421,6 +645,25 @@
       },
       "honey_per_bottle": 1,
       "honey_seconds_per_bottle": 10,
+      "medal_lens": {
+        "training_seconds": 900,
+        "medal_xp_bonus": 0.25
+      },
+      "orchard": {
+        "rows": 4,
+        "bushes_per_row": 8,
+        "picks_per_action": [1, 2, 4, 8],
+        "bonus_berries": 1,
+        "passive_seconds": 45,
+        "berry_limit": 48,
+        "honey_limit": 12,
+        "hive_at_berry_limit": true,
+        "upgrades": {
+          "basket": [{"wooden-parts": 4}, {"wooden-parts": 12}, {"wooden-parts": 32}],
+          "hive": [{"empty-bottle": 12}, {"empty-bottle": 24}, {"empty-bottle": 48}],
+          "picker": [{"lens": 4}]
+        }
+      },
       "waterwheel": {
         "action": "repair-waterwheel",
         "skill": "build",
@@ -430,7 +673,17 @@
           "glass": 4
         },
         "work": 8,
-        "queue_capacity": 12
+        "queue_capacity": 12,
+        "river_net": {
+          "input": {"bait": 1},
+          "active_fishing_reserve": 3,
+          "levels": [
+            {"cost": {"wooden-parts": 4, "lens": 2}, "seconds": 60, "limit": 24, "catch": {"sand": 2, "softwood": 1}},
+            {"cost": {"wooden-parts": 12, "lens": 4}, "seconds": 45, "limit": 48, "catch": {"sand": 4, "softwood": 2}},
+            {"cost": {"wooden-parts": 24, "lens": 8}, "seconds": 30, "limit": 96, "catch": {"sand": 6, "softwood": 3}}
+          ]
+        },
+        "automation": {"targets": [0, 10, 25, 50], "recipes": ["melt-sand", "shape-bottles", "grind-lens", "carve-spyglass-tube", "mix-fishing-bait"]}
       },
       "scouting": {
         "river-bend": "pearl-scale",
@@ -700,13 +953,6 @@
       "id": "fight",
       "name": "Fighting",
       "verb": "Fighting",
-      "skill_unlock_drop": {
-        "id": "grit",
-        "name": "Fighting",
-        "amount": 1,
-        "icon": "assets/content/ui/unlock-grit.png",
-        "target_multiplier": 3
-      },
       "identity": "Farm-only escalation. The fights begin with chores getting personal and end with the farm itself demanding a rematch.",
       "tuning": {
         "time_scale": 0.88,
@@ -736,10 +982,10 @@
           },
           "art": "assets/content/fight/animations/push-ups/fight-push-ups-01.png",
           "art_framing": {
-            "zoom": 1.35,
+            "zoom": 1.15,
             "focus": [
-              0.52,
-              0.52
+              0.48,
+              0.55
             ]
           },
           "art_animation": {
@@ -792,13 +1038,7 @@
               0.45
             ]
           },
-          "background": "assets/content/fight/backgrounds/01-early.png",
-          "unlock_drop": {
-            "id": "grit",
-            "name": "Fighting",
-            "amount": 1,
-            "icon": "assets/content/ui/unlock-grit.png"
-          }
+          "background": "assets/content/fight/backgrounds/01-early.png"
         },
         {
           "id": "wrestle-stuck-gate-latch",
@@ -845,13 +1085,7 @@
               0.48
             ]
           },
-          "background": "assets/content/fight/backgrounds/01-early.png",
-          "unlock_drop": {
-            "id": "rivets",
-            "name": "Rivets",
-            "amount": 1,
-            "icon": "assets/content/ui/unlock-rivets.png"
-          }
+          "background": "assets/content/fight/backgrounds/01-early.png"
         },
         {
           "id": "box-suspicious-feed-sack",
@@ -861,12 +1095,12 @@
           "stamina": 1,
           "seconds": 1.7,
           "xp": 6,
-          "success": 94.8,
+          "success": 91,
           "rewards": {
             "xp": 6
           },
           "costs": {
-            "stamina": 2
+            "stamina": 1
           },
           "art": "assets/content/fight/actions/04-box-suspicious-feed-sack.png",
           "art_framing": {
@@ -876,13 +1110,7 @@
               0.48
             ]
           },
-          "background": "assets/content/fight/backgrounds/01-early.png",
-          "unlock_drop": {
-            "id": "grit",
-            "name": "Fighting",
-            "amount": 2,
-            "icon": "assets/content/ui/unlock-grit.png"
-          }
+          "background": "assets/content/fight/backgrounds/01-early.png"
         },
         {
           "id": "fight-chickens",
@@ -949,12 +1177,12 @@
           "stamina": 1,
           "seconds": 1.75,
           "xp": 9,
-          "success": 94.0,
+          "success": 88,
           "rewards": {
             "xp": 9
           },
           "costs": {
-            "stamina": 2
+            "stamina": 1
           },
           "build": {
             "cost": {
@@ -970,13 +1198,7 @@
               0.5
             ]
           },
-          "background": "assets/content/fight/backgrounds/01-early.png",
-          "unlock_drop": {
-            "id": "grit",
-            "name": "Fighting",
-            "amount": 2,
-            "icon": "assets/content/ui/unlock-grit.png"
-          }
+          "background": "assets/content/fight/backgrounds/01-early.png"
         },
         {
           "id": "wrap-hands",
@@ -1010,13 +1232,7 @@
               0.43
             ]
           },
-          "background": "assets/content/fight/backgrounds/01-early.png",
-          "seasonal_unlock_drop": {
-            "id": "halloween-cloth",
-            "name": "Cloth strips",
-            "amount": 1,
-            "icon": "assets/content/events/halloween/cloth.tres"
-          }
+          "background": "assets/content/fight/backgrounds/01-early.png"
         },
         {
           "id": "face-the-rooster",
@@ -1060,13 +1276,7 @@
               0.5
             ]
           },
-          "background": "assets/content/fight/backgrounds/02-rising.png",
-          "unlock_drop": {
-            "id": "grit",
-            "name": "Fighting",
-            "amount": 3,
-            "icon": "assets/content/ui/unlock-grit.png"
-          }
+          "background": "assets/content/fight/backgrounds/02-rising.png"
         },
         {
           "id": "outmuscle-angry-wheelbarrow",
@@ -1076,7 +1286,7 @@
           "stamina": 2,
           "seconds": 1.9,
           "xp": 11,
-          "success": 93.1,
+          "success": 85,
           "rewards": {
             "xp": 11
           },
@@ -1113,12 +1323,6 @@
               }
             ],
             "material": "stone"
-          },
-          "unlock_drop": {
-            "id": "rivets",
-            "name": "Rivets",
-            "amount": 3,
-            "icon": "assets/content/ui/unlock-rivets.png"
           }
         },
         {
@@ -1129,12 +1333,12 @@
           "stamina": 2,
           "seconds": 1.92,
           "xp": 14,
-          "success": 91.8,
+          "success": 82,
           "rewards": {
             "xp": 14
           },
           "costs": {
-            "stamina": 3
+            "stamina": 2
           },
           "art": "assets/content/fight/actions/07-brawl-with-kicking-milk-pail.png",
           "art_framing": {
@@ -1144,13 +1348,7 @@
               0.47
             ]
           },
-          "background": "assets/content/fight/backgrounds/02-rising.png",
-          "unlock_drop": {
-            "id": "rivets",
-            "name": "Rivets",
-            "amount": 3,
-            "icon": "assets/content/ui/unlock-rivets.png"
-          }
+          "background": "assets/content/fight/backgrounds/02-rising.png"
         },
         {
           "id": "square-up-with-rake",
@@ -1160,12 +1358,12 @@
           "stamina": 2,
           "seconds": 2.28,
           "xp": 17,
-          "success": 85,
+          "success": 78,
           "rewards": {
             "xp": 17
           },
           "costs": {
-            "stamina": 3
+            "stamina": 2
           },
           "art": "assets/content/fight/actions/08-square-up-with-rake-in-grass.png",
           "art_framing": {
@@ -1175,13 +1373,7 @@
               0.54
             ]
           },
-          "background": "assets/content/fight/backgrounds/02-rising.png",
-          "unlock_drop": {
-            "id": "rivets",
-            "name": "Rivets",
-            "amount": 4,
-            "icon": "assets/content/ui/unlock-rivets.png"
-          }
+          "background": "assets/content/fight/backgrounds/02-rising.png"
         },
         {
           "id": "duel-the-angry-stump",
@@ -1192,12 +1384,12 @@
           "stamina": 2,
           "seconds": 2.36,
           "xp": 18,
-          "success": 82,
+          "success": 75,
           "rewards": {
             "xp": 18
           },
           "costs": {
-            "stamina": 3
+            "stamina": 2
           },
           "requirements": [
             {
@@ -1229,13 +1421,7 @@
               0.49
             ]
           },
-          "background": "assets/content/fight/backgrounds/02-rising.png",
-          "unlock_drop": {
-            "id": "grit",
-            "name": "Fighting",
-            "amount": 4,
-            "icon": "assets/content/ui/unlock-grit.png"
-          }
+          "background": "assets/content/fight/backgrounds/02-rising.png"
         },
         {
           "id": "fight-goblins",
@@ -1251,7 +1437,7 @@
             "xp": 22
           },
           "costs": {
-            "stamina": 3
+            "stamina": 2
           },
           "combat": {
             "enemy_id": "goblins",
@@ -1297,7 +1483,7 @@
           "stamina": 2,
           "seconds": 2.58,
           "xp": 23,
-          "success": 84,
+          "success": 77,
           "rewards": {
             "xp": 23
           },
@@ -1313,13 +1499,7 @@
             ]
           },
           "background": "assets/content/fight/backgrounds/02-rising.png",
-          "sort_unlock": 17,
-          "unlock_drop": {
-            "id": "grit",
-            "name": "Fighting",
-            "amount": 5,
-            "icon": "assets/content/ui/unlock-grit.png"
-          }
+          "sort_unlock": 17
         },
         {
           "id": "catch-breath-between-rounds",
@@ -1365,12 +1545,12 @@
           "stamina": 2,
           "seconds": 2.87,
           "xp": 26,
-          "success": 86,
+          "success": 79,
           "rewards": {
             "xp": 26
           },
           "costs": {
-            "stamina": 4
+            "stamina": 2
           },
           "art": "assets/content/fight/actions/10-parry-windmill-shadow.png",
           "art_framing": {
@@ -1380,13 +1560,7 @@
               0.5
             ]
           },
-          "background": "assets/content/fight/backgrounds/02-rising.png",
-          "unlock_drop": {
-            "id": "grit",
-            "name": "Fighting",
-            "amount": 5,
-            "icon": "assets/content/ui/unlock-grit.png"
-          }
+          "background": "assets/content/fight/backgrounds/02-rising.png"
         },
         {
           "id": "tackle-water-trough",
@@ -1396,12 +1570,12 @@
           "stamina": 3,
           "seconds": 3.38,
           "xp": 34,
-          "success": 78,
+          "success": 71,
           "rewards": {
             "xp": 34
           },
           "costs": {
-            "stamina": 4
+            "stamina": 3
           },
           "art": "assets/content/fight/actions/11-tackle-runaway-water-trough.png",
           "art_framing": {
@@ -1429,12 +1603,6 @@
               }
             ],
             "material": "iron"
-          },
-          "unlock_drop": {
-            "id": "rivets",
-            "name": "Rivets",
-            "amount": 6,
-            "icon": "assets/content/ui/unlock-rivets.png"
           }
         },
         {
@@ -1451,7 +1619,7 @@
             "xp": 36
           },
           "costs": {
-            "stamina": 4
+            "stamina": 3
           },
           "combat": {
             "enemy_id": "rouses",
@@ -1498,12 +1666,12 @@
           "stamina": 3,
           "seconds": 3.9,
           "xp": 43,
-          "success": 80,
+          "success": 73,
           "rewards": {
             "xp": 43
           },
           "costs": {
-            "stamina": 4
+            "stamina": 3
           },
           "art": "assets/content/fight/actions/12-fight-the-barn-door-at-midnight.png",
           "art_framing": {
@@ -1531,12 +1699,6 @@
               }
             ],
             "material": "bronze"
-          },
-          "unlock_drop": {
-            "id": "rivets",
-            "name": "Rivets",
-            "amount": 7,
-            "icon": "assets/content/ui/unlock-rivets.png"
           }
         },
         {
@@ -1547,12 +1709,12 @@
           "stamina": 6,
           "seconds": 4.11,
           "xp": 56,
-          "success": 66,
+          "success": 59,
           "rewards": {
             "xp": 56
           },
           "costs": {
-            "stamina": 5
+            "stamina": 6
           },
           "art": "assets/content/fight/actions/13-challenge-the-silo-echo.png",
           "art_framing": {
@@ -1562,13 +1724,7 @@
               0.59
             ]
           },
-          "background": "assets/content/fight/backgrounds/03-mid.png",
-          "unlock_drop": {
-            "id": "grit",
-            "name": "Fighting",
-            "amount": 8,
-            "icon": "assets/content/ui/unlock-grit.png"
-          }
+          "background": "assets/content/fight/backgrounds/03-mid.png"
         },
         {
           "id": "fight-guys",
@@ -1584,7 +1740,7 @@
             "xp": 58
           },
           "costs": {
-            "stamina": 5
+            "stamina": 4
           },
           "combat": {
             "enemy_id": "guys",
@@ -1664,12 +1820,12 @@
           "stamina": 6,
           "seconds": 4.65,
           "xp": 67,
-          "success": 62,
+          "success": 55,
           "rewards": {
             "xp": 67
           },
           "costs": {
-            "stamina": 5
+            "stamina": 6
           },
           "art": "assets/content/fight/actions/14-survive-the-hayloft-ambush.png",
           "art_framing": {
@@ -1679,13 +1835,7 @@
               0.5
             ]
           },
-          "background": "assets/content/fight/backgrounds/03-mid.png",
-          "unlock_drop": {
-            "id": "grit",
-            "name": "Fighting",
-            "amount": 10,
-            "icon": "assets/content/ui/unlock-grit.png"
-          }
+          "background": "assets/content/fight/backgrounds/03-mid.png"
         },
         {
           "id": "escape-corn-maze",
@@ -1695,12 +1845,12 @@
           "stamina": 7,
           "seconds": 5.25,
           "xp": 78,
-          "success": 70,
+          "success": 63,
           "rewards": {
             "xp": 78
           },
           "costs": {
-            "stamina": 5
+            "stamina": 7
           },
           "requirements": [
             {
@@ -1732,13 +1882,7 @@
               0.54
             ]
           },
-          "background": "assets/content/fight/backgrounds/03-mid.png",
-          "unlock_drop": {
-            "id": "grit",
-            "name": "Fighting",
-            "amount": 11,
-            "icon": "assets/content/ui/unlock-grit.png"
-          }
+          "background": "assets/content/fight/backgrounds/03-mid.png"
         },
         {
           "id": "unstuck-root-cellar-door",
@@ -1748,12 +1892,12 @@
           "stamina": 7,
           "seconds": 5.87,
           "xp": 94,
-          "success": 72,
+          "success": 65,
           "rewards": {
             "xp": 94
           },
           "costs": {
-            "stamina": 6
+            "stamina": 7
           },
           "requirements": [
             {
@@ -1812,12 +1956,6 @@
               }
             ],
             "material": "gold"
-          },
-          "unlock_drop": {
-            "id": "grit",
-            "name": "Fighting",
-            "amount": 12,
-            "icon": "assets/content/ui/unlock-grit.png"
           }
         },
         {
@@ -1834,7 +1972,7 @@
             "xp": 96
           },
           "costs": {
-            "stamina": 6
+            "stamina": 7
           },
           "combat": {
             "enemy_id": "werewolves",
@@ -1881,12 +2019,12 @@
           "stamina": 8,
           "seconds": 6.3,
           "xp": 103,
-          "success": 65,
+          "success": 58,
           "rewards": {
             "xp": 103
           },
           "costs": {
-            "stamina": 6
+            "stamina": 8
           },
           "art": "assets/content/fight/actions/17-trade-blows-with-the-weather-vane.png",
           "art_framing": {
@@ -1896,13 +2034,7 @@
               0.5
             ]
           },
-          "background": "assets/content/fight/backgrounds/04-late.png",
-          "unlock_drop": {
-            "id": "rivets",
-            "name": "Rivets",
-            "amount": 14,
-            "icon": "assets/content/ui/unlock-rivets.png"
-          }
+          "background": "assets/content/fight/backgrounds/04-late.png"
         },
         {
           "id": "ice-the-bruises",
@@ -1946,12 +2078,12 @@
           "stamina": 8,
           "seconds": 7.02,
           "xp": 118,
-          "success": 66,
+          "success": 59,
           "rewards": {
             "xp": 118
           },
           "costs": {
-            "stamina": 6
+            "stamina": 8
           },
           "art": "assets/content/fight/actions/18-dodge-the-irrigation-betrayal.png",
           "art_framing": {
@@ -1962,13 +2094,7 @@
             ]
           },
           "background": "assets/content/fight/backgrounds/04-late.png",
-          "wisdom_required": 120,
-          "unlock_drop": {
-            "id": "grit",
-            "name": "Fighting",
-            "amount": 15,
-            "icon": "assets/content/ui/unlock-grit.png"
-          }
+          "wisdom_required": 120
         },
         {
           "id": "fight-cave-trolls",
@@ -1984,7 +2110,7 @@
             "xp": 124
           },
           "costs": {
-            "stamina": 7
+            "stamina": 8
           },
           "combat": {
             "enemy_id": "cave-trolls",
@@ -2031,12 +2157,12 @@
           "stamina": 9,
           "seconds": 7.67,
           "xp": 137,
-          "success": 55,
+          "success": 48,
           "rewards": {
             "xp": 137
           },
           "costs": {
-            "stamina": 7
+            "stamina": 9
           },
           "art": "assets/content/fight/actions/19-enter-the-scarecrow-circle.png",
           "art_framing": {
@@ -2046,13 +2172,7 @@
               0.53
             ]
           },
-          "background": "assets/content/fight/backgrounds/04-late.png",
-          "unlock_drop": {
-            "id": "grit",
-            "name": "Fighting",
-            "amount": 17,
-            "icon": "assets/content/ui/unlock-grit.png"
-          }
+          "background": "assets/content/fight/backgrounds/04-late.png"
         },
         {
           "id": "defeat-stubborn-tractor",
@@ -2062,12 +2182,12 @@
           "stamina": 10,
           "seconds": 8.21,
           "xp": 158,
-          "success": 49,
+          "success": 42,
           "rewards": {
             "xp": 158
           },
           "costs": {
-            "stamina": 7
+            "stamina": 10
           },
           "art": "assets/content/fight/actions/20-defeat-the-tractor-that-would-not-start.png",
           "art_framing": {
@@ -2104,12 +2224,6 @@
               }
             ],
             "material": "titanium"
-          },
-          "unlock_drop": {
-            "id": "rivets",
-            "name": "Rivets",
-            "amount": 18,
-            "icon": "assets/content/ui/unlock-rivets.png"
           }
         },
         {
@@ -2120,12 +2234,12 @@
           "stamina": 11,
           "seconds": 8.46,
           "xp": 187,
-          "success": 58,
+          "success": 51,
           "rewards": {
             "xp": 187
           },
           "costs": {
-            "stamina": 7
+            "stamina": 11
           },
           "art": "assets/content/fight/actions/21-hold-the-line-at-the-pumpkin-patch.png",
           "art_framing": {
@@ -2135,13 +2249,7 @@
               0.49
             ]
           },
-          "background": "assets/content/fight/backgrounds/05-finale.png",
-          "unlock_drop": {
-            "id": "grit",
-            "name": "Fighting",
-            "amount": 19,
-            "icon": "assets/content/ui/unlock-grit.png"
-          }
+          "background": "assets/content/fight/backgrounds/05-finale.png"
         },
         {
           "id": "fight-giants",
@@ -2157,7 +2265,7 @@
             "xp": 198
           },
           "costs": {
-            "stamina": 8
+            "stamina": 11
           },
           "combat": {
             "enemy_id": "giants",
@@ -2238,7 +2346,7 @@
           "stamina": 11,
           "seconds": 9.15,
           "xp": 214,
-          "success": 53,
+          "success": 46,
           "rewards": {
             "xp": 214
           },
@@ -2253,13 +2361,7 @@
               0.59
             ]
           },
-          "background": "assets/content/fight/backgrounds/05-finale.png",
-          "unlock_drop": {
-            "id": "rivets",
-            "name": "Rivets",
-            "amount": 20,
-            "icon": "assets/content/ui/unlock-rivets.png"
-          }
+          "background": "assets/content/fight/backgrounds/05-finale.png"
         },
         {
           "id": "win-barn-rafter-melee",
@@ -2269,12 +2371,12 @@
           "stamina": 11,
           "seconds": 9.22,
           "xp": 239,
-          "success": 50,
+          "success": 43,
           "rewards": {
             "xp": 239
           },
           "costs": {
-            "stamina": 8
+            "stamina": 11
           },
           "art": "assets/content/fight/actions/23-win-the-great-barn-rafters-melee.png",
           "art_framing": {
@@ -2284,13 +2386,7 @@
               0.52
             ]
           },
-          "background": "assets/content/fight/backgrounds/05-finale.png",
-          "unlock_drop": {
-            "id": "grit",
-            "name": "Fighting",
-            "amount": 20,
-            "icon": "assets/content/ui/unlock-grit.png"
-          }
+          "background": "assets/content/fight/backgrounds/05-finale.png"
         },
         {
           "id": "face-the-entire-farm-at-once",
@@ -2300,12 +2396,12 @@
           "stamina": 11,
           "seconds": 9.47,
           "xp": 257,
-          "success": 42,
+          "success": 35,
           "rewards": {
             "xp": 257
           },
           "costs": {
-            "stamina": 8
+            "stamina": 11
           },
           "art": "assets/content/fight/actions/24-face-the-entire-farm-at-once.png",
           "art_framing": {
@@ -2342,12 +2438,6 @@
               }
             ],
             "material": "platinum"
-          },
-          "unlock_drop": {
-            "id": "grit",
-            "name": "Fighting",
-            "amount": 20,
-            "icon": "assets/content/ui/unlock-grit.png"
           }
         },
         {
@@ -2358,12 +2448,12 @@
           "stamina": 12,
           "seconds": 9.47,
           "xp": 286,
-          "success": 52,
+          "success": 45,
           "rewards": {
             "xp": 286
           },
           "costs": {
-            "stamina": 9
+            "stamina": 12
           },
           "art": "assets/content/fight/actions/25-rematch-the-same-hay-bale-somehow-stronger.png",
           "art_framing": {
@@ -2374,13 +2464,7 @@
             ]
           },
           "background": "assets/content/fight/backgrounds/05-finale.png",
-          "wisdom_required": 400,
-          "unlock_drop": {
-            "id": "grit",
-            "name": "Fighting",
-            "amount": 21,
-            "icon": "assets/content/ui/unlock-grit.png"
-          }
+          "wisdom_required": 400
         },
         {
           "id": "fight-vampires",
@@ -2396,7 +2480,7 @@
             "xp": 330
           },
           "costs": {
-            "stamina": 9
+            "stamina": 13
           },
           "combat": {
             "enemy_id": "vampires",
@@ -2448,7 +2532,7 @@
             "xp": 440
           },
           "costs": {
-            "stamina": 10
+            "stamina": 15
           },
           "combat": {
             "enemy_id": "dragons",
@@ -2495,7 +2579,7 @@
           "seconds": 4.8,
           "stamina": 2,
           "xp": 38,
-          "success": 92,
+          "success": 77,
           "rewards": {
             "xp": 38
           },
@@ -2510,14 +2594,6 @@
           ],
           "art": "assets/content/production/wheel.png",
           "background": "assets/content/fishing/backgrounds/02-river-bend.png",
-          "presentation": {
-            "stage": "current",
-            "height": 420,
-            "layout": "compact"
-          },
-          "production": {
-            "wheel_work": true
-          },
           "production_tier_perks_exempt": true
         },
         {
@@ -2826,13 +2902,6 @@
       "id": "thieving",
       "name": "Thieving",
       "verb": "Sneaking",
-      "skill_unlock_drop": {
-        "id": "clues",
-        "name": "Thieving",
-        "amount": 2,
-        "icon": "assets/content/ui/unlock-clues.png",
-        "target_multiplier": 3
-      },
       "identity": "Small-time theft snowballs into impossible heists built around speed, nerve, and risk.",
       "tuning": {
         "time_scale": 0.72,
@@ -2893,13 +2962,7 @@
               0.46
             ]
           },
-          "background": "assets/content/thieving/backgrounds/01-early.png",
-          "unlock_drop": {
-            "id": "coins",
-            "name": "Coins",
-            "amount": 1,
-            "icon": "assets/content/ui/unlock-coins.png"
-          }
+          "background": "assets/content/thieving/backgrounds/01-early.png"
         },
         {
           "id": "pocket-couch-coins",
@@ -2924,13 +2987,7 @@
               0.515
             ]
           },
-          "background": "assets/content/thieving/backgrounds/01-early.png",
-          "unlock_drop": {
-            "id": "coins",
-            "name": "Coins",
-            "amount": 1,
-            "icon": "assets/content/ui/unlock-coins.png"
-          }
+          "background": "assets/content/thieving/backgrounds/01-early.png"
         },
         {
           "id": "chameleon-camouflage",
@@ -2940,7 +2997,7 @@
           "stamina": 1,
           "seconds": 1.3,
           "xp": 2,
-          "success": 95.1,
+          "success": 88,
           "rewards": {
             "xp": 2
           },
@@ -2994,12 +3051,12 @@
           "stamina": 1,
           "seconds": 1.44,
           "xp": 6,
-          "success": 94.2,
+          "success": 85,
           "rewards": {
             "xp": 6
           },
           "costs": {
-            "stamina": 2
+            "stamina": 1
           },
           "art": "assets/content/thieving/actions/01-pocket-a-penny-nobody-wanted.png",
           "art_framing": {
@@ -3009,13 +3066,7 @@
               0.53
             ]
           },
-          "background": "assets/content/thieving/backgrounds/01-early.png",
-          "unlock_drop": {
-            "id": "coins",
-            "name": "Coins",
-            "amount": 2,
-            "icon": "assets/content/ui/unlock-coins.png"
-          }
+          "background": "assets/content/thieving/backgrounds/01-early.png"
         },
         {
           "id": "count-the-coins",
@@ -3058,13 +3109,13 @@
           "unlock": 7,
           "stamina": 1,
           "seconds": 1.49,
-          "xp": 9,
-          "success": 92.6,
+          "xp": 10,
+          "success": 82,
           "rewards": {
-            "xp": 9
+            "xp": 10
           },
           "costs": {
-            "stamina": 2
+            "stamina": 1
           },
           "art": "assets/content/thieving/actions/05-distract-fruit-stand-with-jazz-hands.png",
           "art_framing": {
@@ -3074,13 +3125,7 @@
               0.48
             ]
           },
-          "background": "assets/content/thieving/backgrounds/01-early.png",
-          "unlock_drop": {
-            "id": "clues",
-            "name": "Thieving",
-            "amount": 2,
-            "icon": "assets/content/ui/unlock-clues.png"
-          }
+          "background": "assets/content/thieving/backgrounds/01-early.png"
         },
         {
           "id": "trick-or-treat",
@@ -3151,10 +3196,10 @@
           "unlock": 9,
           "stamina": 2,
           "seconds": 1.82,
-          "xp": 11,
-          "success": 92.4,
+          "xp": 13,
+          "success": 79,
           "rewards": {
-            "xp": 11
+            "xp": 13
           },
           "costs": {
             "stamina": 2
@@ -3185,12 +3230,52 @@
               }
             ],
             "material": "stone"
+          }
+        },
+        {
+          "id": "steal-the-whole-street",
+          "tier": 7,
+          "name": "Steal the Whole Street",
+          "unlock": 10,
+          "stamina": 2,
+          "seconds": 2.4,
+          "xp": 10,
+          "success": 80,
+          "rewards": {
+            "xp": 10
           },
-          "unlock_drop": {
-            "id": "clues",
-            "name": "Thieving",
-            "amount": 3,
-            "icon": "assets/content/ui/unlock-clues.png"
+          "costs": {
+            "stamina": 2
+          },
+          "art": "assets/content/thieving/street/shop.png",
+          "background": "assets/content/thieving/street/lane.png",
+          "presentation": {
+            "stage": "street",
+            "height": 800
+          },
+          "production_tier_perks_exempt": true,
+          "street": {
+            "work": {
+              "sign": 1,
+              "pot": 2,
+              "crate": 3,
+              "door": 4,
+              "awning": 3,
+              "lamp": 4,
+              "bush": 3,
+              "shop": 5,
+              "sun": 2
+            },
+            "links": {
+              "awning": "crate",
+              "bush": "pot",
+              "lamp": "door"
+            },
+            "payout": {
+              "scrapwood": 4,
+              "berries": 2
+            },
+            "upgrade_at": [3, 12, 30]
           }
         },
         {
@@ -3202,7 +3287,7 @@
           "stamina": 2,
           "seconds": 1.98,
           "xp": 16,
-          "success": 78,
+          "success": 74,
           "rewards": {
             "xp": 16
           },
@@ -3214,7 +3299,7 @@
             }
           ],
           "costs": {
-            "stamina": 3
+            "stamina": 2
           },
           "requirements": [
             {
@@ -3247,12 +3332,6 @@
             ]
           },
           "background": "assets/content/combo/thieving/backgrounds/lift-honey-from-beehive.png",
-          "unlock_drop": {
-            "id": "clues",
-            "name": "Thieving",
-            "amount": 4,
-            "icon": "assets/content/ui/unlock-clues.png"
-          },
           "production": {
             "honey": true
           }
@@ -3265,7 +3344,7 @@
           "stamina": 2,
           "seconds": 2.02,
           "xp": 17,
-          "success": 85,
+          "success": 76,
           "rewards": {
             "xp": 17
           },
@@ -3280,13 +3359,7 @@
               0.58
             ]
           },
-          "background": "assets/content/thieving/backgrounds/02-rising.png",
-          "unlock_drop": {
-            "id": "clues",
-            "name": "Thieving",
-            "amount": 4,
-            "icon": "assets/content/ui/unlock-clues.png"
-          }
+          "background": "assets/content/thieving/backgrounds/02-rising.png"
         },
         {
           "id": "steal-mannequin-wallet",
@@ -3296,12 +3369,12 @@
           "stamina": 2,
           "seconds": 2.24,
           "xp": 17,
-          "success": 86,
+          "success": 76,
           "rewards": {
             "xp": 17
           },
           "costs": {
-            "stamina": 3
+            "stamina": 2
           },
           "art": "assets/content/thieving/actions/08-steal-a-wallet-from-a-mannequin.png",
           "art_framing": {
@@ -3311,13 +3384,7 @@
               0.57
             ]
           },
-          "background": "assets/content/thieving/backgrounds/02-rising.png",
-          "unlock_drop": {
-            "id": "coins",
-            "name": "Coins",
-            "amount": 4,
-            "icon": "assets/content/ui/unlock-coins.png"
-          }
+          "background": "assets/content/thieving/backgrounds/02-rising.png"
         },
         {
           "id": "rob-the-tiny-bank-desk",
@@ -3327,12 +3394,12 @@
           "stamina": 2,
           "seconds": 2.37,
           "xp": 21,
-          "success": 76,
+          "success": 72,
           "rewards": {
             "xp": 21
           },
           "costs": {
-            "stamina": 3
+            "stamina": 2
           },
           "art": "assets/content/thieving/actions/09-rob-the-tiny-bank-desk.png",
           "art_framing": {
@@ -3342,13 +3409,7 @@
               0.47
             ]
           },
-          "background": "assets/content/thieving/backgrounds/02-rising.png",
-          "unlock_drop": {
-            "id": "coins",
-            "name": "Coins",
-            "amount": 5,
-            "icon": "assets/content/ui/unlock-coins.png"
-          }
+          "background": "assets/content/thieving/backgrounds/02-rising.png"
         },
         {
           "id": "hide-in-plain-sight",
@@ -3392,12 +3453,12 @@
           "stamina": 3,
           "seconds": 3.13,
           "xp": 27,
-          "success": 78,
+          "success": 74,
           "rewards": {
             "xp": 27
           },
           "costs": {
-            "stamina": 4
+            "stamina": 3
           },
           "art": "assets/content/thieving/actions/thieving-crack-the-breakroom-snack-safe.png",
           "art_framing": {
@@ -3425,12 +3486,6 @@
               }
             ],
             "material": "iron"
-          },
-          "unlock_drop": {
-            "id": "clues",
-            "name": "Thieving",
-            "amount": 6,
-            "icon": "assets/content/ui/unlock-clues.png"
           }
         },
         {
@@ -3441,12 +3496,12 @@
           "stamina": 3,
           "seconds": 3.34,
           "xp": 34,
-          "success": 72,
+          "success": 68,
           "rewards": {
             "xp": 34
           },
           "costs": {
-            "stamina": 4
+            "stamina": 3
           },
           "art": "assets/content/thieving/actions/11-lift-the-mayor-s-ceremonial-purse.png",
           "art_framing": {
@@ -3456,13 +3511,7 @@
               0.46
             ]
           },
-          "background": "assets/content/thieving/backgrounds/03-mid.png",
-          "unlock_drop": {
-            "id": "coins",
-            "name": "Coins",
-            "amount": 7,
-            "icon": "assets/content/ui/unlock-coins.png"
-          }
+          "background": "assets/content/thieving/backgrounds/03-mid.png"
         },
         {
           "id": "heist-the-museum-gift-shop",
@@ -3472,7 +3521,7 @@
           "stamina": 4,
           "seconds": 3.84,
           "xp": 43,
-          "success": 68,
+          "success": 64,
           "rewards": {
             "xp": 43
           },
@@ -3514,12 +3563,6 @@
               }
             ],
             "material": "bronze"
-          },
-          "unlock_drop": {
-            "id": "clues",
-            "name": "Thieving",
-            "amount": 8,
-            "icon": "assets/content/ui/unlock-clues.png"
           }
         },
         {
@@ -3531,7 +3574,7 @@
           "stamina": 5,
           "seconds": 4,
           "xp": 52,
-          "success": 76,
+          "success": 72,
           "rewards": {
             "xp": 52
           },
@@ -3562,21 +3605,15 @@
           ],
           "art": "assets/content/combo/thieving/actions/scope-out-a-heist.png",
           "art_framing": {
-            "zoom": 1.4,
+            "zoom": 1.21,
             "focus": [
-              0.42,
-              0.48
+              0.47,
+              0.5
             ]
           },
           "background": "assets/content/combo/thieving/backgrounds/scope-out-a-heist.png",
           "wisdom_required": 120,
-          "wisdom_skill": "thieving",
-          "unlock_drop": {
-            "id": "clues",
-            "name": "Thieving",
-            "amount": 9,
-            "icon": "assets/content/ui/unlock-clues.png"
-          }
+          "wisdom_skill": "thieving"
         },
         {
           "id": "practice-cracking-vault",
@@ -3586,12 +3623,12 @@
           "stamina": 6,
           "seconds": 4.1,
           "xp": 58,
-          "success": 66,
+          "success": 62,
           "rewards": {
             "xp": 58
           },
           "costs": {
-            "stamina": 5
+            "stamina": 6
           },
           "art": "assets/content/thieving/actions/thieving-swipe-the-banks-practice-vault.png",
           "art_framing": {
@@ -3601,13 +3638,7 @@
               0.505
             ]
           },
-          "background": "assets/content/thieving/backgrounds/03-mid.png",
-          "unlock_drop": {
-            "id": "clues",
-            "name": "Thieving",
-            "amount": 9,
-            "icon": "assets/content/ui/unlock-clues.png"
-          }
+          "background": "assets/content/thieving/backgrounds/03-mid.png"
         },
         {
           "id": "case-the-quiet-corner",
@@ -3651,12 +3682,12 @@
           "stamina": 6,
           "seconds": 4.86,
           "xp": 72,
-          "success": 61,
+          "success": 57,
           "rewards": {
             "xp": 72
           },
           "costs": {
-            "stamina": 5
+            "stamina": 6
           },
           "requirements": [
             {
@@ -3688,13 +3719,7 @@
               0.56
             ]
           },
-          "background": "assets/content/thieving/backgrounds/03-mid.png",
-          "unlock_drop": {
-            "id": "clues",
-            "name": "Thieving",
-            "amount": 11,
-            "icon": "assets/content/ui/unlock-clues.png"
-          }
+          "background": "assets/content/thieving/backgrounds/03-mid.png"
         },
         {
           "id": "steal-fishermans-lucky-hook",
@@ -3705,12 +3730,12 @@
           "stamina": 6,
           "seconds": 4.98,
           "xp": 81,
-          "success": 68,
+          "success": 64,
           "rewards": {
             "xp": 81
           },
           "costs": {
-            "stamina": 5
+            "stamina": 6
           },
           "requirements": [
             {
@@ -3742,13 +3767,7 @@
               0.47
             ]
           },
-          "background": "assets/content/fishing/backgrounds/01-pond-dock.png",
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 11,
-            "icon": "assets/content/ui/unlock-lures.png"
-          }
+          "background": "assets/content/fishing/backgrounds/01-pond-dock.png"
         },
         {
           "id": "empty-the-banks-backup-bank",
@@ -3758,19 +3777,19 @@
           "stamina": 6,
           "seconds": 5.16,
           "xp": 91,
-          "success": 60,
+          "success": 56,
           "rewards": {
             "xp": 91
           },
           "costs": {
-            "stamina": 5
+            "stamina": 6
           },
           "art": "assets/content/thieving/actions/15-empty-the-bank-s-backup-bank.png",
           "art_framing": {
-            "zoom": 1.4,
+            "zoom": 1.14,
             "focus": [
-              0.47,
-              0.525
+              0.5,
+              0.51
             ]
           },
           "background": "assets/content/thieving/backgrounds/03-mid.png",
@@ -3800,12 +3819,6 @@
               }
             ],
             "material": "gold"
-          },
-          "unlock_drop": {
-            "id": "coins",
-            "name": "Coins",
-            "amount": 12,
-            "icon": "assets/content/ui/unlock-coins.png"
           }
         },
         {
@@ -3817,12 +3830,12 @@
           "stamina": 7,
           "seconds": 5.65,
           "xp": 107,
-          "success": 64,
+          "success": 60,
           "rewards": {
             "xp": 107
           },
           "costs": {
-            "stamina": 6
+            "stamina": 7
           },
           "requirements": [
             {
@@ -3859,13 +3872,7 @@
               0.52
             ]
           },
-          "background": "assets/content/combo/fishing/backgrounds/loot-a-pirate-ship.png",
-          "unlock_drop": {
-            "id": "rivets",
-            "name": "Rivets",
-            "amount": 13,
-            "icon": "assets/content/ui/unlock-rivets.png"
-          }
+          "background": "assets/content/combo/fishing/backgrounds/loot-a-pirate-ship.png"
         },
         {
           "id": "steal-fortune-password",
@@ -3875,12 +3882,12 @@
           "stamina": 7,
           "seconds": 5.82,
           "xp": 112,
-          "success": 63,
+          "success": 59,
           "rewards": {
             "xp": 112
           },
           "costs": {
-            "stamina": 6
+            "stamina": 7
           },
           "art": "assets/content/thieving/actions/16-steal-a-password-from-a-fortune-cookie.png",
           "art_framing": {
@@ -3890,13 +3897,7 @@
               0.47
             ]
           },
-          "background": "assets/content/thieving/backgrounds/04-late.png",
-          "unlock_drop": {
-            "id": "clues",
-            "name": "Thieving",
-            "amount": 13,
-            "icon": "assets/content/ui/unlock-clues.png"
-          }
+          "background": "assets/content/thieving/backgrounds/04-late.png"
         },
         {
           "id": "lay-low-until-morning",
@@ -3940,12 +3941,12 @@
           "stamina": 7,
           "seconds": 6.21,
           "xp": 132,
-          "success": 66,
+          "success": 62,
           "rewards": {
             "xp": 132
           },
           "costs": {
-            "stamina": 6
+            "stamina": 7
           },
           "art": "assets/content/thieving/actions/17-pickpocket-the-security-camera.png",
           "art_framing": {
@@ -3955,13 +3956,7 @@
               0.53
             ]
           },
-          "background": "assets/content/thieving/backgrounds/04-late.png",
-          "unlock_drop": {
-            "id": "clues",
-            "name": "Thieving",
-            "amount": 15,
-            "icon": "assets/content/ui/unlock-clues.png"
-          }
+          "background": "assets/content/thieving/backgrounds/04-late.png"
         },
         {
           "id": "hotwire-alien-ship",
@@ -3971,12 +3966,12 @@
           "stamina": 8,
           "seconds": 7.05,
           "xp": 153,
-          "success": 52,
+          "success": 48,
           "rewards": {
             "xp": 153
           },
           "costs": {
-            "stamina": 6
+            "stamina": 8
           },
           "art": "assets/content/thieving/actions/18-hotwire-a-parked-alien-spaceship.png",
           "art_framing": {
@@ -3986,13 +3981,7 @@
               0.52
             ]
           },
-          "background": "assets/content/thieving/backgrounds/04-late.png",
-          "unlock_drop": {
-            "id": "clues",
-            "name": "Thieving",
-            "amount": 16,
-            "icon": "assets/content/ui/unlock-clues.png"
-          }
+          "background": "assets/content/thieving/backgrounds/04-late.png"
         },
         {
           "id": "rob-the-alien-spaceships-bank",
@@ -4002,12 +3991,12 @@
           "stamina": 8,
           "seconds": 7.31,
           "xp": 174,
-          "success": 49,
+          "success": 45,
           "rewards": {
             "xp": 174
           },
           "costs": {
-            "stamina": 7
+            "stamina": 8
           },
           "art": "assets/content/thieving/actions/19-rob-the-alien-spaceship-s-bank.png",
           "art_framing": {
@@ -4044,12 +4033,6 @@
               }
             ],
             "material": "titanium"
-          },
-          "unlock_drop": {
-            "id": "coins",
-            "name": "Coins",
-            "amount": 17,
-            "icon": "assets/content/ui/unlock-coins.png"
           }
         },
         {
@@ -4060,28 +4043,22 @@
           "stamina": 11,
           "seconds": 7.72,
           "xp": 202,
-          "success": 55,
+          "success": 51,
           "rewards": {
             "xp": 202
           },
           "costs": {
-            "stamina": 7
+            "stamina": 11
           },
           "art": "assets/content/thieving/actions/20-forge-a-receipt-for-the-moon.png",
           "art_framing": {
-            "zoom": 1.4,
+            "zoom": 1.09,
             "focus": [
-              0.51,
-              0.56
+              0.495,
+              0.51
             ]
           },
-          "background": "assets/content/thieving/backgrounds/04-late.png",
-          "unlock_drop": {
-            "id": "clues",
-            "name": "Thieving",
-            "amount": 18,
-            "icon": "assets/content/ui/unlock-clues.png"
-          }
+          "background": "assets/content/thieving/backgrounds/04-late.png"
         },
         {
           "id": "burgle-wizard-dream",
@@ -4091,12 +4068,12 @@
           "stamina": 11,
           "seconds": 7.86,
           "xp": 223,
-          "success": 46,
+          "success": 42,
           "rewards": {
             "xp": 223
           },
           "costs": {
-            "stamina": 7
+            "stamina": 11
           },
           "art": "assets/content/thieving/actions/21-burgle-the-dream-of-a-sleeping-wizard.png",
           "art_framing": {
@@ -4106,13 +4083,7 @@
               0.58
             ]
           },
-          "background": "assets/content/thieving/backgrounds/05-finale.png",
-          "unlock_drop": {
-            "id": "clues",
-            "name": "Thieving",
-            "amount": 19,
-            "icon": "assets/content/ui/unlock-clues.png"
-          }
+          "background": "assets/content/thieving/backgrounds/05-finale.png"
         },
         {
           "id": "nap-behind-the-market-stall",
@@ -4156,12 +4127,12 @@
           "stamina": 11,
           "seconds": 8.44,
           "xp": 241,
-          "success": 54,
+          "success": 50,
           "rewards": {
             "xp": 241
           },
           "costs": {
-            "stamina": 8
+            "stamina": 11
           },
           "art": "assets/content/thieving/actions/22-shoplift-from-the-concept-of-money.png",
           "art_framing": {
@@ -4171,13 +4142,7 @@
               0.57
             ]
           },
-          "background": "assets/content/thieving/backgrounds/05-finale.png",
-          "unlock_drop": {
-            "id": "coins",
-            "name": "Coins",
-            "amount": 20,
-            "icon": "assets/content/ui/unlock-coins.png"
-          }
+          "background": "assets/content/thieving/backgrounds/05-finale.png"
         },
         {
           "id": "crack-dimensional-vault",
@@ -4187,12 +4152,12 @@
           "stamina": 11,
           "seconds": 8.49,
           "xp": 263,
-          "success": 46,
+          "success": 42,
           "rewards": {
             "xp": 263
           },
           "costs": {
-            "stamina": 8
+            "stamina": 11
           },
           "art": "assets/content/thieving/actions/23-crack-the-vault-between-dimensions.png",
           "art_framing": {
@@ -4229,12 +4194,6 @@
               }
             ],
             "material": "platinum"
-          },
-          "unlock_drop": {
-            "id": "clues",
-            "name": "Thieving",
-            "amount": 20,
-            "icon": "assets/content/ui/unlock-clues.png"
           }
         },
         {
@@ -4245,12 +4204,12 @@
           "stamina": 11,
           "seconds": 8.74,
           "xp": 274,
-          "success": 40,
+          "success": 36,
           "rewards": {
             "xp": 274
           },
           "costs": {
-            "stamina": 8
+            "stamina": 11
           },
           "art": "assets/content/thieving/actions/24-pickpocket-an-interdimensional-god.png",
           "art_framing": {
@@ -4260,13 +4219,7 @@
               0.53
             ]
           },
-          "background": "assets/content/thieving/backgrounds/05-finale.png",
-          "unlock_drop": {
-            "id": "clues",
-            "name": "Thieving",
-            "amount": 20,
-            "icon": "assets/content/ui/unlock-clues.png"
-          }
+          "background": "assets/content/thieving/backgrounds/05-finale.png"
         },
         {
           "id": "steal-your-alibi",
@@ -4276,12 +4229,12 @@
           "stamina": 11,
           "seconds": 8.74,
           "xp": 289,
-          "success": 49,
+          "success": 41,
           "rewards": {
             "xp": 289
           },
           "costs": {
-            "stamina": 9
+            "stamina": 11
           },
           "art": "assets/content/thieving/actions/25-steal-the-alibi-you-used-to-do-it.png",
           "art_framing": {
@@ -4291,17 +4244,12 @@
               0.55
             ]
           },
-          "background": "assets/content/thieving/backgrounds/05-finale.png",
-          "unlock_drop": {
-            "id": "clues",
-            "name": "Thieving",
-            "amount": 21,
-            "icon": "assets/content/ui/unlock-clues.png"
-          }
+          "background": "assets/content/thieving/backgrounds/05-finale.png"
         },
         {
           "id": "collect-beeswax",
           "name": "Collect Beeswax",
+          "enabled": false,
           "unlock": 14,
           "sort_unlock": 14,
           "tier": 2,
@@ -4340,6 +4288,7 @@
         {
           "id": "explore-dark-passage",
           "name": "Explore Dark Passage",
+          "enabled": false,
           "unlock": 19,
           "sort_unlock": 19,
           "tier": 2,
@@ -4439,18 +4388,6 @@
             ]
           },
           "background": "assets/content/build/backgrounds/workbench.png",
-          "unlock_drop": {
-            "id": "rivets",
-            "name": "Rivets",
-            "amount": 2,
-            "icon": "assets/content/ui/unlock-rivets.png"
-          },
-          "seasonal_unlock_drop": {
-            "id": "halloween-lantern-parts",
-            "name": "Lantern parts",
-            "amount": 1,
-            "icon": "assets/content/events/halloween/lantern-parts.tres"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -4593,12 +4530,6 @@
             ]
           },
           "background": "assets/content/build/backgrounds/timber-yard.png",
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 4,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -4625,14 +4556,24 @@
             ]
           },
           "background": "assets/content/build/backgrounds/timber-yard.png",
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 2,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2,
           "sort_unlock": 5
+        },
+        {
+          "id": "search-santas-workshop",
+          "name": "Pack Santa's Gifts",
+          "seasonal_event": "christmas-2026",
+          "unlock": 5,
+          "tier": 5,
+          "seconds": 2.5,
+          "stamina": 1,
+          "xp": 6,
+          "success": 100,
+          "costs": {"stamina": 1},
+          "rewards": {"xp": 6},
+          "art": "assets/content/events/christmas/cabinet.png",
+          "background": "assets/content/events/christmas/cabinet.png",
+          "presentation": {"stage": "christmas", "open": true, "height": 958}
         },
         {
           "id": "study-blueprint",
@@ -4643,7 +4584,7 @@
           "stamina": 2,
           "seconds": 4.08,
           "xp": 4,
-          "success": 95.2,
+          "success": 90,
           "rewards": {
             "xp": 4
           },
@@ -4693,7 +4634,7 @@
           "stamina": 2,
           "seconds": 4.6,
           "xp": 12,
-          "success": 94.6,
+          "success": 87,
           "rewards": {
             "xp": 12
           },
@@ -4733,12 +4674,6 @@
               }
             ],
             "material": "timber"
-          },
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 4,
-            "icon": "assets/content/ui/unlock-plans.png"
           },
           "mastery_xp_per_completion": 2,
           "sort_unlock": 7
@@ -4830,7 +4765,7 @@
           "stamina": 2,
           "seconds": 4.9,
           "xp": 18,
-          "success": 93.9,
+          "success": 84,
           "rewards": {
             "xp": 18
           },
@@ -4863,12 +4798,6 @@
               }
             ],
             "material": "stone"
-          },
-          "unlock_drop": {
-            "id": "rivets",
-            "name": "Rivets",
-            "amount": 6,
-            "icon": "assets/content/ui/unlock-rivets.png"
           },
           "mastery_xp_per_completion": 2,
           "sort_unlock": 10
@@ -4919,7 +4848,7 @@
           "stamina": 6,
           "seconds": 6.06,
           "xp": 30,
-          "success": 90,
+          "success": 77,
           "rewards": {
             "xp": 30
           },
@@ -4953,12 +4882,6 @@
             ],
             "material": "stone"
           },
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 6,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -4969,7 +4892,7 @@
           "stamina": 6,
           "seconds": 6.56,
           "xp": 38,
-          "success": 84,
+          "success": 77,
           "rewards": {
             "xp": 38
           },
@@ -5012,12 +4935,6 @@
             ],
             "material": "stone"
           },
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 8,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -5029,7 +4946,7 @@
           "stamina": 6,
           "seconds": 7.0,
           "xp": 48,
-          "success": 82,
+          "success": 75,
           "rewards": {
             "xp": 48
           },
@@ -5069,12 +4986,6 @@
           "background": "assets/content/build/backgrounds/timber-yard.png",
           "wisdom_required": 25,
           "wisdom_skill": "build",
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 10,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -5085,7 +4996,7 @@
           "stamina": 6,
           "seconds": 7.56,
           "xp": 58,
-          "success": 72,
+          "success": 65,
           "rewards": {
             "xp": 58
           },
@@ -5101,12 +5012,6 @@
             ]
           },
           "background": "assets/content/build/backgrounds/02-rising.png",
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 10,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -5151,7 +5056,7 @@
           "stamina": 6,
           "seconds": 8.94,
           "xp": 74,
-          "success": 84,
+          "success": 77,
           "rewards": {
             "xp": 74
           },
@@ -5189,12 +5094,6 @@
             ]
           },
           "background": "assets/content/build/backgrounds/02-rising.png",
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 12,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -5206,7 +5105,7 @@
           "stamina": 6,
           "seconds": 9.44,
           "xp": 82,
-          "success": 76,
+          "success": 69,
           "rewards": {
             "xp": 82
           },
@@ -5246,12 +5145,6 @@
           "background": "assets/content/build/backgrounds/02-rising.png",
           "wisdom_required": 60,
           "wisdom_skill": "build",
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 12,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -5262,7 +5155,7 @@
           "stamina": 6,
           "seconds": 10.36,
           "xp": 98,
-          "success": 82,
+          "success": 75,
           "rewards": {
             "xp": 98
           },
@@ -5327,12 +5220,6 @@
             ],
             "material": "bronze"
           },
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 14,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -5343,7 +5230,7 @@
           "stamina": 6,
           "seconds": 11.22,
           "xp": 128,
-          "success": 80,
+          "success": 73,
           "rewards": {
             "xp": 128
           },
@@ -5359,12 +5246,6 @@
             ]
           },
           "background": "assets/content/build/backgrounds/timber-yard.png",
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 16,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -5375,7 +5256,7 @@
           "stamina": 10,
           "seconds": 12.92,
           "xp": 166,
-          "success": 82,
+          "success": 75,
           "rewards": {
             "xp": 166
           },
@@ -5384,19 +5265,13 @@
           },
           "art": "assets/content/build/actions/12-build-town-notice-board.png",
           "art_framing": {
-            "zoom": 1.4,
+            "zoom": 1.13,
             "focus": [
-              0.47,
-              0.49
+              0.495,
+              0.51
             ]
           },
           "background": "assets/content/build/backgrounds/03-mid.png",
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 18,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -5441,7 +5316,7 @@
           "stamina": 14,
           "seconds": 13.98,
           "xp": 212,
-          "success": 66,
+          "success": 59,
           "rewards": {
             "xp": 212
           },
@@ -5484,12 +5359,6 @@
             ],
             "material": "silver"
           },
-          "unlock_drop": {
-            "id": "rivets",
-            "name": "Rivets",
-            "amount": 20,
-            "icon": "assets/content/ui/unlock-rivets.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -5500,7 +5369,7 @@
           "stamina": 14,
           "seconds": 16.04,
           "xp": 264,
-          "success": 72,
+          "success": 65,
           "rewards": {
             "xp": 264
           },
@@ -5516,12 +5385,6 @@
             ]
           },
           "background": "assets/content/build/backgrounds/03-mid.png",
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 24,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -5532,7 +5395,7 @@
           "stamina": 14,
           "seconds": 17.18,
           "xp": 318,
-          "success": 65,
+          "success": 58,
           "rewards": {
             "xp": 318
           },
@@ -5574,12 +5437,6 @@
               }
             ],
             "material": "gold"
-          },
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 26,
-            "icon": "assets/content/ui/unlock-plans.png"
           },
           "mastery_xp_per_completion": 2
         },
@@ -5625,7 +5482,7 @@
           "stamina": 16,
           "seconds": 19.16,
           "xp": 382,
-          "success": 70,
+          "success": 63,
           "rewards": {
             "xp": 382
           },
@@ -5641,12 +5498,6 @@
             ]
           },
           "background": "assets/content/build/backgrounds/04-late.png",
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 28,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -5657,7 +5508,7 @@
           "stamina": 18,
           "seconds": 20.82,
           "xp": 458,
-          "success": 62,
+          "success": 55,
           "rewards": {
             "xp": 458
           },
@@ -5673,12 +5524,6 @@
             ]
           },
           "background": "assets/content/build/backgrounds/04-late.png",
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 32,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -5689,7 +5534,7 @@
           "stamina": 18,
           "seconds": 22.52,
           "xp": 532,
-          "success": 56,
+          "success": 49,
           "rewards": {
             "xp": 532
           },
@@ -5705,12 +5550,6 @@
             ]
           },
           "background": "assets/content/build/backgrounds/04-late.png",
-          "unlock_drop": {
-            "id": "rivets",
-            "name": "Rivets",
-            "amount": 34,
-            "icon": "assets/content/ui/unlock-rivets.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -5721,7 +5560,7 @@
           "stamina": 22,
           "seconds": 23.58,
           "xp": 624,
-          "success": 52,
+          "success": 45,
           "rewards": {
             "xp": 624
           },
@@ -5764,12 +5603,6 @@
             ],
             "material": "platinum"
           },
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 36,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -5780,7 +5613,7 @@
           "stamina": 24,
           "seconds": 24.56,
           "xp": 698,
-          "success": 47,
+          "success": 40,
           "rewards": {
             "xp": 698
           },
@@ -5796,12 +5629,6 @@
             ]
           },
           "background": "assets/content/build/backgrounds/04-late.png",
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 38,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -5846,7 +5673,7 @@
           "stamina": 24,
           "seconds": 25.4,
           "xp": 752,
-          "success": 55,
+          "success": 48,
           "rewards": {
             "xp": 752
           },
@@ -5862,12 +5689,6 @@
             ]
           },
           "background": "assets/content/build/backgrounds/05-finale.png",
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 38,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -5878,7 +5699,7 @@
           "stamina": 24,
           "seconds": 26.28,
           "xp": 796,
-          "success": 48,
+          "success": 41,
           "rewards": {
             "xp": 796
           },
@@ -5894,12 +5715,6 @@
             ]
           },
           "background": "assets/content/build/backgrounds/05-finale.png",
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 40,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -5910,7 +5725,7 @@
           "stamina": 24,
           "seconds": 26.3,
           "xp": 822,
-          "success": 44,
+          "success": 37,
           "rewards": {
             "xp": 822
           },
@@ -5926,12 +5741,6 @@
             ]
           },
           "background": "assets/content/build/backgrounds/05-finale.png",
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 40,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -5942,7 +5751,7 @@
           "stamina": 24,
           "seconds": 26.9,
           "xp": 854,
-          "success": 57,
+          "success": 50,
           "rewards": {
             "xp": 854
           },
@@ -5951,19 +5760,13 @@
           },
           "art": "assets/content/build/actions/24-permit-the-impossible-megastructure.png",
           "art_framing": {
-            "zoom": 1.4,
+            "zoom": 1.11,
             "focus": [
-              0.51,
-              0.56
+              0.5,
+              0.505
             ]
           },
           "background": "assets/content/build/backgrounds/05-finale.png",
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 40,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
@@ -5974,7 +5777,7 @@
           "stamina": 24,
           "seconds": 26.9,
           "xp": 898,
-          "success": 43,
+          "success": 36,
           "rewards": {
             "xp": 898
           },
@@ -5983,10 +5786,10 @@
           },
           "art": "assets/content/build/actions/25-build-the-building-that-builds-you.png",
           "art_framing": {
-            "zoom": 1.5,
+            "zoom": 1.21,
             "focus": [
-              0.43,
-              0.55
+              0.495,
+              0.5
             ]
           },
           "background": "assets/content/build/backgrounds/05-finale.png",
@@ -6026,17 +5829,12 @@
             ],
             "material": "obsidian"
           },
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 42,
-            "icon": "assets/content/ui/unlock-plans.png"
-          },
           "mastery_xp_per_completion": 2
         },
         {
           "id": "make-candles",
           "name": "Make Candles",
+          "enabled": false,
           "unlock": 15,
           "sort_unlock": 15,
           "tier": 2,
@@ -6112,7 +5910,7 @@
         },
         {
           "id": "mix-fishing-bait",
-          "name": "Mix Fishing Bait",
+          "name": "Make Honeyberry Hooks",
           "unlock": 17,
           "sort_unlock": 17,
           "tier": 2,
@@ -6183,12 +5981,13 @@
           "production": {
             "recipe": "assemble-spyglass"
           },
-          "mastery_xp_per_completion": 2,
+          "mastery_enabled": false,
           "production_tier_perks_exempt": true
         },
         {
           "id": "assemble-lantern",
           "name": "Assemble Lantern",
+          "enabled": false,
           "unlock": 18,
           "sort_unlock": 18,
           "tier": 2,
@@ -6227,13 +6026,28 @@
         {
           "id": "repair-waterwheel",
           "name": "Repair Waterwheel",
+          "unlock_project": {
+            "version": 2,
+            "id": "build-repair-waterwheel",
+            "material": "timber",
+            "steps": [
+              {
+                "id": "clear-current",
+                "resource": "waterwheel-clearance",
+                "source_skill": "fight",
+                "source_action": "fight-the-current",
+                "production_counter": "wheel_clearance",
+                "target": 8
+              }
+            ]
+          },
           "unlock": 21,
           "sort_unlock": 21,
           "tier": 3,
           "seconds": 6.0,
           "stamina": 2,
           "xp": 42,
-          "success": 92,
+          "success": 85,
           "rewards": {
             "xp": 42
           },
@@ -6247,16 +6061,17 @@
             }
           ],
           "art": "assets/content/production/wheel.png",
-          "background": "assets/content/fishing/backgrounds/02-river-bend.png",
+          "background": "assets/content/build/backgrounds/waterwheel-river.png",
           "presentation": {
             "stage": "wheel",
             "height": 540,
+            "built_height": 944,
             "layout": "compact"
           },
           "production": {
             "waterwheel": true
           },
-          "mastery_xp_per_completion": 2,
+          "mastery_enabled": false,
           "production_tier_perks_exempt": true
         },
         {
@@ -6294,7 +6109,7 @@
           "production": {
             "recipe": "weave-selective-net"
           },
-          "mastery_xp_per_completion": 2,
+          "mastery_enabled": false,
           "production_tier_perks_exempt": true
         },
         {
@@ -6405,10 +6220,11 @@
           "xp": 0,
           "success": 100,
           "rewards": {
-            "global_buff": "Warm Momentum"
+            "woodcutting_stamina_regen": "Warm Momentum",
+            "woodcutting_xp_per_scrapwood": 2
           },
           "costs": {
-            "scrapwood": "1.0 per minute while active"
+            "scrapwood": "1 to light, then 1 every 30 seconds"
           },
           "display_tags": [
             "Passive",
@@ -6416,9 +6232,13 @@
           ],
           "passive": {
             "resource": "scrapwood",
-            "rate_per_minute": 1,
+            "rate_per_minute": 2,
             "buff": "Warm Momentum",
-            "buff_targets": "non_woodcutting_activities"
+            "buff_targets": "woodcutting",
+            "regen_percent_per_tier": 4,
+            "seconds_per_tier": 60,
+            "max_tiers": 15,
+            "cooldown_seconds_per_percent": 5
           },
           "art": "assets/content/woodcutting/modules/woodcutting-firepit.png",
           "art_framing": {
@@ -6453,13 +6273,7 @@
               0.53
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/01-early.png",
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 1,
-            "icon": "assets/content/ui/unlock-resin.png"
-          }
+          "background": "assets/content/woodcutting/backgrounds/01-early.png"
         },
         {
           "id": "split-firewood",
@@ -6516,13 +6330,7 @@
               "max": 1.17,
               "zero_chance": 0.1
             }
-          ],
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 2,
-            "icon": "assets/content/ui/unlock-plans.png"
-          }
+          ]
         },
         {
           "id": "trim-overconfident-shrub",
@@ -6532,12 +6340,12 @@
           "stamina": 1,
           "seconds": 1.94,
           "xp": 6,
-          "success": 95.0,
+          "success": 90,
           "rewards": {
             "xp": 6
           },
           "costs": {
-            "stamina": 2
+            "stamina": 1
           },
           "art": "assets/content/woodcutting/actions/03-trim-overconfident-shrub.png",
           "art_framing": {
@@ -6547,19 +6355,7 @@
               0.47
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/01-early.png",
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 2,
-            "icon": "assets/content/ui/unlock-resin.png"
-          },
-          "seasonal_unlock_drop": {
-            "id": "halloween-webs",
-            "name": "Webs",
-            "amount": 1,
-            "icon": "assets/content/events/halloween/webs.tres"
-          }
+          "background": "assets/content/woodcutting/backgrounds/01-early.png"
         },
         {
           "id": "lean-on-the-axe",
@@ -6603,7 +6399,7 @@
           "stamina": 1,
           "seconds": 2.05,
           "xp": 9,
-          "success": 94.1,
+          "success": 86,
           "rewards": {
             "xp": 9
           },
@@ -6616,7 +6412,7 @@
             }
           ],
           "costs": {
-            "stamina": 2
+            "stamina": 1
           },
           "art": "assets/content/woodcutting/actions/04-chop-softwood-tree.png",
           "art_framing": {
@@ -6626,23 +6422,19 @@
               0.57
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/01-early.png",
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 3,
-            "icon": "assets/content/ui/unlock-resin.png"
-          }
+          "background": "assets/content/woodcutting/backgrounds/01-early.png"
         },
         {
           "id": "prune-orchard-row",
+          "presentation": {"stage": "orchard", "layout": "compact", "height": 864},
+          "production": {"orchard": true},
           "tier": 8,
           "name": "Prune Orchard Row",
           "unlock": 13,
           "stamina": 3,
           "seconds": 2.61,
           "xp": 5,
-          "success": 90,
+          "success": 76,
           "rewards": {
             "xp": 5
           },
@@ -6657,7 +6449,7 @@
               0.47
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/02-rising.png",
+          "background": "assets/content/woodcutting/orchard/orchard-field.png",
           "mat_rewards": [
             {
               "id": "berries",
@@ -6678,7 +6470,7 @@
           "stamina": 3,
           "seconds": 2.82,
           "xp": 16,
-          "success": 86,
+          "success": 79,
           "rewards": {
             "xp": 16
           },
@@ -6720,12 +6512,6 @@
               }
             ],
             "material": "stone"
-          },
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 4,
-            "icon": "assets/content/ui/unlock-resin.png"
           }
         },
         {
@@ -6736,7 +6522,7 @@
           "stamina": 3,
           "seconds": 3.02,
           "xp": 18,
-          "success": 80,
+          "success": 73,
           "rewards": {
             "xp": 18
           },
@@ -6760,13 +6546,7 @@
               0.53
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/02-rising.png",
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 5,
-            "icon": "assets/content/ui/unlock-resin.png"
-          }
+          "background": "assets/content/woodcutting/backgrounds/02-rising.png"
         },
         {
           "id": "snack-on-trail-mix",
@@ -6810,12 +6590,12 @@
           "stamina": 3,
           "seconds": 4.22,
           "xp": 29,
-          "success": 82,
+          "success": 75,
           "rewards": {
             "xp": 29
           },
           "costs": {
-            "stamina": 4
+            "stamina": 3
           },
           "art": "assets/content/woodcutting/actions/10-clear-dense-grove.png",
           "art_framing": {
@@ -6865,12 +6645,6 @@
               }
             ],
             "material": "iron"
-          },
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 7,
-            "icon": "assets/content/ui/unlock-resin.png"
           }
         },
         {
@@ -6881,7 +6655,7 @@
           "stamina": 3,
           "seconds": 4.38,
           "xp": 34,
-          "success": 84,
+          "success": 77,
           "rewards": {
             "xp": 34
           },
@@ -6895,7 +6669,7 @@
             }
           ],
           "costs": {
-            "stamina": 4
+            "stamina": 3
           },
           "art": "assets/content/woodcutting/actions/09-fell-oak-tree.png",
           "art_framing": {
@@ -6905,13 +6679,7 @@
               0.6
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/02-rising.png",
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 7,
-            "icon": "assets/content/ui/unlock-resin.png"
-          }
+          "background": "assets/content/woodcutting/backgrounds/02-rising.png"
         },
         {
           "id": "split-lightning-struck-cedar",
@@ -6921,12 +6689,12 @@
           "stamina": 3,
           "seconds": 4.55,
           "xp": 37,
-          "success": 72,
+          "success": 65,
           "rewards": {
             "xp": 37
           },
           "costs": {
-            "stamina": 4
+            "stamina": 3
           },
           "art": "assets/content/woodcutting/actions/16-split-lightning-struck-cedar.png",
           "art_framing": {
@@ -6936,13 +6704,7 @@
               0.62
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/03-mid.png",
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 8,
-            "icon": "assets/content/ui/unlock-resin.png"
-          }
+          "background": "assets/content/woodcutting/backgrounds/03-mid.png"
         },
         {
           "id": "carve-through-fallen-giant",
@@ -6952,7 +6714,7 @@
           "stamina": 4,
           "seconds": 5.27,
           "xp": 49,
-          "success": 76,
+          "success": 69,
           "rewards": {
             "xp": 49
           },
@@ -6994,12 +6756,6 @@
               }
             ],
             "material": "bronze"
-          },
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 9,
-            "icon": "assets/content/ui/unlock-resin.png"
           }
         },
         {
@@ -7044,7 +6800,7 @@
           "stamina": 6,
           "seconds": 5.67,
           "xp": 63,
-          "success": 66,
+          "success": 59,
           "rewards": {
             "xp": 63
           },
@@ -7058,7 +6814,7 @@
             }
           ],
           "costs": {
-            "stamina": 5
+            "stamina": 6
           },
           "art": "assets/content/woodcutting/actions/13-chop-ancient-tree.png",
           "art_framing": {
@@ -7068,13 +6824,7 @@
               0.59
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/03-mid.png",
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 10,
-            "icon": "assets/content/ui/unlock-resin.png"
-          }
+          "background": "assets/content/woodcutting/backgrounds/03-mid.png"
         },
         {
           "id": "negotiate-with-angry-stump",
@@ -7084,12 +6834,12 @@
           "stamina": 6,
           "seconds": 6.57,
           "xp": 74,
-          "success": 73,
+          "success": 66,
           "rewards": {
             "xp": 74
           },
           "costs": {
-            "stamina": 5
+            "stamina": 6
           },
           "art": "assets/content/woodcutting/actions/woodcutting-negotiate-with-angry-stump.png",
           "art_framing": {
@@ -7099,13 +6849,7 @@
               0.45
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/03-mid.png",
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 11,
-            "icon": "assets/content/ui/unlock-resin.png"
-          }
+          "background": "assets/content/woodcutting/backgrounds/03-mid.png"
         },
         {
           "id": "clear-mystic-timberland",
@@ -7115,12 +6859,12 @@
           "stamina": 6,
           "seconds": 7.12,
           "xp": 91,
-          "success": 62,
+          "success": 55,
           "rewards": {
             "xp": 91
           },
           "costs": {
-            "stamina": 5
+            "stamina": 6
           },
           "art": "assets/content/woodcutting/actions/15-clear-mystic-timberland.png",
           "art_framing": {
@@ -7165,12 +6909,6 @@
               }
             ],
             "material": "gold"
-          },
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 13,
-            "icon": "assets/content/ui/unlock-resin.png"
           }
         },
         {
@@ -7181,12 +6919,12 @@
           "stamina": 7,
           "seconds": 7.84,
           "xp": 108,
-          "success": 70,
+          "success": 63,
           "rewards": {
             "xp": 108
           },
           "costs": {
-            "stamina": 6
+            "stamina": 7
           },
           "art": "assets/content/woodcutting/actions/24-harvest-the-first-tree-s-apology.png",
           "art_framing": {
@@ -7196,13 +6934,7 @@
               0.525
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/04-late.png",
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 14,
-            "icon": "assets/content/ui/unlock-resin.png"
-          }
+          "background": "assets/content/woodcutting/backgrounds/04-late.png"
         },
         {
           "id": "stretch-the-splinters-out",
@@ -7247,12 +6979,12 @@
           "stamina": 7,
           "seconds": 8.05,
           "xp": 119,
-          "success": 57,
+          "success": 50,
           "rewards": {
             "xp": 119
           },
           "costs": {
-            "stamina": 6
+            "stamina": 7
           },
           "requirements": [
             {
@@ -7285,13 +7017,7 @@
               0.54
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/04-late.png",
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 15,
-            "icon": "assets/content/ui/unlock-resin.png"
-          }
+          "background": "assets/content/woodcutting/backgrounds/04-late.png"
         },
         {
           "id": "fell-tree-that-remembers-you",
@@ -7302,12 +7028,12 @@
           "stamina": 8,
           "seconds": 8.65,
           "xp": 132,
-          "success": 60,
+          "success": 53,
           "rewards": {
             "xp": 132
           },
           "costs": {
-            "stamina": 6
+            "stamina": 8
           },
           "requirements": [
             {
@@ -7340,13 +7066,7 @@
               0.56
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/04-late.png",
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 16,
-            "icon": "assets/content/ui/unlock-resin.png"
-          }
+          "background": "assets/content/woodcutting/backgrounds/04-late.png"
         },
         {
           "id": "carve-the-guilds-trophy-oar",
@@ -7357,12 +7077,12 @@
           "stamina": 8,
           "seconds": 8.95,
           "xp": 141,
-          "success": 66,
+          "success": 59,
           "rewards": {
             "xp": 141
           },
           "costs": {
-            "stamina": 6
+            "stamina": 8
           },
           "requirements": [
             {
@@ -7402,13 +7122,7 @@
           },
           "background": "assets/content/woodcutting/backgrounds/04-late.png",
           "wisdom_required": 300,
-          "wisdom_skill": "woodcutting",
-          "unlock_drop": {
-            "id": "plans",
-            "name": "Plans",
-            "amount": 16,
-            "icon": "assets/content/ui/unlock-plans.png"
-          }
+          "wisdom_skill": "woodcutting"
         },
         {
           "id": "chop-invisible-windwood",
@@ -7418,7 +7132,7 @@
           "stamina": 8,
           "seconds": 9.48,
           "xp": 153,
-          "success": 52,
+          "success": 45,
           "rewards": {
             "xp": 153
           },
@@ -7432,7 +7146,7 @@
             }
           ],
           "costs": {
-            "stamina": 6
+            "stamina": 8
           },
           "art": "assets/content/woodcutting/actions/18-chop-invisible-windwood.png",
           "art_framing": {
@@ -7442,13 +7156,7 @@
               0.56
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/04-late.png",
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 17,
-            "icon": "assets/content/ui/unlock-resin.png"
-          }
+          "background": "assets/content/woodcutting/backgrounds/04-late.png"
         },
         {
           "id": "harvest-moonlit-silverwood",
@@ -7458,12 +7166,12 @@
           "stamina": 10,
           "seconds": 9.77,
           "xp": 176,
-          "success": 57,
+          "success": 50,
           "rewards": {
             "xp": 176
           },
           "costs": {
-            "stamina": 7
+            "stamina": 10
           },
           "art": "assets/content/woodcutting/actions/19-harvest-moonlit-silverwood.png",
           "art_framing": {
@@ -7500,12 +7208,6 @@
               }
             ],
             "material": "platinum"
-          },
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 18,
-            "icon": "assets/content/ui/unlock-resin.png"
           }
         },
         {
@@ -7517,12 +7219,12 @@
           "stamina": 11,
           "seconds": 10.19,
           "xp": 191,
-          "success": 60,
+          "success": 53,
           "rewards": {
             "xp": 191
           },
           "costs": {
-            "stamina": 7
+            "stamina": 11
           },
           "requirements": [
             {
@@ -7555,13 +7257,7 @@
               0.55
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/04-late.png",
-          "unlock_drop": {
-            "id": "clues",
-            "name": "Thieving",
-            "amount": 19,
-            "icon": "assets/content/ui/unlock-clues.png"
-          }
+          "background": "assets/content/woodcutting/backgrounds/04-late.png"
         },
         {
           "id": "rest-under-the-stump",
@@ -7605,12 +7301,12 @@
           "stamina": 11,
           "seconds": 10.55,
           "xp": 211,
-          "success": 48,
+          "success": 41,
           "rewards": {
             "xp": 211
           },
           "costs": {
-            "stamina": 7
+            "stamina": 11
           },
           "art": "assets/content/woodcutting/actions/21-axe-the-world-tree-s-paperwork.png",
           "art_framing": {
@@ -7620,13 +7316,7 @@
               0.55
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/05-finale.png",
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 19,
-            "icon": "assets/content/ui/unlock-resin.png"
-          }
+          "background": "assets/content/woodcutting/backgrounds/05-finale.png"
         },
         {
           "id": "chop-a-tree-in-four-timelines",
@@ -7636,12 +7326,12 @@
           "stamina": 11,
           "seconds": 10.93,
           "xp": 236,
-          "success": 43,
+          "success": 36,
           "rewards": {
             "xp": 236
           },
           "costs": {
-            "stamina": 8
+            "stamina": 11
           },
           "art": "assets/content/woodcutting/actions/22-chop-a-tree-in-four-timelines.png",
           "art_framing": {
@@ -7651,13 +7341,7 @@
               0.58
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/05-finale.png",
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 20,
-            "icon": "assets/content/ui/unlock-resin.png"
-          }
+          "background": "assets/content/woodcutting/backgrounds/05-finale.png"
         },
         {
           "id": "chop-super-tall-tree",
@@ -7667,12 +7351,12 @@
           "stamina": 11,
           "seconds": 10.93,
           "xp": 253,
-          "success": 56,
+          "success": 49,
           "rewards": {
             "xp": 253
           },
           "costs": {
-            "stamina": 8
+            "stamina": 11
           },
           "art": "assets/content/woodcutting/actions/23-fell-the-wooden-concept-of-height.png",
           "art_framing": {
@@ -7682,23 +7366,17 @@
               0.64
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/05-finale.png",
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 20,
-            "icon": "assets/content/ui/unlock-resin.png"
-          }
+          "background": "assets/content/woodcutting/backgrounds/05-finale.png"
         },
         {
           "id": "harvest-ironwood",
           "tier": 25,
-          "name": "Harvest Ironwood",
+          "name": "Harvest Hardwood",
           "unlock": 79,
           "stamina": 11,
           "seconds": 11.2,
           "xp": 269,
-          "success": 49,
+          "success": 42,
           "rewards": {
             "xp": 269
           },
@@ -7712,23 +7390,17 @@
             }
           ],
           "costs": {
-            "stamina": 8
+            "stamina": 11
           },
-          "art": "assets/content/woodcutting/actions/11-harvest-ironwood.png",
+          "art": "assets/content/woodcutting/actions/11-harvest-hardwood.png",
           "art_framing": {
-            "zoom": 1.35,
+            "zoom": 1.18,
             "focus": [
-              0.47,
-              0.525
+              0.5,
+              0.53
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/05-finale.png",
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 20,
-            "icon": "assets/content/ui/unlock-resin.png"
-          }
+          "background": "assets/content/woodcutting/backgrounds/05-finale.png"
         },
         {
           "id": "clear-the-infinite-lumberyard",
@@ -7739,12 +7411,12 @@
           "stamina": 11,
           "seconds": 11.2,
           "xp": 284,
-          "success": 44,
+          "success": 37,
           "rewards": {
             "xp": 284
           },
           "costs": {
-            "stamina": 9
+            "stamina": 11
           },
           "requirements": [
             {
@@ -7804,12 +7476,6 @@
               }
             ],
             "material": "obsidian"
-          },
-          "unlock_drop": {
-            "id": "trail-marks",
-            "name": "Resin",
-            "amount": 21,
-            "icon": "assets/content/ui/unlock-resin.png"
           }
         },
         {
@@ -8370,13 +8036,7 @@
             ]
           },
           "background": "assets/content/fishing/backgrounds/00-tide-pool-shallows.png",
-          "area": "beach",
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 2,
-            "icon": "assets/content/ui/unlock-lures.png"
-          }
+          "area": "beach"
         },
         {
           "id": "dock-edge",
@@ -8386,7 +8046,7 @@
           "stamina": 1,
           "seconds": 4,
           "xp": 4,
-          "success": 90,
+          "success": 83,
           "rewards": {
             "xp": 4,
             "fish_min": 1,
@@ -8404,13 +8064,7 @@
             ]
           },
           "background": "assets/content/fishing/backgrounds/01-pond-dock.png",
-          "area": "pier",
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 2,
-            "icon": "assets/content/ui/unlock-lures.png"
-          }
+          "area": "pier"
         },
         {
           "id": "piling-line",
@@ -8420,7 +8074,7 @@
           "stamina": 1,
           "seconds": 4,
           "xp": 4,
-          "success": 86,
+          "success": 79,
           "rewards": {
             "xp": 4,
             "fish_min": 1,
@@ -8456,12 +8110,6 @@
               }
             ],
             "material": "stone"
-          },
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 3,
-            "icon": "assets/content/ui/unlock-lures.png"
           }
         },
         {
@@ -8472,7 +8120,7 @@
           "stamina": 1,
           "seconds": 4,
           "xp": 5,
-          "success": 84,
+          "success": 77,
           "rewards": {
             "xp": 5,
             "fish_min": 1,
@@ -8500,7 +8148,7 @@
           "stamina": 2,
           "seconds": 4,
           "xp": 19,
-          "success": 72,
+          "success": 65,
           "rewards": {
             "xp": 19,
             "fish_min": 2,
@@ -8518,13 +8166,7 @@
             ]
           },
           "background": "assets/content/fishing/backgrounds/02-river-bend.png",
-          "area": "river",
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 5,
-            "icon": "assets/content/ui/unlock-lures.png"
-          }
+          "area": "river"
         },
         {
           "id": "drain-gate",
@@ -8534,7 +8176,7 @@
           "stamina": 3,
           "seconds": 4,
           "xp": 24,
-          "success": 74,
+          "success": 67,
           "rewards": {
             "xp": 24,
             "fish_min": 1,
@@ -8570,12 +8212,6 @@
               }
             ],
             "material": "iron"
-          },
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 6,
-            "icon": "assets/content/ui/unlock-lures.png"
           }
         },
         {
@@ -8585,11 +8221,11 @@
           "unlock": 24,
           "sort_unlock": 24,
           "stamina": 3,
-          "seconds": 12,
-          "xp": 7,
+          "seconds": 11,
+          "xp": 6,
           "success": 68,
           "rewards": {
-            "xp": 7,
+            "xp": 6,
             "fish_min": 1,
             "fish_max": 3
           },
@@ -8607,8 +8243,8 @@
             }
           ],
           "xp_rewards": {
-            "fishing": 7,
-            "fight": 29
+            "fishing": 6,
+            "fight": 27
           },
           "combo_tags": [
             "user_requested",
@@ -8628,13 +8264,7 @@
             ]
           },
           "background": "assets/content/fishing/backgrounds/sewer-pipe-outlet.png",
-          "area": "sewers",
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 7,
-            "icon": "assets/content/ui/unlock-lures.png"
-          }
+          "area": "sewers"
         },
         {
           "id": "tunnel-pool",
@@ -8644,7 +8274,7 @@
           "stamina": 3,
           "seconds": 4,
           "xp": 33,
-          "success": 66,
+          "success": 59,
           "rewards": {
             "xp": 33,
             "fish_min": 1,
@@ -8662,13 +8292,7 @@
             ]
           },
           "background": "assets/content/fishing/backgrounds/sewer-pipe-outlet.png",
-          "area": "sewers",
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 7,
-            "icon": "assets/content/ui/unlock-lures.png"
-          }
+          "area": "sewers"
         },
         {
           "id": "reef-pot",
@@ -8678,7 +8302,7 @@
           "stamina": 2,
           "seconds": 4,
           "xp": 15,
-          "success": 78,
+          "success": 71,
           "rewards": {
             "xp": 15,
             "fish_min": 2,
@@ -8696,13 +8320,7 @@
             ]
           },
           "background": "assets/content/fishing/backgrounds/05-coral-reef-shallows.png",
-          "area": "reef",
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 8,
-            "icon": "assets/content/ui/unlock-lures.png"
-          }
+          "area": "reef"
         },
         {
           "id": "anchor-tiny-boat-dock",
@@ -8713,7 +8331,7 @@
           "stamina": 3,
           "seconds": 4,
           "xp": 24,
-          "success": 72,
+          "success": 65,
           "rewards": {
             "xp": 24,
             "fish_min": 2,
@@ -8753,13 +8371,7 @@
             ]
           },
           "background": "assets/content/fishing/backgrounds/01-pond-dock.png",
-          "area": "pier",
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 9,
-            "icon": "assets/content/ui/unlock-lures.png"
-          }
+          "area": "pier"
         },
         {
           "id": "ice-hole",
@@ -8769,7 +8381,7 @@
           "stamina": 3,
           "seconds": 4,
           "xp": 28,
-          "success": 70,
+          "success": 63,
           "rewards": {
             "xp": 28,
             "fish_min": 2,
@@ -8814,12 +8426,6 @@
               }
             ],
             "material": "bronze"
-          },
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 9,
-            "icon": "assets/content/ui/unlock-lures.png"
           }
         },
         {
@@ -8831,7 +8437,7 @@
           "stamina": 4,
           "seconds": 4,
           "xp": 42,
-          "success": 58,
+          "success": 51,
           "rewards": {
             "xp": 42,
             "fish_currency_min": 0.1,
@@ -8864,20 +8470,14 @@
           ],
           "art": "assets/content/combo/fishing/actions/fight-armored-catfish.png",
           "art_framing": {
-            "zoom": 1.2,
+            "zoom": 1.05,
             "focus": [
-              0.46,
-              0.455
+              0.505,
+              0.485
             ]
           },
           "background": "assets/content/fishing/backgrounds/05-coral-reef-shallows.png",
-          "area": "reef",
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 12,
-            "icon": "assets/content/ui/unlock-lures.png"
-          }
+          "area": "reef"
         },
         {
           "id": "reef-cage",
@@ -8887,7 +8487,7 @@
           "stamina": 4,
           "seconds": 4,
           "xp": 44,
-          "success": 66,
+          "success": 59,
           "rewards": {
             "xp": 44,
             "fish_min": 3,
@@ -8905,13 +8505,7 @@
             ]
           },
           "background": "assets/content/fishing/backgrounds/05-coral-reef-shallows.png",
-          "area": "reef",
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 12,
-            "icon": "assets/content/ui/unlock-lures.png"
-          }
+          "area": "reef"
         },
         {
           "id": "rowboat",
@@ -8921,7 +8515,7 @@
           "stamina": 4,
           "seconds": 4,
           "xp": 39,
-          "success": 68,
+          "success": 61,
           "rewards": {
             "xp": 39,
             "fish_min": 2,
@@ -8939,13 +8533,7 @@
             ]
           },
           "background": "assets/content/fishing/backgrounds/07-rowboat-offshore.png",
-          "area": "sea",
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 13,
-            "icon": "assets/content/ui/unlock-lures.png"
-          }
+          "area": "sea"
         },
         {
           "id": "open-water",
@@ -8955,7 +8543,7 @@
           "stamina": 4,
           "seconds": 4,
           "xp": 49,
-          "success": 62,
+          "success": 55,
           "rewards": {
             "xp": 49,
             "fish_min": 4,
@@ -9000,12 +8588,6 @@
               }
             ],
             "material": "gold"
-          },
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 14,
-            "icon": "assets/content/ui/unlock-lures.png"
           }
         },
         {
@@ -9017,7 +8599,7 @@
           "stamina": 5,
           "seconds": 4,
           "xp": 52,
-          "success": 54,
+          "success": 47,
           "rewards": {
             "xp": 52,
             "fish_currency_min": 0.1,
@@ -9057,13 +8639,7 @@
             ]
           },
           "background": "assets/content/combo/fishing/backgrounds/fight-a-shark.png",
-          "area": "sea",
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 15,
-            "icon": "assets/content/ui/unlock-lures.png"
-          }
+          "area": "sea"
         },
         {
           "id": "night-reef",
@@ -9073,7 +8649,7 @@
           "stamina": 5,
           "seconds": 4,
           "xp": 55,
-          "success": 60,
+          "success": 53,
           "rewards": {
             "xp": 55,
             "fish_min": 3,
@@ -9091,13 +8667,7 @@
             ]
           },
           "background": "assets/content/fishing/backgrounds/05-coral-reef-shallows.png",
-          "area": "reef",
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 15,
-            "icon": "assets/content/ui/unlock-lures.png"
-          }
+          "area": "reef"
         },
         {
           "id": "loot-a-pirate-ship",
@@ -9108,7 +8678,7 @@
           "stamina": 5,
           "seconds": 4,
           "xp": 36,
-          "success": 58,
+          "success": 51,
           "rewards": {
             "xp": 36,
             "fish_min": 2,
@@ -9148,13 +8718,7 @@
             ]
           },
           "background": "assets/content/combo/fishing/backgrounds/loot-a-pirate-ship.png",
-          "area": "sea",
-          "unlock_drop": {
-            "id": "coins",
-            "name": "Coins",
-            "amount": 16,
-            "icon": "assets/content/ui/unlock-coins.png"
-          }
+          "area": "sea"
         },
         {
           "id": "storm-ripple",
@@ -9164,7 +8728,7 @@
           "stamina": 5,
           "seconds": 4,
           "xp": 61,
-          "success": 52,
+          "success": 45,
           "rewards": {
             "xp": 61,
             "fish_min": 1,
@@ -9182,13 +8746,7 @@
             ]
           },
           "background": "assets/content/fishing/backgrounds/10-storm-ocean.png",
-          "area": "stormy_sea",
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 17,
-            "icon": "assets/content/ui/unlock-lures.png"
-          }
+          "area": "stormy_sea"
         },
         {
           "id": "chum-line",
@@ -9198,7 +8756,7 @@
           "stamina": 6,
           "seconds": 4,
           "xp": 73,
-          "success": 54,
+          "success": 47,
           "rewards": {
             "xp": 73,
             "fish_min": 2,
@@ -9243,12 +8801,6 @@
               }
             ],
             "material": "platinum"
-          },
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 18,
-            "icon": "assets/content/ui/unlock-lures.png"
           }
         },
         {
@@ -9259,7 +8811,7 @@
           "stamina": 6,
           "seconds": 4,
           "xp": 85,
-          "success": 47,
+          "success": 40,
           "rewards": {
             "xp": 85,
             "fish_min": 1,
@@ -9277,13 +8829,7 @@
             ]
           },
           "background": "assets/content/fishing/backgrounds/05-coral-reef-shallows.png",
-          "area": "reef",
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 19,
-            "icon": "assets/content/ui/unlock-lures.png"
-          }
+          "area": "reef"
         },
         {
           "id": "storm-line",
@@ -9293,7 +8839,7 @@
           "stamina": 6,
           "seconds": 4,
           "xp": 79,
-          "success": 49,
+          "success": 42,
           "rewards": {
             "xp": 79,
             "fish_min": 1,
@@ -9311,13 +8857,7 @@
             ]
           },
           "background": "assets/content/fishing/backgrounds/10-storm-ocean.png",
-          "area": "stormy_sea",
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 20,
-            "icon": "assets/content/ui/unlock-lures.png"
-          }
+          "area": "stormy_sea"
         },
         {
           "id": "wreck-drop",
@@ -9327,7 +8867,7 @@
           "stamina": 7,
           "seconds": 4,
           "xp": 92,
-          "success": 45,
+          "success": 38,
           "rewards": {
             "xp": 92,
             "fish_min": 3,
@@ -9345,13 +8885,7 @@
             ]
           },
           "background": "assets/content/fishing/backgrounds/09-deep-sea-abyss.png",
-          "area": "deep_sea",
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 21,
-            "icon": "assets/content/ui/unlock-lures.png"
-          }
+          "area": "deep_sea"
         },
         {
           "id": "abyss",
@@ -9361,7 +8895,7 @@
           "stamina": 7,
           "seconds": 4,
           "xp": 98,
-          "success": 42,
+          "success": 35,
           "rewards": {
             "xp": 98,
             "fish_min": 1,
@@ -9379,13 +8913,7 @@
             ]
           },
           "background": "assets/content/fishing/backgrounds/09-deep-sea-abyss.png",
-          "area": "deep_sea",
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 22,
-            "icon": "assets/content/ui/unlock-lures.png"
-          }
+          "area": "deep_sea"
         },
         {
           "id": "deep-trench",
@@ -9395,7 +8923,7 @@
           "stamina": 7,
           "seconds": 4,
           "xp": 105,
-          "success": 39,
+          "success": 35,
           "rewards": {
             "xp": 105,
             "fish_min": 4,
@@ -9449,12 +8977,6 @@
               }
             ],
             "material": "obsidian"
-          },
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 23,
-            "icon": "assets/content/ui/unlock-lures.png"
           }
         },
         {
@@ -9465,7 +8987,7 @@
           "stamina": 5,
           "seconds": 4,
           "xp": 70,
-          "success": 74,
+          "success": 67,
           "rewards": {
             "xp": 70,
             "fish_min": 45,
@@ -9484,13 +9006,7 @@
           },
           "background": "assets/content/fishing/backgrounds/11-cosmic-dream-sea.png",
           "area": "space",
-          "archetype": "steady",
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 23,
-            "icon": "assets/content/ui/unlock-lures.png"
-          }
+          "archetype": "steady"
         },
         {
           "id": "reflection",
@@ -9500,7 +9016,7 @@
           "stamina": 8,
           "seconds": 4,
           "xp": 110,
-          "success": 56,
+          "success": 45,
           "rewards": {
             "xp": 110,
             "fish_min": 70,
@@ -9518,13 +9034,7 @@
             ]
           },
           "background": "assets/content/fishing/backgrounds/11-cosmic-dream-sea.png",
-          "area": "space",
-          "unlock_drop": {
-            "id": "lures",
-            "name": "Lures",
-            "amount": 24,
-            "icon": "assets/content/ui/unlock-lures.png"
-          }
+          "area": "space"
         }
       ],
       "areas": [
@@ -9592,9 +9102,15 @@
     }
   ],
   "seasonal_events": {
+    "christmas-2026": {
+      "enabled": true,
+      "first_day": 20261213,
+      "last_day": 20261227
+    },
     "halloween-2026": {
       "enabled": true,
-      "ends_at_unix": 0,
+      "first_day": 20261031,
+      "last_day": 20261031,
       "launch_greeting": {
         "enabled": true,
         "ends_before_local_date": "2026-11-01",

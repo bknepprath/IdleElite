@@ -95,7 +95,7 @@ func layout_controls() -> void:
 	shooter_button.visible=shooter_button.position.x+shooter_button.size.x>24
 
 func _process(delta: float) -> void:
-	if not is_visible_in_tree(): return
+	if not is_visible_in_tree() or not get_global_rect().intersects(get_viewport_rect()): return
 	var runtime=host._slingshot_range_runtime()
 	update_flag(delta,runtime.best_distance)
 	var desired:=0.0

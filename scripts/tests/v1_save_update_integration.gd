@@ -20,7 +20,7 @@ func _run() -> void:
 	var fixture := _v1_fixture()
 	_expect(SaveRuntime.write_text(SaveRuntime.SAVE_PATH, JSON.stringify(fixture)), "The flat v1 update fixture must be writable.")
 	if not failures.is_empty():
-		_finish(null)
+		await _finish(null)
 		return
 
 	var game := MAIN_SCENE.instantiate()
@@ -47,7 +47,7 @@ func _run() -> void:
 	_check_resaved_payload()
 	if bool(game.get("save_restore_complete")):
 		_check_cloud_restore(game)
-	_finish(game)
+	await _finish(game)
 
 
 func _check_cloud_restore(game: Node) -> void:
@@ -215,8 +215,19 @@ func _expect(condition: bool, message: String) -> void:
 
 
 func _finish(game: Node) -> void:
-	if game != null and is_instance_valid(game):
+	if is_instance_valid(game):
+		# Let deferred startup requests and audio playback settle before teardown.
+		await create_timer(0.4).timeout
+		var adjacent = game._skill_swipe_activity_surface()._adjacent_pages()
+		adjacent.schedule_build()
+		await game._app_lifecycle_runtime().shutdown()
+		_expect(not adjacent.enabled(), "Shutdown must disable neighbouring skill pages.")
+		var token: int = adjacent.build_token
+		adjacent.schedule_build()
+		await create_timer(0.2).timeout
+		_expect(adjacent.build_token == token, "Late refreshes must not restart page construction during shutdown.")
 		game.queue_free()
+		await process_frame
 	_cleanup_save_family()
 	OS.set_environment("IDLE_ELITE_HEADLESS_BOOT_SMOKE", "0")
 	if failures.is_empty():

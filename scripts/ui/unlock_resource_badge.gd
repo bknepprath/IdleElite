@@ -37,14 +37,11 @@ func setup(host_ref, skill_id: String, action: Dictionary) -> void:
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	icon.size = Vector2(86, 86)
 	add_child(icon)
-	host._project_runtime().resource_sent.connect(_on_resource_sent)
-	host._project_runtime().availability_changed.connect(_sync_availability)
 
 func _ready() -> void:
 	get_parent().resized.connect(_position_badge)
 	_position_badge()
 	_sync_availability()
-	host._project_runtime().queue_availability_refresh()
 
 func _position_badge() -> void:
 	if get_parent() == null: return
@@ -62,11 +59,10 @@ func accepts_tap_at(global_point: Vector2) -> bool:
 # A tap says which locked activity this resource is filling. A second tap soon
 # after goes to it.
 func open_target() -> void:
-	var runtime = host._project_runtime()
-	runtime.open_target(str(drop.id), self, runtime.second_tap("badge:%s:%s" % [source_key, str(drop.id)]))
+	pass
 
 func _sync_availability() -> void:
-	_show_needed(host._project_runtime().needed_resources.has(str(drop.id)))
+	_show_needed(false)
 
 # Shows the badge while what it stands for is still needed, and fades it otherwise.
 func _show_needed(next_needed: bool) -> void:

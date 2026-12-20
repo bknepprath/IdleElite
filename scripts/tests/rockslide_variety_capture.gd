@@ -1,4 +1,4 @@
-extends "res://scripts/tests/action_art_oct22.gd"
+extends "res://scripts/tests/rockslide_capture.gd"
 
 func raw_capture(label: String) -> void:
 	await RenderingServer.frame_post_draw
@@ -49,7 +49,7 @@ func audit_action_art() -> void:
 	runtime.reset()
 	runtime.upgrades.speed=2
 	stage.refresh_controls()
-	await click(stage.resource_buttons[1].get_global_rect().get_center(),true)
+	await inspect_upgrade(stage.buttons[1])
 	check(stage.resource_name_label.text=="Wooden Parts","Later Speed levels require crafted resources instead of only Softwood")
 	await raw_capture("speed-crafted-resource-cost")
 	await click(card.pop.get_global_rect().position+Vector2(470,320),true)

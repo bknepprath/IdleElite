@@ -52,6 +52,11 @@ class FakeHost:
 	var boot_detail_render_in_progress := false
 	var module_ui_animating_collapse_key := ""
 	var current_screen := ""
+	var action_cards := {}
+	var fishing_ui = preload("res://scripts/fishing/ui_surface.gd").new(self)
+
+	func _fishing_ui_surface():
+		return fishing_ui
 	var boot_warmup_runtime := FakeBootWarmupRuntime.new()
 	var action_stop_hold := FakeActionStopHold.new()
 	var hub_surface := FakeHubSurface.new()
@@ -132,10 +137,25 @@ func _run() -> void:
 	runtime._process_battery_governor()
 	_expect(Engine.max_fps == 30, "Expected governor to return to idle after swipe work ended.")
 
+	host.current_screen = "skill"
+	var method := {"active_camera_zoom":2.35, "active_camera_was_running":true}
+	var area := {"is_fishing_area":true, "method_slots":{"rod":method}}
+	for card in [method, area]:
+		host.action_cards = {"fishing":card}
+		method.active_camera_returning = false
+		runtime.battery_governor_last_activity_msec = Time.get_ticks_msec() - 100000
+		runtime._process_battery_governor()
+		_expect(Engine.max_fps == 30 and OS.low_processor_usage_mode, "A running rod should settle into the mobile idle cap.")
+		_expect(runtime._skill_detail_has_fishing_camera_returning(), "UI must still notice a pending return when the rod stops.")
+		method.active_camera_returning = true
+		runtime._process_battery_governor()
+		_expect(Engine.max_fps == 60 and not OS.low_processor_usage_mode, "Camera return must animate at full speed.")
+
 	OS.set_environment("IDLE_ELITE_FORCE_MOBILE_BATTERY_GOVERNOR", "0")
 	Engine.max_fps = previous_fps
 	OS.low_processor_usage_mode = previous_low_processor
 	OS.low_processor_usage_mode_sleep_usec = previous_sleep_usec
+	host.free()
 	_finish()
 
 

@@ -28,9 +28,6 @@ func _run() -> void:
 	var tall_barrier := OS.get_environment("IDLE_ELITE_TALL_BARRIER_TEST") == "1"
 	var owner := "fight" if tall_barrier else "build"
 	var target_id := "tackle-water-trough" if tall_barrier else "repair-small-shack"
-	var source_skill := "fight" if tall_barrier else "woodcutting"
-	var source_id := "kick-mud-off-boot" if tall_barrier else "split-firewood"
-	var resource_id := "grit" if tall_barrier else "plans"
 	var target_level := 22 if tall_barrier else 5
 	var target_key := owner + ":" + target_id
 	for skill in game.skills:
@@ -39,7 +36,6 @@ func _run() -> void:
 		for action in game.actions_by_skill[skill]:
 			if int(action.unlock) <= target_level: game._activity_unlock_runtime()._mark_action_manually_unlocked(skill, str(action.id))
 	for dimensions in [Vector2i(1920,1080), Vector2i(1080,1920)]:
-		game.stamina[source_skill] = 30.0
 		root.size = dimensions
 		game._project_runtime().clear()
 		if tall_barrier:
@@ -47,10 +43,8 @@ func _run() -> void:
 				var work := {}
 				for step in definition.project.steps: work[str(step.id)] = int(step.target)
 				game._project_runtime().work[str(definition.project.id)] = work
-			# Four short of the seal's target. The number was 46 of 50 until the seal
-			# requirements were tripled on October 15; 46 of 150 never completes here.
-			var trough: Dictionary = game._project_runtime().work["fight-tackle-water-trough"]
-			trough["step-1"] = int(trough["step-1"]) - 4
+		var projects = game._project_runtime()
+		projects.work[owner + "-" + target_id] = {projects.CREDIT: projects.FULL - 1}
 		game.desktop_layout.rotate_slots("fight" if tall_barrier else "thieving")
 		game.selected_skill_id = owner
 		await game._navigation_shell()._render_screen()
@@ -61,26 +55,17 @@ func _run() -> void:
 		var panel = await show_project(owner, owner + "-" + target_id)
 		check(is_instance_valid(panel), "Project is visible before completion")
 		if not is_instance_valid(panel): continue
-		# Reach the source using the actual blocker control, then return to watch completion.
-		# A double tap goes to an item's source; the Fighting seal has none and stays here.
-		await double_click(panel.blockers[resource_id].get_global_rect().get_center())
-		await wait_layout()
-		await game._skill_detail_surface()._scroll_to_activity_card(source_id, true, true)
-		await settle(0.6)
-		var source: Dictionary = game.action_cards.get(source_skill + ":" + source_id, {})
-		check(not source.is_empty(), "Blocker opens its production source")
-		await click(source.button.get_global_rect().get_center())
-		check(game.running_action_id == source_id, "Actual source click starts training")
-		if not game.desktop_layout.enabled():
-			game._navigation_shell()._select_skill(owner)
-			await settle(0.6)
-		panel = await show_project(owner, owner + "-" + target_id)
+		await click_without_settle(panel.tap.get_global_rect().get_center())
+		check(projects.active_id == owner + "-" + target_id, "Barrier tap starts work")
 		var slot: Control = panel.get_parent()
 		var slot_id := slot.get_instance_id()
 		var original_y := slot.get_global_rect().position.y
 		var neighbours := {}
 		for child in slot.get_parent().get_children():
 			if child is Control and child != slot and child.is_visible_in_tree() and child.get_global_rect().intersects(Rect2(Vector2.ZERO, game.size)):
+				# The footer and its spacer must move down when the newly revealed
+				# row is inserted. Only existing activity and tier rows stay fixed.
+				if child.name in ["PageSwitchModule", "DetailActionsBottomSpacer"]: continue
 				neighbours[child.get_instance_id()] = child.get_global_rect()
 		var tag := ("unlock-tall-stability-" if tall_barrier else "unlock-stability-") + str(dimensions.x)
 		await capture_responsive(tag + "-before")
@@ -90,12 +75,13 @@ func _run() -> void:
 		var transparent_slot_frames := 0
 		var neighbour_changes := 0
 		var empty_content_frames := 0
-		var fade_frames := 0
-		var fade_reversals := 0
-		var last_cover_alpha := 1.0
+		var fall_frames := 0
+		var replayed_frames := 0
+		var first_effect := 0
+		var last_age := 0.0
 		var started := Time.get_ticks_msec()
 		var transition_saved := false
-		var completed_at := 0
+		var after_hit := 0.0
 		while Time.get_ticks_msec() - started < 15000:
 			await process_frame
 			await RenderingServer.frame_post_draw
@@ -111,37 +97,46 @@ func _run() -> void:
 				last_y = y
 				if slot.modulate.a < 0.99: transparent_slot_frames += 1
 			var activity_mounted: bool = game.action_cards.has(target_key)
+			var debris = _live_debris()
+			if is_instance_valid(debris):
+				fall_frames += 1
+				if first_effect == 0: first_effect = debris.get_instance_id()
+				if first_effect != debris.get_instance_id() or debris.elapsed < last_age:
+					replayed_frames += 1
+				last_age = debris.elapsed
+				if not transition_saved and debris.elapsed >= 0.2:
+					root.get_texture().get_image().save_png("res://.codex-tmp/desktop-responsive/" + tag + "-transition.png")
+					transition_saved = true
 			if is_instance_valid(panel):
-				var cover_alpha: float = panel.card_root.modulate.a
-				if not activity_mounted and cover_alpha < 0.99: empty_content_frames += 1
-				if cover_alpha > last_cover_alpha + 0.001: fade_reversals += 1
-				last_cover_alpha = cover_alpha
-				if cover_alpha > 0.01 and cover_alpha < 0.99:
-					fade_frames += 1
-					check(activity_mounted, "Activity is mounted before cover starts fading")
-					# Resource refreshes during the handoff must not restart its animation.
-					panel.sync()
-					if not transition_saved and cover_alpha < 0.65:
-						root.get_texture().get_image().save_png("res://.codex-tmp/desktop-responsive/" + tag + "-transition.png")
-						transition_saved = true
+				if not activity_mounted and (not panel.is_visible_in_tree() or not panel.fracture.cover.visible):
+					empty_content_frames += 1
+				if panel.reveal_started: panel.sync()
 			elif not activity_mounted:
 				empty_content_frames += 1
-			if completed_at == 0 and game._project_runtime().complete(game._action_data(owner, target_id)):
-				completed_at = Time.get_ticks_msec()
-			if completed_at > 0 and Time.get_ticks_msec() - completed_at > 1800: break
-		game._action_runtime()._stop_running_action(source_skill,source_id)
+			# A PNG write can take longer than the real-time duration of the effect.
+			if game._project_runtime().complete(game._action_data(owner, target_id)):
+				after_hit += game.get_process_delta_time()
+				if after_hit >= 1.8: break
+		projects.pause_barrier()
 		await capture_responsive(tag + "-settled")
-		check(transition_saved, "Actual training completes blocker")
+		check(transition_saved, "Direct work completes barrier")
 		check(empty_content_frames == 0, "Cover stays opaque until real activity is ready")
-		check(fade_frames >= 2, "Cover transitions over multiple rendered frames")
-		check(fade_reversals == 0, "Refreshes cannot replay the cover fade")
+		check(fall_frames >= 2, "Fragments fall over multiple rendered frames")
+		check(replayed_frames == 0 and not is_instance_valid(_live_debris()), "Refreshes cannot replay or retain the debris")
 		check(not is_instance_valid(panel), "Outgoing cover is removed after the handoff")
 		check(lost_slot_frames == 0, "Barrier replacement keeps the existing layout slot")
 		check(transparent_slot_frames == 0, "Existing slot never fades out and re-enters")
 		check(max_jump <= 1.0, "Completion does not move the watched slot")
 		check(neighbour_changes == 0, "Existing neighbouring rows remain visible and stationary")
+		if is_instance_valid(slot):
+			var edge := slot.get_global_rect().end.y
+			for child in slot.get_parent().get_children():
+				if not child is Control or child.get_index() <= slot.get_index() or not child.is_visible_in_tree(): continue
+				if child.name in ["PageSwitchModule", "DetailActionsBottomSpacer"]:
+					check(child.get_global_rect().position.y >= edge - 1.0, "Footer clears the revealed activities")
+				edge = maxf(edge, child.get_global_rect().end.y)
 		check(game.action_cards.has(target_key), "Activity replaces barrier")
-		print("UNLOCK_LAYOUT ", JSON.stringify({"size":str(dimensions),"slot_id":slot_id,"lost_slot_frames":lost_slot_frames,"transparent_slot_frames":transparent_slot_frames,"max_jump":max_jump,"neighbour_changes":neighbour_changes,"empty_content_frames":empty_content_frames,"fade_frames":fade_frames,"fade_reversals":fade_reversals}))
+		print("UNLOCK_LAYOUT ", JSON.stringify({"size":str(dimensions),"slot_id":slot_id,"lost_slot_frames":lost_slot_frames,"transparent_slot_frames":transparent_slot_frames,"max_jump":max_jump,"neighbour_changes":neighbour_changes,"empty_content_frames":empty_content_frames,"fall_frames":fall_frames,"replayed_frames":replayed_frames}))
 	root.size = Vector2i(1920,1080)
 	await settle(1.0)
 	var desktop = game.desktop_layout

@@ -25,8 +25,7 @@ func _init(host_node) -> void:
 
 func cancel_transients_for_navigation() -> void:
 	for raw_card in host.action_cards.values():
-		if typeof(raw_card) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_card) != TYPE_DICTIONARY: continue
 		var card = raw_card as Dictionary
 		host._app_lifecycle_runtime()._kill_card_tween(card, "preview_fade_tween")
 		host._activity_unlock_runtime()._finalize_manual_activity_unlock_for_card(card)
@@ -71,8 +70,7 @@ func clear_preview_reveal_guards() -> void:
 
 
 func prestage_preview_card(action_id: String, delay = 0.12) -> void:
-	if host.current_screen != "skill" or action_id.is_empty():
-		return
+	if host.current_screen != "skill" or action_id.is_empty(): return
 	if host._fishing_rework_active_for_skill(host.selected_skill_id):
 		if preview_after_ceremony_id == action_id:
 			if not host._fishing_ui_surface().fishing_unlock_preview_fade_marker_ids.has(action_id):
@@ -81,40 +79,31 @@ func prestage_preview_card(action_id: String, delay = 0.12) -> void:
 		return
 	if delay > 0.0:
 		await host.get_tree().create_timer(delay).timeout
-	if host.current_screen != "skill":
-		return
-	if preview_after_ceremony_id != action_id:
-		return
+	if host.current_screen != "skill": return
+	if preview_after_ceremony_id != action_id: return
 	activity_preview_card_for_action_id(action_id, true)
 
 
 func stage_preview_once(action_id: String, card: Dictionary, collapse_height = true) -> bool:
-	if action_id.is_empty() or card.is_empty():
-		return false
-	if bool(preview_staged_action_ids.get(action_id, false)):
-		return false
+	if action_id.is_empty() or card.is_empty(): return false
+	if bool(preview_staged_action_ids.get(action_id, false)): return false
 	preview_staged_action_ids[action_id] = true
 	stage_preview_enter(card, collapse_height)
 	return true
 
 
 func claim_preview_play(action_id: String) -> bool:
-	if action_id.is_empty():
-		return true
-	if bool(preview_played_action_ids.get(action_id, false)):
-		return false
+	if action_id.is_empty(): return true
+	if bool(preview_played_action_ids.get(action_id, false)): return false
 	preview_played_action_ids[action_id] = true
 	return true
 
 
 func apply_pending_readiness() -> void:
-	if host._activity_unlock_runtime().pending_readiness_pages().is_empty():
-		return
+	if host._activity_unlock_runtime().pending_readiness_pages().is_empty(): return
 	var pending_entry = host._activity_unlock_runtime().pending_readiness_for_skill(host.selected_skill_id)
-	if pending_entry.is_empty():
-		return
-	if bool(pending_entry.get("applied", false)):
-		return
+	if pending_entry.is_empty(): return
+	if bool(pending_entry.get("applied", false)): return
 	var readiness_action_ids = host._activity_unlock_runtime().pending_readiness_action_ids(host.selected_skill_id)
 	host._onboarding_runtime()._release_onboarding_first_module_centering_for_level_two_unlock(host.selected_skill_id, readiness_action_ids)
 	for raw_action_id in readiness_action_ids:
@@ -126,11 +115,9 @@ func apply_pending_readiness() -> void:
 			card = raw_card
 		elif host._fishing_rework_active_for_skill(host.selected_skill_id):
 			card = host._fishing_ui_surface()._fishing_method_card_for_action(host.selected_skill_id, action_id)
-		if card.is_empty():
-			continue
+		if card.is_empty(): continue
 		var action = host._action_data(host.selected_skill_id, action_id)
-		if action.is_empty():
-			continue
+		if action.is_empty(): continue
 		var action_unlocked: bool = bool(host._activity_unlock_runtime()._is_action_unlocked(host.selected_skill_id, action))
 		if action_unlocked:
 			host._activity_unlock_runtime().clear_pending_readiness_action(host.selected_skill_id, action_id)
@@ -144,7 +131,7 @@ func apply_pending_readiness() -> void:
 		if bool(card.get("passive", false)):
 			host._passive_firepit_surface()._update_passive_card_static_state(card, host.selected_skill_id, action, action_unlocked)
 		elif not bool(card.get("is_fishing_method", false)):
-			host._skill_swipe_activity_surface()._update_action_card_static_state(card, host.selected_skill_id, action, action_unlocked)
+			host.activity_card_surface._update_action_card_static_state(card, host.selected_skill_id, action, action_unlocked)
 		else:
 			card["unlock_ceremony_pending"] = false
 			card["unlock_ready_pending"] = true
@@ -191,7 +178,7 @@ func play_ceremony(card: Dictionary, lock_rig: Control = null) -> void:
 		_play_tutorial_level_two_fast_unlock_ceremony(card, group, overlay_root, shade, button)
 		return
 	if overlay_root == null or group == null:
-		if root != null and is_instance_valid(root):
+		if is_instance_valid(root):
 			root.z_index = int(card.get("unlock_ceremony_original_z_index", 0))
 			root.clip_contents = bool(card.get("unlock_ceremony_original_clip", false))
 		card.erase("unlock_ceremony_original_z_index")
@@ -218,28 +205,27 @@ func _tutorial_level_two_unlock_should_use_fast_reveal(skill_id: String, action_
 
 
 func _play_tutorial_level_two_fast_unlock_ceremony(card: Dictionary, group: Control, overlay_root: Control, shade: CanvasItem, button: Button) -> void:
-	if button != null and is_instance_valid(button):
+	if is_instance_valid(button):
 		button.disabled = true
-	if overlay_root != null and is_instance_valid(overlay_root):
+	if is_instance_valid(overlay_root):
 		overlay_root.visible = true
 		overlay_root.modulate = Color.WHITE
-	if group != null and is_instance_valid(group):
+	if is_instance_valid(group):
 		group.visible = true
 		group.modulate = Color.WHITE
-	if shade != null and is_instance_valid(shade):
+	if is_instance_valid(shade):
 		shade.visible = true
 		shade.modulate = Color(1, 1, 1, 0.50)
 	var fade_duration = host._skill_detail_surface().DETAIL_LAZY_FADE_IN_SECONDS
 	var tween = host.create_tween()
 	tween.set_parallel(true)
-	if group != null and is_instance_valid(group):
+	if is_instance_valid(group):
 		tween.tween_property(group, "modulate:a", 0.0, fade_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	if shade != null and is_instance_valid(shade):
+	if is_instance_valid(shade):
 		tween.tween_property(shade, "modulate:a", 0.0, fade_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tween.set_parallel(false)
 	await host.get_tree().create_timer(fade_duration).timeout
-	if bool(card.get("unlock_ceremony_finalized", false)):
-		return
+	if bool(card.get("unlock_ceremony_finalized", false)): return
 	finish_ceremony_safe(card, overlay_root, shade, button, true)
 	await run_post_ceremony_preview(card)
 	if bool(card.get("desktop_auto_unlock", false)): return
@@ -253,10 +239,10 @@ func start_ceremony_motion(card: Dictionary) -> void:
 	var overlay_root = host._app_lifecycle_runtime().valid_control_ref(card.get("unlock_ceremony_overlay_root"))
 	var shade = host._app_lifecycle_runtime().valid_canvas_item_ref(ActivityCardStyles.ensure_activity_card_shade(card, 0.50))
 	var button = host._app_lifecycle_runtime().valid_button_ref(card.get("button"))
-	if group == null or not is_instance_valid(group):
+	if not is_instance_valid(group):
 		var overlay = card.get("lock_overlay", {}) as Dictionary
 		group = host._app_lifecycle_runtime().valid_control_ref(overlay.get("group"))
-	if overlay_root == null or not is_instance_valid(overlay_root):
+	if not is_instance_valid(overlay_root):
 		var overlay = card.get("lock_overlay", {}) as Dictionary
 		overlay_root = host._app_lifecycle_runtime().valid_control_ref(overlay.get("root"))
 	_start_ceremony_motion_after_delay(
@@ -270,8 +256,7 @@ func start_ceremony_motion(card: Dictionary) -> void:
 
 func _start_ceremony_motion_after_delay(card: Dictionary, group_ref: WeakRef, overlay_root_ref: WeakRef, shade_ref: WeakRef, button_ref: WeakRef) -> void:
 	await host.get_tree().create_timer(MOTION_START_DELAY).timeout
-	if bool(card.get("unlock_ceremony_finalized", false)):
-		return
+	if bool(card.get("unlock_ceremony_finalized", false)): return
 	var group = host._app_lifecycle_runtime().valid_control_ref(host._app_lifecycle_runtime().weak_ref_value(group_ref))
 	var overlay_root = host._app_lifecycle_runtime().valid_control_ref(host._app_lifecycle_runtime().weak_ref_value(overlay_root_ref))
 	var shade = host._app_lifecycle_runtime().valid_canvas_item_ref(host._app_lifecycle_runtime().weak_ref_value(shade_ref))
@@ -279,16 +264,16 @@ func _start_ceremony_motion_after_delay(card: Dictionary, group_ref: WeakRef, ov
 	if host.current_screen != "skill":
 		finish_ceremony_safe(card, overlay_root, shade, button, false)
 		return
-	if group == null or not is_instance_valid(group) or group.is_queued_for_deletion():
+	if not is_instance_valid(group) or group.is_queued_for_deletion():
 		var overlay = card.get("lock_overlay", {}) as Dictionary
 		group = host._app_lifecycle_runtime().valid_control_ref(overlay.get("group"))
-	if group == null or not is_instance_valid(group) or group.is_queued_for_deletion():
+	if not is_instance_valid(group) or group.is_queued_for_deletion():
 		finish_ceremony_safe(card, overlay_root, shade, button, true)
 		return
-	if overlay_root == null or not is_instance_valid(overlay_root):
+	if not is_instance_valid(overlay_root):
 		var overlay = card.get("lock_overlay", {}) as Dictionary
 		overlay_root = host._app_lifecycle_runtime().valid_control_ref(overlay.get("root"))
-	if overlay_root != null and is_instance_valid(overlay_root):
+	if is_instance_valid(overlay_root):
 		overlay_root.visible = true
 		overlay_root.modulate = Color.WHITE
 	group.modulate = Color.WHITE
@@ -321,22 +306,20 @@ func _start_ceremony_motion_after_delay(card: Dictionary, group_ref: WeakRef, ov
 		await host.get_tree().create_timer(ActivityLockRig.UNLOCK_DROP_SECONDS + 0.05).timeout
 	else:
 		host._audio_director()._play_chain_fall_sfx_sequence(group)
-	if bool(card.get("unlock_ceremony_finalized", false)):
-		return
+	if bool(card.get("unlock_ceremony_finalized", false)): return
 	group = host._app_lifecycle_runtime().valid_control_ref(host._app_lifecycle_runtime().weak_ref_value(group_ref))
 	if group == null or group.is_queued_for_deletion():
 		finish_ceremony_safe(card, overlay_root, shade, button, true)
 		return
 	shade = host._app_lifecycle_runtime().valid_canvas_item_ref(host._app_lifecycle_runtime().weak_ref_value(shade_ref))
-	if shade != null and is_instance_valid(shade):
+	if is_instance_valid(shade):
 		shade.visible = true
 	var fade_tween = host.create_tween()
 	fade_tween.tween_property(group, "modulate:a", 0.0, CHAIN_FADE_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	if shade != null and is_instance_valid(shade):
+	if is_instance_valid(shade):
 		fade_tween.parallel().tween_property(shade, "modulate:a", 0.0, CHAIN_FADE_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	await host.get_tree().create_timer(CHAIN_FADE_SECONDS + 0.05).timeout
-	if bool(card.get("unlock_ceremony_finalized", false)):
-		return
+	if bool(card.get("unlock_ceremony_finalized", false)): return
 	finish_ceremony_safe(card, overlay_root, shade, button, true)
 	await run_post_ceremony_preview(card)
 	if bool(card.get("desktop_auto_unlock", false)): return
@@ -347,33 +330,23 @@ func _start_ceremony_motion_after_delay(card: Dictionary, group_ref: WeakRef, ov
 
 func run_post_ceremony_preview(card: Dictionary):
 	if bool(card.get("desktop_auto_unlock", false)): return
-	if host.current_screen != "skill":
-		return
-	if bool(card.get("unlock_ceremony_finalized", false)) == false:
-		return
-	if not heist_preview_after_ceremony_id.is_empty():
-		return
-	if preview_after_ceremony_id.is_empty():
-		return
-	if play_next_locked_preview_fade():
-		return
+	if host.current_screen != "skill": return
+	if bool(card.get("unlock_ceremony_finalized", false)) == false: return
+	if not heist_preview_after_ceremony_id.is_empty(): return
+	if preview_after_ceremony_id.is_empty(): return
+	if play_next_locked_preview_fade(): return
 	var preview_id = preview_after_ceremony_id
-	if preview_id.is_empty():
-		return
+	if preview_id.is_empty(): return
 	var preview_card = activity_preview_card_for_action_id(preview_id, true)
-	if preview_card.is_empty():
-		return
-	if not bool(preview_card.get("unlock_next_preview_pending", false)):
-		return
+	if preview_card.is_empty(): return
+	if not bool(preview_card.get("unlock_next_preview_pending", false)): return
 	preview_card.erase("unlock_next_preview_pending")
-	if not claim_preview_play(preview_id):
-		return
-	host._skill_swipe_activity_surface()._play_activity_preview_fade_in(preview_card)
+	if not claim_preview_play(preview_id): return
+	host.activity_card_feedback._play_activity_preview_fade_in(preview_card)
 
 
 func finish_ceremony_safe(card: Dictionary, overlay_root_value: Variant, shade_value: Variant, button_value: Variant, refresh_detail: bool) -> void:
-	if card.is_empty():
-		return
+	if card.is_empty(): return
 	var overlay_root = host._app_lifecycle_runtime().valid_control_ref(overlay_root_value)
 	if overlay_root == null:
 		var overlay = card.get("lock_overlay", {}) as Dictionary
@@ -388,8 +361,7 @@ func finish_ceremony_safe(card: Dictionary, overlay_root_value: Variant, shade_v
 
 
 func finish_ceremony(card: Dictionary, overlay_root: Control, shade: CanvasItem, button: Button, refresh_detail: bool) -> void:
-	if bool(card.get("unlock_ceremony_finalized", false)):
-		return
+	if bool(card.get("unlock_ceremony_finalized", false)): return
 	var pending_skill_id = str(card.get("manual_unlock_pending_skill_id", card.get("skill_id", host.selected_skill_id)))
 	var pending_action_id = str(card.get("manual_unlock_pending_action_id", card.get("action_id", "")))
 	if pending_action_id.is_empty():
@@ -412,16 +384,16 @@ func finish_ceremony(card: Dictionary, overlay_root: Control, shade: CanvasItem,
 		root.clip_contents = bool(card.get("unlock_ceremony_original_clip", false))
 	card.erase("unlock_ceremony_original_z_index")
 	card.erase("unlock_ceremony_original_clip")
-	if overlay_root != null and is_instance_valid(overlay_root):
+	if is_instance_valid(overlay_root):
 		overlay_root.visible = false
 	var overlay = card.get("lock_overlay", {}) as Dictionary
 	if not overlay.is_empty():
 		host._skill_detail_surface()._set_activity_lock_overlay_active(overlay, false)
-	if shade != null and is_instance_valid(shade):
+	if is_instance_valid(shade):
 		shade.visible = false
 		shade.modulate = Color.WHITE
 	card["unlock_ceremony_active"] = false
-	if button != null and is_instance_valid(button):
+	if is_instance_valid(button):
 		button.disabled = false
 	ceremony_count = maxi(0, ceremony_count - 1)
 	call_deferred("finish_card_static_state_deferred", card)
@@ -434,11 +406,9 @@ func finish_ceremony(card: Dictionary, overlay_root: Control, shade: CanvasItem,
 
 func finish_card_static_state_deferred(card: Dictionary) -> void:
 	await host.get_tree().process_frame
-	if card.is_empty():
-		return
+	if card.is_empty(): return
 	var root = host._app_lifecycle_runtime().valid_control_ref(card.get("root"))
-	if root == null or root.is_queued_for_deletion():
-		return
+	if root == null or root.is_queued_for_deletion(): return
 	var skill_id = str(card.get("skill_id", host.selected_skill_id))
 	var action = card.get("action", {}) as Dictionary
 	if action.is_empty() and not skill_id.is_empty():
@@ -447,22 +417,19 @@ func finish_card_static_state_deferred(card: Dictionary) -> void:
 			action_id = str((card.get("action", {}) as Dictionary).get("id", ""))
 		if not action_id.is_empty():
 			action = host._action_data(skill_id, action_id)
-	if action.is_empty():
-		return
+	if action.is_empty(): return
 	var unlocked = host._activity_unlock_runtime()._is_action_unlocked(skill_id, action)
 	if bool(card.get("passive", false)):
 		host._passive_firepit_surface()._update_passive_card_static_state(card, skill_id, action, unlocked)
 	elif not bool(card.get("is_fishing_method", false)):
-		host._skill_swipe_activity_surface()._update_action_card_static_state(card, skill_id, action, unlocked)
+		host.activity_card_surface._update_action_card_static_state(card, skill_id, action, unlocked)
 
 
 func finish_activity_preview_fade_in(card_key: String, root_id: int, pop_id: int, lock_rig_id: int, expand_from_zero: bool, target_height: float, skill_id: String, action_id: String) -> void:
 	var raw_card = host.action_cards.get(card_key)
-	if not raw_card is Dictionary:
-		return
+	if not raw_card is Dictionary: return
 	var card = raw_card as Dictionary
-	if card.is_empty():
-		return
+	if card.is_empty(): return
 	var callback_root = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(root_id))
 	if callback_root == null or callback_root.is_queued_for_deletion():
 		card.erase("unlock_next_preview_smooth")
@@ -493,15 +460,12 @@ func finish_activity_preview_fade_in(card_key: String, root_id: int, pop_id: int
 func finish_activity_preview_card_after_fade_deferred(card_key: String, skill_id: String, action_id: String, lock_rig_id: int) -> void:
 	await host.get_tree().process_frame
 	var raw_card = host.action_cards.get(card_key)
-	if not raw_card is Dictionary:
-		return
+	if not raw_card is Dictionary: return
 	var card = raw_card as Dictionary
 	var action = host._action_data(skill_id, action_id)
-	if card.is_empty() or skill_id.is_empty() or action.is_empty():
-		return
+	if card.is_empty() or skill_id.is_empty() or action.is_empty(): return
 	var root = host._app_lifecycle_runtime().valid_control_ref(card.get("root"))
-	if root == null or root.is_queued_for_deletion():
-		return
+	if root == null or root.is_queued_for_deletion(): return
 	var callback_lock_rig = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(lock_rig_id)) if lock_rig_id != 0 else null
 	if callback_lock_rig != null:
 		host._app_lifecycle_runtime().set_canvas_item_modulate_if_changed(callback_lock_rig, Color.WHITE)
@@ -514,8 +478,7 @@ func finish_activity_preview_card_after_fade_deferred(card_key: String, skill_id
 
 func finish_locked_preview_overlay_without_resync(card: Dictionary, action: Dictionary) -> void:
 	var overlay = card.get("lock_overlay", {}) as Dictionary
-	if overlay.is_empty():
-		return
+	if overlay.is_empty(): return
 	var overlay_root = host._app_lifecycle_runtime().valid_control_ref(overlay.get("root"))
 	if overlay_root != null:
 		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(overlay_root, true)
@@ -530,8 +493,7 @@ func finish_locked_preview_overlay_without_resync(card: Dictionary, action: Dict
 
 
 func set_preview_pop_vertical_offset(pop: Control, offset_y: float) -> void:
-	if pop == null or not is_instance_valid(pop):
-		return
+	if not is_instance_valid(pop): return
 	if pop.anchor_top == 0.0 and pop.anchor_bottom == 1.0:
 		pop.offset_top = offset_y
 		pop.offset_bottom = ActivityCardStyles.activity_card_pop_base_bottom_offset(pop) + offset_y
@@ -542,36 +504,31 @@ func set_preview_pop_vertical_offset(pop: Control, offset_y: float) -> void:
 
 func set_preview_pop_vertical_offset_safe(offset_y: float, pop_id: int) -> void:
 	var pop = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(pop_id))
-	if pop == null or pop.is_queued_for_deletion():
-		return
+	if pop == null or pop.is_queued_for_deletion(): return
 	set_preview_pop_vertical_offset(pop, offset_y)
 
 
 func activity_preview_entry_control(card: Dictionary, root: Control) -> Control:
 	var entry = host._app_lifecycle_runtime().valid_control_ref(card.get("entry"))
-	if entry == null or entry == root:
-		return null
+	if entry == null or entry == root: return null
 	return entry
 
 
 func activity_preview_entry_height(card: Dictionary, root: Control, fallback_height: float) -> float:
 	var entry = activity_preview_entry_control(card, root)
-	if entry == null:
-		return fallback_height
+	if entry == null: return fallback_height
 	var entry_height = maxf(entry.custom_minimum_size.y, entry.size.y)
 	return entry_height if entry_height > 1.0 else fallback_height
 
 
 func set_activity_preview_entry_height(card: Dictionary, root: Control, height: float) -> void:
 	var entry = activity_preview_entry_control(card, root)
-	if entry == null:
-		return
+	if entry == null: return
 	host._app_lifecycle_runtime().set_control_minimum_height(entry, height)
 
 
 func activity_preview_reveal_animation_pending(card: Dictionary) -> bool:
-	if card.is_empty():
-		return false
+	if card.is_empty(): return false
 	var preview_fade_tween = card.get("preview_fade_tween", null)
 	return (
 		(
@@ -587,8 +544,7 @@ func activity_preview_reveal_animation_pending(card: Dictionary) -> bool:
 
 func stage_preview_enter(card: Dictionary, collapse_height = true) -> void:
 	var root = card.get("root") as Control
-	if root == null or not is_instance_valid(root) or root.is_queued_for_deletion():
-		return
+	if not is_instance_valid(root) or root.is_queued_for_deletion(): return
 	host._skill_detail_surface()._kill_detail_lazy_reveal_tween(root)
 	host._skill_detail_surface()._preserve_detail_scroll_after_height_change_if_above_view(root)
 	var target_height = root.custom_minimum_size.y
@@ -617,16 +573,14 @@ func stage_preview_enter(card: Dictionary, collapse_height = true) -> void:
 
 func sync_locked_preview_presence(card: Dictionary, skill_id: String, action: Dictionary) -> void:
 	var root = card.get("root") as Control
-	if root == null or not is_instance_valid(root) or root.is_queued_for_deletion():
-		return
+	if not is_instance_valid(root) or root.is_queued_for_deletion(): return
 	if activity_preview_reveal_animation_pending(card):
 		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(root, true)
 
 
 func reveal_locked_activity_card_in_place(card: Dictionary, skill_id: String, action: Dictionary) -> void:
 	var root = card.get("root") as Control
-	if root == null or not is_instance_valid(root):
-		return
+	if not is_instance_valid(root): return
 	if activity_preview_reveal_animation_pending(card):
 		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(root, true)
 		return
@@ -649,7 +603,7 @@ func reveal_locked_activity_card_in_place(card: Dictionary, skill_id: String, ac
 	host._app_lifecycle_runtime().set_canvas_item_modulate_if_changed(root, Color.WHITE)
 	root.clip_contents = false
 	var pop = card.get("pop") as Control
-	if pop != null and is_instance_valid(pop):
+	if is_instance_valid(pop):
 		set_preview_pop_vertical_offset(pop, 0.0)
 	if not action.is_empty():
 		var action_unlocked: bool = bool(host._activity_unlock_runtime()._is_action_unlocked(skill_id, action))
@@ -657,34 +611,28 @@ func reveal_locked_activity_card_in_place(card: Dictionary, skill_id: String, ac
 		if bool(card.get("passive", false)):
 			host._passive_firepit_surface()._update_passive_card_static_state(card, skill_id, action, action_unlocked)
 		elif not bool(card.get("is_fishing_method", false)) and not bool(card.get("is_fishing_area", false)):
-			host._skill_swipe_activity_surface()._update_action_card_static_state(card, skill_id, action, action_unlocked)
+			host.activity_card_surface._update_action_card_static_state(card, skill_id, action, action_unlocked)
 
 
 func apply_skill_detail_refresh_in_place(preview_id: String) -> bool:
 	host._skill_detail_surface()._hold_skill_detail_layout_refresh(0.35)
-	if host._fishing_rework_active_for_skill(host.selected_skill_id):
-		return false
+	if host._fishing_rework_active_for_skill(host.selected_skill_id): return false
 	for raw_key in host.action_cards.keys():
 		var card = host.action_cards[raw_key] as Dictionary
-		if card == null:
-			continue
+		if card == null: continue
 		var skill_id = str(card.get("skill_id", host.selected_skill_id))
-		if skill_id != host.selected_skill_id:
-			continue
+		if skill_id != host.selected_skill_id: continue
 		var action = card.get("action", {}) as Dictionary
-		if action.is_empty():
-			continue
+		if action.is_empty(): continue
 		var action_unlocked: bool = bool(host._activity_unlock_runtime()._is_action_unlocked(skill_id, action))
 		if bool(card.get("passive", false)):
 			host._passive_firepit_surface()._update_passive_card_static_state(card, skill_id, action, action_unlocked)
 		elif bool(card.get("is_fishing_method", false)) or bool(card.get("is_fishing_area", false)):
 			continue
 		else:
-			host._skill_swipe_activity_surface()._update_action_card_static_state(card, skill_id, action, action_unlocked)
-	if preview_id.is_empty():
-		return true
-	if play_preview_in_place(preview_id):
-		return true
+			host.activity_card_surface._update_action_card_static_state(card, skill_id, action, action_unlocked)
+	if preview_id.is_empty(): return true
+	if play_preview_in_place(preview_id): return true
 	return false
 
 
@@ -692,13 +640,11 @@ func play_preview_in_place(preview_id: String) -> bool:
 	var preview_card = activity_preview_card_for_action_id(preview_id, true)
 	if preview_card.is_empty() and host._skill_detail_surface()._ensure_activity_unlock_preview_lazy_entry(preview_id):
 		preview_card = activity_preview_card_for_action_id(preview_id, true)
-	if preview_card.is_empty():
-		return false
+	if preview_card.is_empty(): return false
 	var preview_action = preview_card.get("action", {}) as Dictionary
 	if preview_action.is_empty():
 		preview_action = host._action_data(host.selected_skill_id, preview_id)
-	if preview_action.is_empty():
-		return false
+	if preview_action.is_empty(): return false
 	preview_card["unlock_next_preview_smooth"] = true
 	if not bool(preview_staged_action_ids.get(preview_id, false)):
 		stage_preview_once(preview_id, preview_card, false)
@@ -706,7 +652,7 @@ func play_preview_in_place(preview_id: String) -> bool:
 		reveal_locked_activity_card_in_place(preview_card, host.selected_skill_id, preview_action)
 		Callable(host._skill_detail_surface(), "_sync_detail_actions_scroll_limit_deferred").call_deferred()
 		return true
-	host._skill_swipe_activity_surface()._play_activity_preview_fade_in(preview_card)
+	host.activity_card_feedback._play_activity_preview_fade_in(preview_card)
 	Callable(host._skill_detail_surface(), "_sync_detail_actions_scroll_limit_deferred").call_deferred()
 	return true
 
@@ -715,8 +661,7 @@ func refresh_skill_detail_after_ceremony() -> void:
 	if ceremony_count > 0:
 		detail_refresh_done = false
 		return
-	if detail_refresh_done:
-		return
+	if detail_refresh_done: return
 	detail_refresh_done = true
 	if host.current_screen != "skill":
 		set_preview_after_ceremony("")
@@ -759,8 +704,7 @@ func refresh_skill_detail_after_ceremony() -> void:
 
 
 func activity_preview_card_for_action_id(action_id: String, ensure_lazy_mount = false) -> Dictionary:
-	if action_id.is_empty():
-		return {}
+	if action_id.is_empty(): return {}
 	if ensure_lazy_mount:
 		host._skill_detail_surface()._ensure_detail_lazy_entry_mounted(action_id)
 	var key = host._action_key(host.selected_skill_id, action_id)
@@ -768,8 +712,7 @@ func activity_preview_card_for_action_id(action_id: String, ensure_lazy_mount = 
 		var card = host.action_cards[key] as Dictionary
 		if card != null:
 			var root = host._app_lifecycle_runtime().valid_control_ref(card.get("root"))
-			if root != null:
-				return card
+			if root != null: return card
 		host._skill_detail_surface()._discard_action_card_key(key)
 	if host.selected_skill_id == "fishing":
 		var area_card = host._fishing_ui_surface()._fishing_area_card_for_action(host.selected_skill_id, action_id)
@@ -780,13 +723,10 @@ func activity_preview_card_for_action_id(action_id: String, ensure_lazy_mount = 
 
 func stage_preview_for_action_id(action_id: String, collapse_height = true) -> bool:
 	var card = activity_preview_card_for_action_id(action_id, true)
-	if card.is_empty():
-		return false
-	if bool(card.get("unlock_next_preview_pending", false)):
-		return true
+	if card.is_empty(): return false
+	if bool(card.get("unlock_next_preview_pending", false)): return true
 	card["unlock_next_preview_smooth"] = true
-	if bool(preview_played_action_ids.get(action_id, false)):
-		return true
+	if bool(preview_played_action_ids.get(action_id, false)): return true
 	stage_preview_once(action_id, card, collapse_height)
 	card["fade_in_pending"] = true
 	card["unlock_next_preview_pending"] = true
@@ -795,10 +735,8 @@ func stage_preview_for_action_id(action_id: String, collapse_height = true) -> b
 
 func stage_next_locked_preview(collapse_height = false) -> bool:
 	var preview_id = preview_after_ceremony_id
-	if preview_id.is_empty():
-		return false
-	if not stage_preview_for_action_id(preview_id, collapse_height):
-		return false
+	if preview_id.is_empty(): return false
+	if not stage_preview_for_action_id(preview_id, collapse_height): return false
 	set_preview_after_ceremony("")
 	detail_refresh_done = true
 	return true
@@ -806,26 +744,20 @@ func stage_next_locked_preview(collapse_height = false) -> bool:
 
 func fade_staged_next_locked_preview(action_id: String) -> void:
 	await host.get_tree().create_timer(NEXT_PREVIEW_FADE_DELAY).timeout
-	if host.current_screen != "skill" or action_id.is_empty():
-		return
+	if host.current_screen != "skill" or action_id.is_empty(): return
 	var card = activity_preview_card_for_action_id(action_id)
-	if card.is_empty():
-		return
-	if not bool(card.get("unlock_next_preview_pending", false)):
-		return
+	if card.is_empty(): return
+	if not bool(card.get("unlock_next_preview_pending", false)): return
 	card.erase("unlock_next_preview_pending")
-	if not claim_preview_play(action_id):
-		return
-	host._skill_swipe_activity_surface()._play_activity_preview_fade_in(card)
+	if not claim_preview_play(action_id): return
+	host.activity_card_feedback._play_activity_preview_fade_in(card)
 
 
 func play_next_locked_preview_fade(_collapse_height = false) -> bool:
 	var preview_id = preview_after_ceremony_id
-	if preview_id.is_empty():
-		return false
+	if preview_id.is_empty(): return false
 	var card = activity_preview_card_for_action_id(preview_id, true)
-	if card.is_empty():
-		return false
+	if card.is_empty(): return false
 	# Claim before staging: a repeated refresh must never hide an entered card.
 	if not claim_preview_play(preview_id):
 		set_preview_after_ceremony("")
@@ -835,7 +767,7 @@ func play_next_locked_preview_fade(_collapse_height = false) -> bool:
 		stage_preview_once(preview_id, card, false)
 		card["fade_in_pending"] = true
 	card.erase("unlock_next_preview_pending")
-	host._skill_swipe_activity_surface()._play_activity_preview_fade_in(card)
+	host.activity_card_feedback._play_activity_preview_fade_in(card)
 	set_preview_after_ceremony("")
 	center_scroll_target = -1
 	detail_refresh_done = true

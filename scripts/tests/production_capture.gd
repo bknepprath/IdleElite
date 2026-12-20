@@ -13,6 +13,7 @@ func audit_action_art() -> void:
 	game.built_modules["build:melt-sand"] = true
 	var requested := OS.get_environment("IDLE_ELITE_PRODUCTION_CAPTURE_IDS")
 	var cases := [["build","gather-sand"],["build","melt-sand"],["build","shape-bottles"],["thieving","loot-beehive"],["thieving","collect-beeswax"],["build","make-candles"],["build","grind-lens"],["build","mix-fishing-bait"],["build","assemble-spyglass"],["build","assemble-lantern"],["thieving","explore-dark-passage"],["fight","fight-the-current"],["build","repair-waterwheel"],["build","weave-selective-net"],["build","carve-spyglass-tube"]]
+	cases=cases.filter(func(pair): return not game._action_data(str(pair[0]),str(pair[1])).is_empty())
 	if OS.get_environment("IDLE_ELITE_PRODUCTION_FULL_CATALOG")=="1":
 		cases.clear()
 		for skill in game.actions_by_skill:
@@ -25,6 +26,7 @@ func audit_action_art() -> void:
 		var skill: String = entry[0]
 		var id: String = entry[1]
 		if not requested.is_empty() and id not in requested.split(","): continue
+		if id == "repair-waterwheel": game._production_runtime().state.wheel_clearance = 8
 		await open_notes_skill(skill)
 		game._skill_detail_surface()._scroll_to_list_entry(id,false)
 		await settle(.7)
@@ -35,7 +37,7 @@ func audit_action_art() -> void:
 				if str(plan).contains(id): print("PRODUCTION_PLAN ",plan.get("track_id")," ",plan.get("kind")," ",plan.get("mounted"))
 			continue
 		await align_notes_card(card)
-		check(card.has("production_stage") or is_instance_valid(card.get("blue_guy_chicken_stage")),"Real special stage mounted: "+id)
+		check(card.has("production_stage") or is_instance_valid(card.get("blue_guy_chicken_stage")) or (bool(card.action.get("production", {}).get("wheel_work", false)) and card.action.get("presentation", {}).is_empty()),"Production activity mounts its intended layout: "+id)
 		if not card.has("production_stage"): continue
 		var stage: Control = card.production_stage
 		check(stage.is_visible_in_tree(),"Special stage is visible: "+id)
@@ -65,9 +67,35 @@ func audit_action_art() -> void:
 				await settle(.1)
 				if game.material_runtime.amount("spyglass")>=1: break
 			check(game.material_runtime.amount("spyglass")==1,"Actual assembly finishes one spyglass")
-			await settle(.4)
-			await click(stage.buttons[0].get_global_rect().get_center(),true)
+			await settle(.85)
+			card = await notes_card(id)
+			await align_notes_card(card)
+			stage = card.production_stage
+			check(is_instance_valid(stage.tool_button) and stage.tool_button.is_visible_in_tree(), "Assembly reveals the Spyglass button")
+			await click(stage.tool_button.get_global_rect().get_center(), true)
+			var scout: BaseButton = stage.output_menu.find_child("Scout", true, false)
+			var lenses: float = game.material_runtime.amount("lens")
+			var parts: float = game.material_runtime.amount("wooden-parts")
+			var targets: Array = game._production_runtime().rules.scouting.keys()
+			var start := targets.find(stage.scout_action())
+			for index in range(1,targets.size()+3):
+				await click(scout.get_global_rect().get_center(), index % 2 == 0)
+				var location: String = targets[(start + index) % targets.size()]
+				check(stage.scout_action() == location and stage.scout_target_label.text == game._action_data("fishing", location).name, "Spyglass cycles one location per tap")
+				check(stage.menu_choice.picture == stage.tex(game._production_runtime().scouting_target(location)), "The Fish button follows the selected resource")
+			check(game.material_runtime.amount("lens") == lenses and game.material_runtime.amount("wooden-parts") == parts, "Using the tool again never recrafts it")
 			await capture(id+"-scouted")
+			var destination: String = stage.scout_action()
+			await click(stage.menu_choice.get_global_rect().get_center(), true)
+			await settle(.8)
+			var detail = game._skill_detail_surface()
+			var fishing_slot: Dictionary = detail._detail_lazy_entry_for_track_id(destination)
+			check(game.selected_skill_id == "fishing" and not fishing_slot.is_empty(), "Scout opens the selected Fishing location")
+			if not fishing_slot.is_empty():
+				var target_y: int = detail._detail_actions_scroll_target_for_card(fishing_slot.stack_host, true)
+				check(abs(detail.detail_actions_scroll.scroll_vertical - target_y) < 8, "Fishing stays centered on the chosen spot")
+				await capture(id+"-destination")
+			continue
 		if id=="loot-beehive":
 			var before: bool = game._production_runtime().state.use_bottled_honey
 			await click(stage.buttons[1].get_global_rect().get_center(),true)
@@ -79,8 +107,8 @@ func audit_action_art() -> void:
 				if game._production_runtime().state.wheel_built: break
 			check(game._production_runtime().state.wheel_built,"Waterwheel finishes from actual work")
 			await settle(.5)
-			check(stage.buttons[1].is_visible_in_tree(),"Finished waterwheel exposes its queue controls")
-			await click(stage.buttons[1].get_global_rect().get_center(),true)
+			check(stage.buttons[0].is_visible_in_tree(),"Finished waterwheel exposes its queue controls")
+			await click(stage.buttons[0].get_global_rect().get_center(),true)
 			check(not game._production_runtime().state.queue.is_empty(),"Real waterwheel control enqueues glass")
 			await capture(id+"-queue")
 		game._action_runtime()._stop_running_action(skill,id)
@@ -162,28 +190,39 @@ func audit_production_navigation() -> void:
 	await settle(.7)
 	var card: Dictionary=await notes_card("shape-bottles")
 	await align_notes_card(card)
-	await click(card.production_stage.ingredient_row.get_child(0).get_global_rect().get_center(),true)
-	await wait_for_destination("thieving:explore-dark-passage")
-	check(game.selected_skill_id=="thieving" and game.action_cards.has("thieving:explore-dark-passage"),"Glass ingredient link reaches the fastest unlocked source through the real UI")
+	await click(card.production_stage.input_hit.get_global_rect().get_center(),true)
+	await wait_for_destination("build:melt-sand")
+	check(game.selected_skill_id=="build" and game.action_cards.has("build:melt-sand"),"Glass ingredient link reaches the active Glass source through the real UI")
 	await capture("ingredient-source")
-	await open_notes_skill("build")
 	game._production_runtime().state.wheel_built=false
 	game._production_runtime().state.wheel_clearance=0
-	game._skill_detail_surface()._scroll_to_list_entry("repair-waterwheel",false)
+	await open_notes_skill("build")
+	var detail = game._skill_detail_surface()
+	for entry in detail.detail_lazy_plan:
+		if str(entry.get("track_id", "")) == "project:build-repair-waterwheel":
+			detail.detail_actions_scroll.scroll_to_vertical(int(detail._detail_lazy_entry_rect_for_viewport(entry).position.y), 0.0)
+			detail._sync_detail_lazy_visible_cards(true, 30)
+			break
 	await settle(.7)
-	card=await notes_card("repair-waterwheel")
-	await align_notes_card(card)
-	await click(card.production_stage.buttons[0].get_global_rect().get_center(),false)
-	await wait_for_destination("fight:fight-the-current")
-	check(game.selected_skill_id=="fight" and game.action_cards.has("fight:fight-the-current"),"Waterwheel Clear button reaches Fighting work")
-	await capture("clearance-source")
+	for panel in get_nodes_in_group("activity_project_panels"):
+		if panel.project.id != "build-repair-waterwheel" or not panel.is_visible_in_tree(): continue
+		detail.detail_actions_scroll.scroll_vertical += int(panel.get_global_rect().position.y - 455)
+		await settle(.4)
+		await click(panel.tap.get_global_rect().get_center(), false)
+		await settle(1.2)
+		check(game._project_runtime().active_id == "build-repair-waterwheel", "Waterwheel starts direct work")
+		await capture("clearance-progress")
+		game._project_runtime().pause_barrier()
+		break
 	await open_notes_skill("build")
 	game._skill_detail_surface()._scroll_to_list_entry("assemble-spyglass",false)
 	await settle(.7)
 	card=await notes_card("assemble-spyglass")
 	await align_notes_card(card)
 	var target: String=card.production_stage.scout_action()
-	await click(card.production_stage.buttons[1].get_global_rect().get_center(),true)
+	await click(card.production_stage.tool_button.get_global_rect().get_center(), true)
+	var hooks: Button = card.production_stage.output_menu.find_child("Bait", true, false)
+	await click(hooks.get_global_rect().get_center(), true)
 	await settle(.7)
 	check(game.selected_skill_id=="fishing" and game._production_runtime().bait_active(target),"Bait button applies the saved location choice and opens Fishing")
 	await capture("targeted-fishing")

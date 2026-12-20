@@ -6,7 +6,9 @@ const TREES = preload("res://assets/content/woodcutting/groves/trees.png")
 const STUMPS = preload("res://assets/content/woodcutting/groves/stumps.png")
 const WALK = preload("res://assets/content/woodcutting/groves/walk-grounded.png")
 const CHOP = preload("res://assets/content/woodcutting/groves/chop-grounded.png")
-const AXE = preload("res://assets/content/icons/skill-symbols/woodcutting.png")
+const REST = preload("res://assets/content/woodcutting/groves/rest-grounded.png")
+const AxeAppearance = preload("res://scripts/ui/axe_appearance.gd")
+const EquipmentShader = preload("res://scripts/ui/grove_equipment.gdshader")
 const XP = preload("res://assets/content/ui/infochip-symbol-xp-outlined.png")
 const STAMINA = preload("res://assets/content/ui/infochip-symbol-stamina-outlined.png")
 const GameFormatting = preload("res://scripts/core/formatting.gd")
@@ -38,7 +40,7 @@ static var shrub_layers: Array[Dictionary] = []
 var host
 var card: Dictionary
 var regular_layout := false
-var clock_seconds := 0.0
+var resting_frame: Array = []
 var axe_button: Button
 var shop: Panel
 var refresh_seconds := 0.0
@@ -46,7 +48,7 @@ var arena_widgets: Array[Control] = []
 var arena_buttons: Array[Button] = []
 
 static func attach(owner,record: Dictionary,body: Dictionary) -> void:
-	var stage=load("res://scripts/ui/grove_stage.gd").new()
+	var stage = new()
 	stage.host=owner
 	stage.card=record
 	stage.name="TreeGroveStage"
@@ -56,6 +58,9 @@ static func attach(owner,record: Dictionary,body: Dictionary) -> void:
 	stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stage.offset_bottom=record.bg.offset_bottom
 	stage.clip_contents=true
+	var equipment_material:=ShaderMaterial.new()
+	equipment_material.shader=EquipmentShader
+	stage.material=equipment_material
 	(body.margin as Control).hide()
 	record.bg.hide()
 	record.progress.hide()
@@ -71,13 +76,13 @@ static func attach(owner,record: Dictionary,body: Dictionary) -> void:
 	record["grove_stage"]=stage
 	stage.setup_controls()
 
-func make_button(node_name: String,callback: Callable) -> Button:
+func make_button(node_name: String,callback: Callable, custom_face := false) -> Button:
 	var b:=Button.new()
 	b.name=node_name
-	configure_button(b,callback)
+	configure_button(b,callback,custom_face)
 	return b
 
-func configure_button(b: Button,callback: Callable) -> void:
+func configure_button(b: Button,callback: Callable, custom_face := false) -> void:
 	b.add_to_group("production_controls")
 	b.gui_input.connect(func(event):
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_SPACE,KEY_ENTER,KEY_KP_ENTER]: b.set_meta("production_valid_tap",true)
@@ -87,6 +92,7 @@ func configure_button(b: Button,callback: Callable) -> void:
 		b.set_meta("production_valid_tap",false)
 		callback.call()
 	)
+	if custom_face: return
 	b.add_theme_font_size_override("font_size",48)
 	b.add_theme_font_override("font",host.app_bold_font)
 	for color_name in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
@@ -109,36 +115,45 @@ func setup_controls() -> void:
 				for point in polygon: uvs.append(point)
 				polygons.append(uvs)
 			shrub_layers.append({"id":layer.id,"ground_uv":layer.ground_uv,"polygons":polygons})
-	axe_button=make_button("AxeShop",func(): shop.visible=not shop.visible;refresh_shop())
+	axe_button = make_button("AxeShop", _toggle_axe_shop)
 	host._apply_empty_button_style(axe_button)
 	axe_button.tooltip_text="Axe upgrades"
 	add_child(axe_button)
-	shop=load("res://scripts/ui/axe_upgrade_shop.gd").new()
-	add_child(shop)
-	shop.setup(self)
-	shop.hide()
 	for kind in host._grove_runtime().ARENA_KINDS:
-		var widget=load("res://scripts/ui/arena_upgrade_button.gd").new()
+		var widget = preload("res://scripts/ui/arena_upgrade_button.gd").new()
 		add_child(widget)
 		widget.setup(self,{"capacity":"Trees","regrowth":"Rate","rarity":"Luck"}[kind],func(): host._grove_runtime().buy_arena_upgrade(str(card.action_id),kind);refresh_arena())
 		arena_widgets.append(widget)
 		arena_buttons.append(widget.button)
-	refresh_arena()
+	# Cached groves can be built outside the tree, before resize signals.
 	layout_arena_controls()
+	refresh_arena()
+
+func _toggle_axe_shop() -> void:
+	# Groves are mounted while scrolling. Build the component controls only
+	# when the player opens this grove's shop, then retain their selection.
+	if not is_instance_valid(shop):
+		shop = preload("res://scripts/ui/axe_upgrade_shop.gd").new()
+		add_child(shop)
+		layout_arena_controls()
+		shop.setup(self)
+	else:
+		shop.visible = not shop.visible
+		refresh_shop()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED: layout_arena_controls()
 
 func layout_arena_controls() -> void:
-	if not is_instance_valid(axe_button) or not is_instance_valid(shop): return
+	if not is_instance_valid(axe_button): return
 	axe_button.position=Vector2(size.x-192,160)
 	axe_button.size=Vector2(148,148)
-	shop.position=Vector2(24,16)
-	shop.size=Vector2(size.x-48,size.y-24)
+	if is_instance_valid(shop):
+		shop.position=Vector2(24,16)
+		shop.size=Vector2(size.x-48,size.y-24)
 	for index in arena_widgets.size():
 		arena_widgets[index].position=Vector2(24+index*(size.x-48)/3.0,size.y-158)
 		arena_widgets[index].size=Vector2((size.x-80)/3.0,142)
-		arena_widgets[index].layout_controls()
 
 func refresh_arena() -> void:
 	var r=host._grove_runtime()
@@ -156,15 +171,42 @@ func refresh_shop() -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(host) or host.app_bold_font==null: return
 	if not is_visible_in_tree() or not get_global_rect().intersects(get_viewport_rect()): return
-	clock_seconds+=delta
-	host._grove_runtime().field_sizes[str(card.action_id)]=field_rect().size
-	layout_arena_controls()
+	var runtime = host._grove_runtime()
+	var id := str(card.action_id)
+	runtime.field_sizes[id] = field_rect().size
 	refresh_seconds+=delta
 	if refresh_seconds>.3:
 		refresh_seconds=0
 		refresh_shop()
 		refresh_arena()
-	queue_redraw()
+	# Keep every frame of the worker's entrance, exit and harvest. At rest,
+	# let CanvasItem reuse its commands until a tree or a readout changes.
+	if runtime.worker_opacity(id) > 0.0 or runtime.active_grove_id == id or not runtime.harvest_bursts.is_empty():
+		resting_frame.clear()
+		queue_redraw()
+		return
+	var state: Dictionary = runtime.groves.get(id, {})
+	if state.is_empty():
+		resting_frame.clear()
+		queue_redraw()
+		return
+	var tree: Dictionary = state.trees[int(state.target)]
+	var snapshot := [
+		size, state.target, runtime.axe_xp, hash(runtime.upgrades),
+		host.material_runtime.amount(runtime.tree_material(id, tree)),
+		runtime.tree_xp_rewards(id, tree).get("woodcutting", 1),
+		host._action_runtime()._effective_stamina("woodcutting", card.action)
+	]
+	for trunk in state.trees:
+		# A stump's age changes throughout its wait, but the only visible
+		# change before it grows back is the short fade.
+		if trunk.phase == "stump":
+			snapshot.append([trunk.x, trunk.y, runtime.source_id(id, trunk), trunk.get("bountiful", false), runtime.stump_opacity(id, trunk)])
+		else:
+			snapshot.append(hash(trunk))
+	if resting_frame != snapshot:
+		resting_frame = snapshot
+		queue_redraw()
 
 func text_at(value: String,point: Vector2,font_size:=48,color:=Color.WHITE,outline_size: int=-1) -> void:
 	if host.app_bold_font==null: return
@@ -213,11 +255,18 @@ func shrub_ground_point(layer: Dictionary) -> Vector2:
 
 func draw_shrub(layer: Dictionary) -> void:
 	draw_set_transform(Vector2.ZERO)
-	var box:=shrub_rect()
-	for uvs in layer.polygons:
-		var points:=PackedVector2Array()
-		for uv in uvs: points.append(box.position+uv*box.size)
-		draw_polygon(points,PackedColorArray([Color.WHITE]),uvs,SHRUB_BORDER)
+	var box := shrub_rect()
+	# All groves use the same border. Keep one projection per layer, keyed
+	# by its actual rectangle so a resize cannot reuse old positions.
+	if layer.get("box") != box:
+		var projected: Array[PackedVector2Array] = []
+		var transform_uv := Transform2D(Vector2(box.size.x, 0), Vector2(0, box.size.y), box.position)
+		for polygon: PackedVector2Array in layer.polygons:
+			projected.append(transform_uv * polygon)
+		layer.box = box
+		layer.projected = projected
+	for i in layer.polygons.size():
+		draw_polygon(layer.projected[i], PackedColorArray([Color.WHITE]), layer.polygons[i], SHRUB_BORDER)
 
 func arena_draw_order(state: Dictionary) -> Array[Dictionary]:
 	var draw_order: Array[Dictionary]=[]
@@ -243,8 +292,6 @@ func _draw() -> void:
 		else: draw_tree(item.tree,int(r.rules(r.source_id(id,item.tree)).get("index",0)),state)
 	draw_set_transform(Vector2.ZERO)
 	draw_harvests(id)
-	if float(state.miss_age)<.5:
-		text_at("Miss",world_point(float(state.x),float(state.y))+Vector2(-40,-125-float(state.miss_age)*20),48,Color(1,1,1,1-float(state.miss_age)*2))
 	draw_header(state,id)
 	var center:=Vector2(size.x-118,234)
 	draw_texture_rect(AXE_BADGE_SHADOW,Rect2(center+Vector2(0,10)-Vector2(96,96),Vector2(192,192)),false)
@@ -307,14 +354,9 @@ func draw_header(state: Dictionary,id: String) -> void:
 		text_at(item.text,point+Vector2(float(item.icon_width)+HeaderStats.ICON_GAP,0),48)
 
 func draw_zoomed_axe(center: Vector2) -> void:
-	# A fixed authored crop, like the skill logo, clipped to the ring interior.
-	var points:=PackedVector2Array()
-	var uvs:=PackedVector2Array()
-	for index in 96:
-		var point:=Vector2.from_angle(TAU*float(index)/96.0)*66.0
-		points.append(center+point)
-		uvs.append((point-AXE_BADGE_DRAW_OFFSET)/AXE_BADGE_DRAW_SIZE)
-	draw_polygon(points,PackedColorArray([Color.WHITE]),uvs,AXE)
+	draw_set_transform_matrix(AxeAppearance.presentation_transform(Rect2(center-Vector2(86,76),Vector2(147,147))))
+	AxeAppearance.draw(self,host._grove_runtime().upgrades,Rect2(0,0,512,512))
+	draw_set_transform(Vector2.ZERO)
 
 func draw_curved_level(value: String,center: Vector2) -> void:
 	var font: Font=host.app_bold_font
@@ -339,19 +381,28 @@ func draw_worker(state: Dictionary,id: String) -> void:
 	var active: bool=r.applies(host.running_skill_id,host.running_action_id) and host.running_action_id==id
 	var frame:=int(float(state.age)*10)%8 if state.phase=="walking" and active and not r.worker_entering(id) else 0
 	var texture: Texture2D=WALK
-	if state.phase in ["chopping","falling"] and not r.worker_entering(id):
+	var resting: bool=active and bool(state.get("resting",false)) and not r.worker_entering(id)
+	var chopping: bool=state.phase in ["chopping","falling"] and not r.worker_entering(id)
+	if chopping:
 		texture=CHOP
 		var phase: float=float(state.age)/r.swing_seconds(id)
 		frame=0 if phase<.5 else (1 if phase<.72 else 2)
 		if state.phase=="falling": frame=2
+	if resting:
+		texture=REST
+		frame=AxeAppearance.rest_frame(float(state.get("rest_age",0)))
 	var point:=world_point(float(state.x),float(state.y))
 	var scale:=world_scale(float(state.y))
 	draw_set_transform(point,0,Vector2(scale,scale*.3))
 	draw_circle(Vector2.ZERO,29,Color(0,0,0,.18*alpha))
-	draw_set_transform(point,0,Vector2(scale*float(state.direction),scale))
 	# Shared foot-based canvas preserves original pixels per world unit in
 	# both states; head movement never changes the ground anchor.
 	var pixels_per_unit:=HERO_SIDE/HERO_FRAME_SIZE
+	var actor_transform:=Transform2D(Vector2(scale*float(state.direction),0),Vector2(0,scale),point)
+	var frame_transform:=Transform2D(Vector2(pixels_per_unit,0),Vector2(0,pixels_per_unit),-HERO_GROUND*pixels_per_unit)
+	draw_set_transform_matrix(actor_transform*frame_transform*AxeAppearance.worker_attachment(chopping,frame,resting))
+	AxeAppearance.draw(self,r.upgrades,Rect2(0,0,512,512),Color(1,1,1,alpha))
+	draw_set_transform_matrix(actor_transform)
 	draw_texture_rect_region(texture,Rect2(-HERO_GROUND*pixels_per_unit,Vector2.ONE*HERO_SIDE),Rect2(frame*HERO_FRAME_SIZE,0,HERO_FRAME_SIZE,HERO_FRAME_SIZE),Color(1,1,1,alpha))
 	draw_set_transform(Vector2.ZERO)
 

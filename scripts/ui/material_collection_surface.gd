@@ -1,5 +1,6 @@
 extends RefCounted
 
+const UiLayout = preload("res://scripts/ui/ui_layout.gd")
 const ButtonPressState = preload("res://scripts/ui/button_press_state.gd")
 const ActivityCardStyles = preload("res://scripts/ui/activity_card_styles.gd")
 const PassiveModuleStyles = preload("res://scripts/ui/passive_module_styles.gd")
@@ -8,6 +9,10 @@ const RoundedTextureRect = preload("res://scripts/ui/rounded_texture_rect.gd")
 const BerryFlash = preload("res://scripts/ui/berry_flash.gdshader")
 const FactoryInventoryLayout = preload("res://scripts/production/factory_inventory_layout.gd")
 
+const InventoryScroll = preload("res://scripts/ui/mobile_scroll_container.gd")
+const RaisedButton = preload("res://scripts/ui/raised_icon_button.gd")
+const Lamp = preload("res://scripts/seasonal/xp_lamp.gd")
+const LensPicker = preload("res://scripts/ui/medal_lens_picker.gd")
 const BERRY_MODE_BORDER_TEXTURE := "res://assets/content/ui/berry-mode-borders-1080p.png"
 const MAT_COLLECTION_MODULE_SIZE := Vector2(377, 377)
 const MAT_COLLECTION_MODULE_GAP := 14.0
@@ -33,6 +38,7 @@ var berry_mode_enabled := false
 var berry_mode_overlay: Control
 var berry_badge_sync_pending := false
 var collection_receipts := {}
+var lens_picker: LensPicker
 
 
 func _init(host_ref) -> void:
@@ -82,11 +88,119 @@ func has_item_boxes(skill_id: String, action: Dictionary) -> bool:
 	return not item_box_ids(skill_id, action).is_empty()
 
 
+func lens_picker_visible() -> bool:
+	return is_instance_valid(lens_picker) and not lens_picker.is_queued_for_deletion()
+
+
+func open_lens(source: Control, skill := "") -> void:
+	if lens_picker_visible() or host.material_runtime.amount("lens") < 1: return
+	if host.christmas.picker_visible() or host._fighting_runtime().gear.showing(): return
+	lens_picker = LensPicker.new()
+	host.add_child(lens_picker)
+	lens_picker.setup(host, source, skill)
+
+
+func render_inventory() -> void:
+	host._skill_swipe_activity_surface()._clear_skill_swipe_handoff_cover_immediate()
+	var scroll := InventoryScroll.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	host.content_scroll = scroll
+	if host.desktop_layout.enabled():
+		host.skills_content.add_child(scroll)
+		scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	else:
+		host._add_centered_skill_column(scroll)
+	var stack := VBoxContainer.new()
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stack.add_theme_constant_override("separation", 24)
+	scroll.add_child(stack)
+	stack.add_child(host._label("Inventory", 64, host.COLOR_INK, HORIZONTAL_ALIGNMENT_CENTER))
+	var gear = host._fighting_runtime().gear
+	var gear_link := RaisedButton.new()
+	gear_link.name = "InventoryGear"
+	gear_link.custom_minimum_size = Vector2(628, 119)
+	gear_link.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	stack.add_child(gear_link)
+	gear_link.setup(host, "Arena Gear", Color("#d74638"), gear.open)
+	gear_link.visible = not gear.owned.is_empty()
+	var refresh_gear := _refresh_gear_link.bind(gear_link)
+	gear.changed.connect(refresh_gear)
+	gear_link.tree_exiting.connect(gear.changed.disconnect.bind(refresh_gear), CONNECT_ONE_SHOT)
+	_refresh_gear_link(gear_link)
+	stack.add_child(Lamp.LampLink.new(host))
+	var grid := GridContainer.new()
+	grid.name = "InventoryGrid"
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	grid.add_theme_constant_override("h_separation", 28)
+	grid.add_theme_constant_override("v_separation", 24)
+	stack.add_child(grid)
+	if host.desktop_layout.enabled():
+		scroll.resized.connect(_fit_inventory_columns.bind(scroll, grid))
+		_fit_inventory_columns(scroll, grid)
+	var items := ["berries", "fish", "scrapwood", "softwood", "hardwood", "ironwood"]
+	for id in host.material_runtime.material_defs:
+		if not host.material_runtime.material_defs[id].get("inventory_visible", true): continue
+		if id not in items: items.append(id)
+	items.append(CANDY_BOX_ID)
+	var amounts := {}
+	for id in items:
+		var box := _mat_collection_module(id, "", "", false, true)
+		grid.add_child(box)
+		amounts[id] = box
+	_refresh_inventory(amounts)
+	var spacer := Control.new()
+	spacer.custom_minimum_size.y = 26
+	stack.add_child(spacer)
+	# This timer leaves the tree with the page. Gathering continues while browsing.
+	var refresh := Timer.new()
+	refresh.wait_time = .25
+	refresh.autostart = true
+	refresh.timeout.connect(_refresh_inventory.bind(amounts))
+	scroll.add_child(refresh)
+
+
+func _refresh_gear_link(link: Button) -> void:
+	if not is_instance_valid(link) or not link.is_inside_tree(): return
+	var gear = host._fighting_runtime().gear
+	link.visible = not gear.owned.is_empty()
+	if not link.visible: return
+	var first: String = gear.owned.keys().front()
+	link.picture = gear.picture(first)
+	link.caption = "Arena Gear %d/%d" % [gear.owned.size(), gear.items.size()]
+	link.marked = not gear.unseen.is_empty()
+	link.queue_redraw()
+
+
+func _fit_inventory_columns(scroll: Control, grid: GridContainer) -> void:
+	var spacing := grid.get_theme_constant("h_separation")
+	grid.columns = clampi(floori((scroll.size.x - 32 + spacing) / (MAT_COLLECTION_MODULE_SIZE.x + spacing)), 1, 6)
+
+
+func _refresh_inventory(amounts: Dictionary) -> void:
+	for id in amounts:
+		var box: Control = amounts[id]
+		var count: float
+		match id:
+			"fish": count = host.fishing_runtime.fish_currency
+			CANDY_BOX_ID: count = host._halloween_runtime().candy
+			_: count = host.material_runtime.amount(id)
+		box.visible = count > 0.0
+		if not box.visible: continue
+		var label: Label = instance_from_id(box.get_meta("amount_label_id"))
+		var value := _box_amount_text(id)
+		if label.text != value: label.text = value
+
+
 func _box_name(box_id: String) -> String:
+	if box_id == "fish": return "Fish"
 	return str(CANDY_BOX.name) if box_id == CANDY_BOX_ID else host.material_runtime.display_name(box_id)
 
 
 func _box_icon_path(box_id: String) -> String:
+	if box_id == "fish": return "res://assets/content/icons/resources/fish-currency-icon.png"
 	return str(CANDY_BOX.icon) if box_id == CANDY_BOX_ID else host.material_runtime.icon_path(box_id)
 
 
@@ -100,6 +214,7 @@ func _box_color(box_id: String) -> Color:
 
 # How many the player has, as the box shows it.
 func _box_amount_text(box_id: String) -> String:
+	if box_id == "fish": return GameFormatting.fish_balance(host.fishing_runtime.fish_currency)
 	return host.material_runtime.amount_text_for_host(box_id, float(host._halloween_runtime().candy) if box_id == CANDY_BOX_ID else -1.0, host)
 
 
@@ -116,8 +231,7 @@ func set_berry_mode_enabled(enabled: bool) -> void:
 
 func toggle_berry_prep_for_action(skill_id: String, action_id: String) -> void:
 	var target_key: String = host.material_runtime.berry_prep_target_key(skill_id, action_id, Callable(host, "_action_data"), Callable(host, "_action_key"))
-	if target_key.is_empty():
-		return
+	if target_key.is_empty(): return
 	if not host.material_runtime.toggle_berry_prep_target(skill_id, action_id, Callable(host, "_action_data"), Callable(host, "_action_key")):
 		host._reward_feedback_surface()._set_result("Berry disabled for %s." % str(host._action_data(skill_id, action_id).get("name", "this module")))
 	else:
@@ -128,25 +242,20 @@ func toggle_berry_prep_for_action(skill_id: String, action_id: String) -> void:
 
 
 func berry_mode_card_tap_handled(skill_id: String, action_id: String) -> bool:
-	if not berry_mode_enabled:
-		return false
+	if not berry_mode_enabled: return false
 	toggle_berry_prep_for_action(skill_id, action_id)
 	return true
 
 
 func route_berry_mode_leave_button_input(event: InputEvent) -> bool:
-	if not berry_mode_enabled:
-		return false
+	if not berry_mode_enabled: return false
 	var button := _berry_mode_leave_button()
-	if button == null:
-		return false
+	if button == null: return false
 	var event_position := _berry_mode_pointer_position(event)
-	if event_position == Vector2.INF:
-		return false
+	if event_position == Vector2.INF: return false
 	var kind := ButtonPressState.event_kind(event)
 	if kind == "press":
-		if not button.get_global_rect().grow(24.0).has_point(event_position):
-			return false
+		if not button.get_global_rect().grow(24.0).has_point(event_position): return false
 		ButtonPressState.begin(button, "berry_leave", event_position)
 		host.button_press_runtime.animate_button_depress(button, float(button.get_meta("depress_animation_scale", 0.96)))
 		return true
@@ -154,8 +263,7 @@ func route_berry_mode_leave_button_input(event: InputEvent) -> bool:
 		ButtonPressState.update_drag(button, "berry_leave", event_position, host.PASSIVE_BUTTON_TAP_RELEASE_SLOP)
 		return ButtonPressState.active(button, "berry_leave")
 	if kind == "release":
-		if not ButtonPressState.active(button, "berry_leave"):
-			return false
+		if not ButtonPressState.active(button, "berry_leave"): return false
 		var should_leave := ButtonPressState.finish(button, "berry_leave", event_position, host.PASSIVE_BUTTON_TAP_RELEASE_SLOP, 24.0)
 		host.button_press_runtime.animate_button_release(button)
 		if should_leave:
@@ -165,16 +273,14 @@ func route_berry_mode_leave_button_input(event: InputEvent) -> bool:
 
 
 func _berry_mode_leave_button() -> Button:
-	if berry_mode_overlay == null or not is_instance_valid(berry_mode_overlay):
-		return null
+	if not is_instance_valid(berry_mode_overlay): return null
 	return berry_mode_overlay.find_child("BerryModeLeaveButton", true, false) as Button
 
 
 func _berry_mode_pointer_position(event: InputEvent) -> Vector2:
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
-		if mouse_event.button_index != MOUSE_BUTTON_LEFT:
-			return Vector2.INF
+		if mouse_event.button_index != MOUSE_BUTTON_LEFT: return Vector2.INF
 		return mouse_event.global_position
 	if event is InputEventMouseMotion:
 		return (event as InputEventMouseMotion).global_position
@@ -190,8 +296,7 @@ func attempt_apply_berry_prep(skill_id: String, action_id: String) -> void:
 
 
 func queue_berry_prep_badge_sync() -> void:
-	if berry_badge_sync_pending:
-		return
+	if berry_badge_sync_pending: return
 	berry_badge_sync_pending = true
 	call_deferred("_flush_berry_prep_badge_sync")
 
@@ -202,30 +307,24 @@ func _flush_berry_prep_badge_sync() -> void:
 
 
 func sync_berry_prep_badges() -> void:
-	if host == null or not is_instance_valid(host) or not host.is_inside_tree():
-		return
+	if not is_instance_valid(host) or not host.is_inside_tree(): return
 	var tree: SceneTree = host.get_tree()
-	if tree == null:
-		return
+	if tree == null: return
 	for raw_button in tree.get_nodes_in_group("berry_prep_buttons"):
 		var button := raw_button as Button
-		if button == null or not is_instance_valid(button):
-			continue
+		if not is_instance_valid(button): continue
 		var label: Label = host._app_lifecycle_runtime().valid_label_ref(instance_from_id(int(button.get_meta("berry_prep_hint_label_id", 0))))
-		if label == null:
-			continue
+		if label == null: continue
 		host._app_lifecycle_runtime().set_label_text_if_changed(label, "")
 	for raw_box in tree.get_nodes_in_group("berry_prep_xp_chip_boxes"):
 		_sync_berry_prep_xp_chip(raw_box as Control)
 
 
 func _sync_berry_prep_xp_chip(xp_box: Control) -> void:
-	if xp_box == null or not is_instance_valid(xp_box):
-		return
+	if not is_instance_valid(xp_box): return
 	var skill_id := str(xp_box.get_meta("berry_prep_skill_id", ""))
 	var action_id := str(xp_box.get_meta("berry_prep_action_id", ""))
-	if skill_id.is_empty() or action_id.is_empty():
-		return
+	if skill_id.is_empty() or action_id.is_empty(): return
 	var selected: bool = host.material_runtime.berry_prep_matches(skill_id, action_id, Callable(host, "_action_data"), Callable(host, "_action_key"))
 	var badge := instance_from_id(int(xp_box.get_meta("berry_prep_xp_badge_id", 0))) as Sprite2D
 	var stroke := instance_from_id(int(xp_box.get_meta("berry_prep_xp_badge_stroke_id", 0))) as Sprite2D
@@ -234,21 +333,21 @@ func _sync_berry_prep_xp_chip(xp_box: Control) -> void:
 		if is_instance_valid(count):
 			count.get_parent().name = "RetiredBerryPrepCount"
 			count.get_parent().queue_free()
-		if badge != null and is_instance_valid(badge):
+		if is_instance_valid(badge):
 			badge.queue_free()
-		if stroke != null and is_instance_valid(stroke):
+		if is_instance_valid(stroke):
 			stroke.queue_free()
 		xp_box.set_meta("berry_prep_xp_badge_id", 0)
 		xp_box.set_meta("berry_prep_xp_badge_stroke_id", 0)
 		return
-	if stroke == null or not is_instance_valid(stroke):
+	if not is_instance_valid(stroke):
 		stroke = Sprite2D.new()
 		stroke.name = "BerryPrepXpChipBadgeStroke"
 		stroke.modulate = Color.BLACK
 		stroke.z_index = 0
 		xp_box.add_child(stroke)
 		xp_box.set_meta("berry_prep_xp_badge_stroke_id", stroke.get_instance_id())
-	if badge == null or not is_instance_valid(badge):
+	if not is_instance_valid(badge):
 		badge = Sprite2D.new()
 		badge.name = "BerryPrepXpChipBadge"
 		badge.texture = host.visual_texture_cache._texture_or_visual_fallback(host.material_runtime.icon_path("berries"))
@@ -298,20 +397,16 @@ func _sync_berry_prep_xp_chip(xp_box: Control) -> void:
 
 
 func play_berry_prep_badge_feedback(skill_id: String, action_id: String, consumed: bool, out_of_berries: bool) -> void:
-	if not consumed and not out_of_berries:
-		return
-	if host == null or not is_instance_valid(host) or not host.is_inside_tree():
-		return
+	if not consumed and not out_of_berries: return
+	if not is_instance_valid(host) or not host.is_inside_tree(): return
 	var tree: SceneTree = host.get_tree()
-	if tree == null:
-		return
+	if tree == null: return
 	for raw_box in tree.get_nodes_in_group("berry_prep_xp_chip_boxes"):
 		var xp_box := raw_box as Control
 		if xp_box == null or str(xp_box.get_meta("berry_prep_skill_id", "")) != skill_id or str(xp_box.get_meta("berry_prep_action_id", "")) != action_id:
 			continue
 		var badge := instance_from_id(int(xp_box.get_meta("berry_prep_xp_badge_id", 0))) as Sprite2D
-		if badge == null or not is_instance_valid(badge):
-			continue
+		if not is_instance_valid(badge): continue
 		if consumed:
 			_play_berry_badge_success(badge)
 		elif out_of_berries:
@@ -330,8 +425,7 @@ func _reset_berry_badge_feedback(badge: Sprite2D) -> void:
 
 
 func _play_berry_badge_success(badge: Sprite2D) -> void:
-	if badge == null or not is_instance_valid(badge):
-		return
+	if not is_instance_valid(badge): return
 	_reset_berry_badge_feedback(badge)
 	var flash := badge.material as ShaderMaterial
 	flash.set_shader_parameter("flash_amount", 1.0)
@@ -345,8 +439,7 @@ func _play_berry_badge_success(badge: Sprite2D) -> void:
 
 
 func _play_berry_badge_fail_shake(badge: Sprite2D) -> void:
-	if badge == null or not is_instance_valid(badge):
-		return
+	if not is_instance_valid(badge): return
 	_reset_berry_badge_feedback(badge)
 	badge.modulate = Color("#ff8d8d")
 	badge.rotation_degrees = 0.0
@@ -362,12 +455,11 @@ func _play_berry_badge_fail_shake(badge: Sprite2D) -> void:
 
 func sync_berry_mode_overlay() -> void:
 	if not berry_mode_enabled:
-		if berry_mode_overlay != null and is_instance_valid(berry_mode_overlay):
+		if is_instance_valid(berry_mode_overlay):
 			berry_mode_overlay.queue_free()
 		berry_mode_overlay = null
 		return
-	if berry_mode_overlay != null and is_instance_valid(berry_mode_overlay):
-		return
+	if is_instance_valid(berry_mode_overlay): return
 	berry_mode_overlay = Control.new()
 	berry_mode_overlay.name = "BerryModeOverlay"
 	berry_mode_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -383,8 +475,7 @@ func sync_berry_mode_overlay() -> void:
 
 func _add_berry_mode_border() -> void:
 	var texture: Texture2D = host.visual_texture_cache._texture_or_visual_fallback(BERRY_MODE_BORDER_TEXTURE)
-	if texture == null:
-		return
+	if texture == null: return
 	var slide_distance := 960.0
 	var top_clip := _add_berry_mode_border_clip("BerryModeBorderTop", texture, 0.0, 0.5, 0.0, 2.0, -slide_distance)
 	var bottom_clip := _add_berry_mode_border_clip("BerryModeBorderBottom", texture, 0.5, 1.0, -1.0, 1.0, slide_distance)
@@ -405,10 +496,7 @@ func _add_berry_mode_border_clip(name: String, texture: Texture2D, anchor_top: f
 	clip.anchor_right = 1.0
 	clip.anchor_top = anchor_top
 	clip.anchor_bottom = anchor_bottom
-	clip.offset_left = 0.0
-	clip.offset_right = 0.0
-	clip.offset_top = start_offset_y
-	clip.offset_bottom = start_offset_y
+	UiLayout.offsets(clip, 0.0, start_offset_y, 0.0, start_offset_y)
 	clip.clip_contents = true
 	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	berry_mode_overlay.add_child(clip)
@@ -420,10 +508,7 @@ func _add_berry_mode_border_clip(name: String, texture: Texture2D, anchor_top: f
 	border.anchor_right = 1.0
 	border.anchor_top = texture_anchor_top
 	border.anchor_bottom = texture_anchor_bottom
-	border.offset_left = -21.0
-	border.offset_top = -12.0
-	border.offset_right = 21.0
-	border.offset_bottom = 12.0
+	UiLayout.offsets(border, -21.0, -12.0, 21.0, 12.0)
 	border.stretch_mode = TextureRect.STRETCH_SCALE
 	border.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip.add_child(border)
@@ -433,19 +518,13 @@ func _add_berry_mode_border_clip(name: String, texture: Texture2D, anchor_top: f
 func _add_berry_mode_input_blockers() -> void:
 	var top_blocker := Control.new()
 	top_blocker.name = "BerryModeTopInputBlocker"
-	top_blocker.anchor_left = 0.0
-	top_blocker.anchor_right = 1.0
-	top_blocker.anchor_top = 0.0
-	top_blocker.anchor_bottom = 0.0
+	top_blocker.set_anchors_preset(Control.PRESET_TOP_WIDE, true)
 	top_blocker.offset_bottom = 310.0
 	top_blocker.mouse_filter = Control.MOUSE_FILTER_STOP
 	berry_mode_overlay.add_child(top_blocker)
 	var bottom_blocker := Control.new()
 	bottom_blocker.name = "BerryModeBottomInputBlocker"
-	bottom_blocker.anchor_left = 0.0
-	bottom_blocker.anchor_right = 1.0
-	bottom_blocker.anchor_top = 1.0
-	bottom_blocker.anchor_bottom = 1.0
+	bottom_blocker.set_anchors_preset(Control.PRESET_BOTTOM_WIDE, true)
 	bottom_blocker.offset_top = -550.0
 	bottom_blocker.mouse_filter = Control.MOUSE_FILTER_STOP
 	berry_mode_overlay.add_child(bottom_blocker)
@@ -458,19 +537,13 @@ func _add_berry_mode_title() -> void:
 	plate.anchor_right = 0.5
 	plate.anchor_top = 0.0
 	plate.anchor_bottom = 0.0
-	plate.offset_left = -400.0
-	plate.offset_right = 400.0
-	plate.offset_top = 142.0
-	plate.offset_bottom = 305.0
+	UiLayout.offsets(plate, -400.0, 142.0, 400.0, 305.0)
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate.z_index = 2
 	plate.add_theme_stylebox_override("panel", _berry_mode_title_plate_style())
 	berry_mode_overlay.add_child(plate)
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 29)
-	margin.add_theme_constant_override("margin_right", 29)
-	margin.add_theme_constant_override("margin_top", 14)
-	margin.add_theme_constant_override("margin_bottom", 16)
+	UiLayout.padding(margin, 29, 14, 29, 16)
 	plate.add_child(margin)
 	var stack := VBoxContainer.new()
 	stack.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -486,10 +559,7 @@ func _berry_mode_title_plate_style() -> StyleBoxFlat:
 	style.bg_color = Color("#d21af2")
 	style.border_color = host.COLOR_INK
 	style.set_border_width_all(7)
-	style.corner_radius_top_left = 17
-	style.corner_radius_top_right = 17
-	style.corner_radius_bottom_left = 17
-	style.corner_radius_bottom_right = 17
+	style.set_corner_radius_all(17)
 	style.shadow_color = Color(0, 0, 0, 0.35)
 	style.shadow_size = 7
 	style.shadow_offset = Vector2(0, 4)
@@ -510,10 +580,7 @@ func _add_berry_mode_leave_button() -> void:
 	button.name = "BerryModeLeaveButton"
 	button.text = "LEAVE MODE"
 	button.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	button.offset_left = 125.0
-	button.offset_right = -125.0
-	button.offset_top = -390.0
-	button.offset_bottom = -237.5
+	UiLayout.offsets(button, 125.0, -390.0, -125.0, -237.5)
 	button.focus_mode = Control.FOCUS_NONE
 	button.mouse_filter = Control.MOUSE_FILTER_STOP
 	button.z_index = 4
@@ -542,10 +609,7 @@ func _berry_mode_leave_button_style(pressed := false) -> StyleBoxFlat:
 	style.border_width_top = 6
 	style.border_width_right = 6
 	style.border_width_bottom = 14 if not pressed else 14
-	style.corner_radius_top_left = 17
-	style.corner_radius_top_right = 17
-	style.corner_radius_bottom_left = 17
-	style.corner_radius_bottom_right = 17
+	style.set_corner_radius_all(17)
 	style.shadow_color = Color(0, 0, 0, 0.38)
 	style.shadow_size = 8
 	style.shadow_offset = Vector2(0, 6 if not pressed else 2.5)
@@ -555,10 +619,7 @@ func _berry_mode_leave_button_style(pressed := false) -> StyleBoxFlat:
 func _build_mat_collection_row(skill_id: String, action: Dictionary, content_width: float) -> Dictionary:
 	var box_ids := item_box_ids(skill_id, action)
 	var root = Control.new()
-	root.anchor_left = 0.0
-	root.anchor_right = 1.0
-	root.anchor_top = 0.0
-	root.anchor_bottom = 0.0
+	root.set_anchors_preset(Control.PRESET_TOP_WIDE, true)
 	root.offset_left = host.ACTION_CARD_POP_GUTTER
 	root.offset_right = -host.ACTION_CARD_POP_GUTTER
 	root.offset_top = ActivityCardStyles.root_height(false, host.ACTION_CARD_HEIGHT, host.ACTION_CARD_EXPANDED_HEIGHT, host.ACTION_CARD_3D_DEPTH_OFFSET.y) - MAT_COLLECTION_CONNECTOR_TOP_OVERLAP
@@ -579,7 +640,7 @@ func _build_mat_collection_row(skill_id: String, action: Dictionary, content_wid
 		var connector = _mat_collection_connector(_box_color(mat_id).lerp(ThemeStyles.skill_theme_color(skill_id, host.COLOR_BLUE), 0.28))
 		connector.position = Vector2(module_x + MAT_COLLECTION_MODULE_SIZE.x * 0.5 - 3.5, 0.0)
 		root.add_child(connector)
-		var module = _mat_collection_module(mat_id, skill_id, str(action.get("id", "")), bool(action.get("production", {}).get("honey", false)))
+		var module = _mat_collection_module(mat_id, skill_id, str(action.get("id", "")))
 		module.position = Vector2(module_x, MAT_COLLECTION_CONNECTOR_HEIGHT)
 		root.add_child(module)
 		modules[mat_id] = module
@@ -603,16 +664,34 @@ func _mat_collection_connector(color: Color) -> Control:
 
 func _sync_mat_collection_row_position(card: Dictionary, visual_card_height: float) -> void:
 	var collection = card.get("mat_collection", {}) as Dictionary
-	if collection.is_empty():
-		return
+	if collection.is_empty(): return
 	var root = collection.get("root") as Control
-	if root == null or not is_instance_valid(root):
-		return
+	if not is_instance_valid(root): return
 	root.offset_top = maxf(1.0, visual_card_height - MAT_COLLECTION_CONNECTOR_TOP_OVERLAP)
 	root.offset_bottom = root.offset_top + MAT_COLLECTION_AREA_HEIGHT
 
 
-func _mat_collection_module(mat_id: String, skill_id := "", action_id := "", compact := false) -> Control:
+# Use the font's width axis to keep the full material name on one line
+# without shrinking the text or changing the shared holder geometry.
+func material_label_font(font: Font, text: String, available: float) -> Font:
+	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x <= available: return font
+	var narrow := FontVariation.new()
+	narrow.base_font = font
+	var server := TextServerManager.get_primary_interface()
+	var width := server.name_to_tag("wdth")
+	var weight := server.name_to_tag("wght")
+	narrow.variation_opentype = {width: 84, weight: 400}
+	narrow.variation_embolden = 0.15
+	if narrow.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x > available:
+		narrow.variation_opentype = {width: 75, weight: 500}
+		narrow.variation_embolden = 0.35
+	if narrow.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x > available:
+		narrow.variation_opentype = {width: 75, weight: 300}
+		narrow.variation_embolden = 0.6
+	return narrow
+
+
+func _mat_collection_module(mat_id: String, skill_id := "", action_id := "", compact := false, inventory := false) -> Control:
 	var panel = Control.new()
 	var draw_size := Vector2(280,244) if compact else MAT_COLLECTION_MODULE_SIZE
 	panel.custom_minimum_size = draw_size
@@ -624,8 +703,6 @@ func _mat_collection_module(mat_id: String, skill_id := "", action_id := "", com
 	background.radius = 21.0
 	background.mask_inset = 0.0
 	background.corner_mask_mode = 1
-	background.art_height = draw_size.y
-	background.feather_height = 0.0
 	background.fallback_color = Color.WHITE
 	background.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	background.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -640,10 +717,7 @@ func _mat_collection_module(mat_id: String, skill_id := "", action_id := "", com
 	panel.add_child(chrome)
 	var margin = MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 23)
-	margin.add_theme_constant_override("margin_right", 23)
-	margin.add_theme_constant_override("margin_top", 21)
-	margin.add_theme_constant_override("margin_bottom", 21)
+	UiLayout.padding(margin, 23, 21, 23, 21)
 	if compact:
 		for side in ["left","right","top","bottom"]: margin.add_theme_constant_override("margin_"+side,12)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -657,6 +731,10 @@ func _mat_collection_module(mat_id: String, skill_id := "", action_id := "", com
 	var name_label = host._label(_box_name(mat_id), 48, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	name_label.add_theme_color_override("font_outline_color", host.COLOR_INK)
 	name_label.add_theme_constant_override("outline_size", 9)
+	var font: Font = name_label.get_theme_font("font")
+	var available := draw_size.x - (32.0 if compact else 54.0)
+	var fitted := material_label_font(font, name_label.text, available)
+	if fitted != font: name_label.add_theme_font_override("font", fitted)
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_child(name_label)
@@ -669,7 +747,24 @@ func _mat_collection_module(mat_id: String, skill_id := "", action_id := "", com
 	amount_label.add_theme_color_override("font_outline_color", host.COLOR_INK)
 	amount_label.add_theme_constant_override("outline_size", 12)
 	amount_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stack.add_child(amount_label)
+	if inventory and mat_id == "lens":
+		UiLayout.padding(margin, 23, 15, 23, 27)
+		stack.add_theme_constant_override("separation", 0)
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 16)
+		stack.add_child(row)
+		amount_label.custom_minimum_size.x = 106
+		row.add_child(amount_label)
+		var use := RaisedButton.new()
+		use.name = "InventoryLens"
+		use.custom_minimum_size = Vector2(146, 78)
+		use.accessibility_name = "Use a polished lens"
+		use.setup(host, "Use", Color("#1483bd"), open_lens.bind(use))
+		row.add_child(use)
+	else:
+		stack.add_child(amount_label)
 	if mat_id == "honey":
 		panel.add_child(_mat_honey_info_button())
 	elif mat_id == "berries" and not skill_id.is_empty() and not action_id.is_empty():
@@ -721,10 +816,7 @@ func _mat_honey_info_popover() -> PanelContainer:
 	popover.add_to_group("skill_header_info_popovers")
 	popover.add_theme_stylebox_override("panel", PassiveModuleStyles.popup(host.COLOR_PANEL, host.COLOR_INK, Callable(host, "_surface_style")))
 	var margin = MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 14)
-	margin.add_theme_constant_override("margin_right", 14)
-	margin.add_theme_constant_override("margin_top", 11)
-	margin.add_theme_constant_override("margin_bottom", 11)
+	UiLayout.padding(margin, 14, 11, 14, 11)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	popover.add_child(margin)
 	var stack = VBoxContainer.new()
@@ -796,10 +888,7 @@ func _mat_berry_prep_button(skill_id: String, action_id: String) -> Button:
 func _berry_prep_hint_label(_prepped: bool) -> Label:
 	var node := host._label("", 54, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER) as Label
 	node.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	node.offset_left = 22.0
-	node.offset_right = -22.0
-	node.offset_top = -63.0
-	node.offset_bottom = -21.0
+	UiLayout.offsets(node, 22.0, -63.0, -22.0, -21.0)
 	node.add_theme_color_override("font_outline_color", host.COLOR_INK)
 	node.add_theme_constant_override("outline_size", 8)
 	node.z_index = 35
@@ -811,22 +900,12 @@ func _berry_prep_hover_style(pressed := false) -> StyleBoxFlat:
 	style.bg_color = Color(1.0, 0.25, 0.45, 0.14 if pressed else 0.07)
 	style.border_color = Color(1.0, 0.86, 0.50, 0.42 if pressed else 0.28)
 	style.set_border_width_all(4 if pressed else 0)
-	style.corner_radius_top_left = 21
-	style.corner_radius_top_right = 21
-	style.corner_radius_bottom_left = 21
-	style.corner_radius_bottom_right = 21
+	style.set_corner_radius_all(21)
 	return style
 
 
 func _mat_collection_module_style(mat_id: String) -> StyleBoxFlat:
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color(1, 1, 1, 0.0)
-	style.border_color = host.COLOR_INK
-	style.set_border_width_all(5)
-	style.corner_radius_top_left = 21
-	style.corner_radius_top_right = 21
-	style.corner_radius_bottom_left = 21
-	style.corner_radius_bottom_right = 21
+	var style = UiLayout.panel_style(Color(1, 1, 1, 0.0), host.COLOR_INK, 5, 21)
 	style.shadow_color = Color(0, 0, 0, 0.28)
 	style.shadow_size = 8
 	style.shadow_offset = Vector2(0, 5)
@@ -843,24 +922,23 @@ func _play_mat_collection_feedback(key: String, awarded_mats: Array, harvest_cou
 	if art == null or not art.is_visible_in_tree():
 		art = host._app_lifecycle_runtime().valid_control_ref(card.get("art_panel"))
 	var collection = card.get("mat_collection", {}) as Dictionary
-	if art == null or collection.is_empty():
-		return
+	if art == null or collection.is_empty(): return
 	var modules = collection.get("modules", {}) as Dictionary
 	var index = 0
 	for raw_reward in awarded_mats:
-		if typeof(raw_reward) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_reward) != TYPE_DICTIONARY: continue
 		var reward = raw_reward as Dictionary
 		var mat_id = str(reward.get("id", ""))
 		var amount = maxf(0.0, float(reward.get("amount", 0.0)))
-		if amount <= 0.0001:
-			continue
+		if amount <= 0.0001: continue
 		var module = modules.get(mat_id) as Control
-		if module == null or not is_instance_valid(module) or not module.is_visible_in_tree():
-			continue
+		if not is_instance_valid(module) or not module.is_visible_in_tree(): continue
 		for _harvest in range(clampi(int(reward.get("harvest_count",harvest_count)), 1, 2)):
 			var delay_offset := float(_harvest) * 0.30
-			_spawn_mat_collection_flyer(art, module, mat_id, index, delay_offset)
+			# The orchard has its own row-to-basket flight. Keep the shared
+			# collection box feedback without sending a second fruit over the HUD.
+			if not card.action.get("production", {}).get("orchard", false):
+				_spawn_mat_collection_flyer(art, module, mat_id, index, delay_offset)
 			_pulse_mat_collection_module(module, index, delay_offset)
 			index += 1
 
@@ -918,8 +996,7 @@ func _spawn_mat_collection_flyer(source: Control, target: Control, mat_id: Strin
 
 func _finish_mat_collection_flyer_tween(flyer_id: int) -> void:
 	var flyer = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(flyer_id))
-	if flyer == null:
-		return
+	if flyer == null: return
 	if flyer.has_meta("mat_flyer_tween"):
 		flyer.remove_meta("mat_flyer_tween")
 	flyer.queue_free()
@@ -927,8 +1004,7 @@ func _finish_mat_collection_flyer_tween(flyer_id: int) -> void:
 
 func _apply_mat_collection_flyer_arc(progress: float, flyer_id: int, start: Vector2, control: Vector2, end: Vector2, start_rotation: float, end_rotation: float) -> void:
 	var flyer = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(flyer_id))
-	if flyer == null:
-		return
+	if flyer == null: return
 	var t = clampf(progress, 0.0, 1.0)
 	flyer.set_meta("mat_flyer_progress",t)
 	var target: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(int(flyer.get_meta("mat_flyer_target_id",0))))
@@ -943,13 +1019,11 @@ func _apply_mat_collection_flyer_arc(progress: float, flyer_id: int, start: Vect
 
 
 func _pulse_mat_collection_module(module: Control, index: int, delay_offset := 0.0) -> void:
-	if module == null or not is_instance_valid(module):
-		return
+	if not is_instance_valid(module): return
 	host._app_lifecycle_runtime()._kill_meta_tween(module, "mat_pulse_tween")
 	var icon_id = int(module.get_meta("icon_id", 0))
 	var icon = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(icon_id))
-	if icon == null:
-		return
+	if icon == null: return
 	module.scale = Vector2.ONE
 	icon.pivot_offset = icon.size * 0.5
 	icon.scale = Vector2.ONE
@@ -985,8 +1059,7 @@ func _clear_mat_collection_height_tween_meta(card_root_id: int) -> void:
 
 func _sync_visible_mat_collection_for_action(skill_id: String, action_id: String, running: bool) -> void:
 	var card: Dictionary = host._reward_feedback_surface()._visible_action_feedback_card(skill_id, action_id)
-	if card.is_empty():
-		return
+	if card.is_empty(): return
 	_sync_mat_collection_card(card, running, false)
 
 
@@ -1007,24 +1080,22 @@ func _sync_mat_collection_card(card: Dictionary, running: bool, instant := false
 	if is_instance_valid(stage) and stage.has_method("sync_factory_inventory"):
 		stage.sync_factory_inventory(running,instant)
 	var collection = card.get("mat_collection", {}) as Dictionary
-	if collection.is_empty():
-		return
+	if collection.is_empty(): return
 	if bool(card.get("page_copy_suppresses_collection_modules", false)):
 		collection["visible"] = false
 		card["mat_collection"] = collection
 		var suppressed_root = collection.get("root") as Control
-		if suppressed_root != null and is_instance_valid(suppressed_root):
+		if is_instance_valid(suppressed_root):
 			suppressed_root.modulate.a = 0.0
 			suppressed_root.scale = Vector2(0.94, 0.94)
 		return
 	var card_root = card.get("root") as Control
-	var collapsed = card_root != null and is_instance_valid(card_root) and bool(card_root.get_meta("module_ui_collapsed_squeeze", false))
-	var visual_card_height = host._skill_detail_surface()._module_collapsed_squeeze_height() if collapsed else ActivityCardStyles.root_height(bool(card.get("bonus_expanded", false)), host.ACTION_CARD_HEIGHT, host.ACTION_CARD_EXPANDED_HEIGHT, host.ACTION_CARD_3D_DEPTH_OFFSET.y)
+	var visual_card_height = ActivityCardStyles.root_height(bool(card.get("bonus_expanded", false)), host.ACTION_CARD_HEIGHT, host.ACTION_CARD_EXPANDED_HEIGHT, host.ACTION_CARD_3D_DEPTH_OFFSET.y)
 	# The card's own height is whatever the detail surface gave its root: a rest
 	# activity or one with a Wisdom requirement is taller than the plain formula
 	# above. Working from that formula made this tween and the card's own pull
 	# the entry 10 px back and forth for as long as the page was open.
-	if not collapsed and is_instance_valid(card_root):
+	if is_instance_valid(card_root):
 		visual_card_height = card_root.custom_minimum_size.y
 	_sync_mat_collection_row_position(card, visual_card_height)
 	var seed_layout = not bool(collection.get("layout_initialized", false)) or (running and not bool(collection.get("ever_visible", false)))
@@ -1065,20 +1136,17 @@ func _sync_mat_collection_card(card: Dictionary, running: bool, instant := false
 		collection["ever_visible"] = true
 	card["mat_collection"] = collection
 	var root = collection.get("root") as Control
-	if root == null or not is_instance_valid(root):
-		return
+	if not is_instance_valid(root): return
 	var modules = collection.get("modules", {}) as Dictionary
 	for raw_mat_id in modules.keys():
 		var mat_id = str(raw_mat_id)
 		var module = modules.get(raw_mat_id) as Control
-		if module == null or not is_instance_valid(module):
-			continue
+		if not is_instance_valid(module): continue
 		var amount_label_id = int(module.get_meta("amount_label_id", 0))
 		var amount_label = host._app_lifecycle_runtime().valid_label_ref(instance_from_id(amount_label_id))
 		if amount_label != null:
 			host._app_lifecycle_runtime().set_label_text_if_changed(amount_label, _box_amount_text(mat_id))
-	if bool(collection.get("visible", false)) == running and not instant:
-		return
+	if bool(collection.get("visible", false)) == running and not instant: return
 	collection["visible"] = running
 	card["mat_collection"] = collection
 	host._app_lifecycle_runtime()._kill_meta_tween(root, "mat_collection_tween")

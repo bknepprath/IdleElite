@@ -8,7 +8,11 @@ func _run() -> void:
 	OS.set_environment("IDLE_ELITE_HEADLESS_BOOT_SMOKE", "1")
 	OS.set_environment("IDLE_ELITE_HEADLESS_BOOT_SMOKE_SECONDS", "140")
 	capture_dir = "res://outputs/verification/tier-banners-oct25"
-	root.size = Vector2i(1080, 1920)
+	if DisplayServer.get_name() == "headless":
+		OS.set_environment("IDLE_ELITE_DESKTOP", "1")
+		root.size = Vector2i(1920, 1080)
+	else:
+		root.size = Vector2i(1080, 1920)
 	root.title = "Idle Elite | Tier banner verification"
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
@@ -50,11 +54,79 @@ func _run() -> void:
 	game._achievement_toast_surface().achievement_toast_queue.clear()
 	game._achievement_toast_surface().achievement_toast_queue_ids.clear()
 	_check_catalog_boundaries()
+	_check_fishing_page()
 	if DisplayServer.get_name() != "headless":
 		DirAccess.make_dir_recursive_absolute(capture_dir)
 		await _check_real_thieving_list()
+	else:
+		await _check_desktop_columns()
 	print("tier-banner-events-ok failures=", failures)
+	await game._app_lifecycle_runtime().shutdown()
+	game.queue_free()
+	await process_frame
 	quit(0 if failures.is_empty() else 1)
+
+
+func _open_desktop_banner(column: int, track: String) -> Control:
+	game.desktop_layout.focus_column(column)
+	var detail = game._skill_detail_surface()
+	var entry: Dictionary = detail._detail_lazy_entry_for_track_id(track)
+	check(not entry.is_empty(), "Desktop tier exists in its own column: " + track)
+	if entry.is_empty(): return null
+	detail._ensure_detail_lazy_entry_mounted(track)
+	await settle(0.32)
+	var holder: Control = entry.get("stack_host")
+	if not is_instance_valid(holder):
+		check(false, "Desktop tier mounted: " + track)
+		return null
+	var scroll = detail.detail_actions_scroll
+	scroll.scroll_vertical += roundi(holder.get_global_rect().position.y - 800.0)
+	scroll.drag_scroll_position = float(scroll.scroll_vertical)
+	await settle(0.5)
+	for button in holder.find_children("*", "Button", true, false):
+		if button.has_meta("tier_banner_plaque_hit"):
+			check(not button.get_parent()._perimeter.is_empty(), "Draw the closed banner before its first tap: " + track)
+			await click(root.get_final_transform() * button.get_global_rect().get_center())
+			await settle(0.75)
+			check(holder.size.y == detail.TierBanner.OPEN_HEIGHT, "Tier expands in place: " + track)
+			return holder
+	check(false, "Missing desktop tier button: " + track)
+	return null
+
+
+func _check_desktop_columns() -> void:
+	var desktop = game.desktop_layout
+	game.material_runtime.set_amount("lens", 1)
+	desktop.restore_preferences({"carousel_discovered": true})
+	desktop.rotate_slots("build")
+	game.selected_skill_id = "build"
+	game.current_screen = "skill"
+	await game._navigation_shell()._render_screen()
+	await settle(1.5)
+	check(desktop.columns.size() == 3, "Three desktop skill columns")
+	if desktop.columns.size() != 3: return
+	var trees := await _open_desktop_banner(1, "tier:woodcutting:1")
+	var fish := await _open_desktop_banner(2, "tier:fishing:1")
+	if not is_instance_valid(trees) or not is_instance_valid(fish): return
+	var use_lens := fish.find_child("TierLens", true, false) as Button
+	check(is_instance_valid(use_lens), "Open tiers offer a lens when owned")
+	if not is_instance_valid(use_lens): return
+	await click(root.get_final_transform() * use_lens.get_global_rect().get_center())
+	await settle(0.45)
+	var picker = game._material_collection_surface().lens_picker
+	check(is_instance_valid(picker), "A real tier click opens the skill picker")
+	if not is_instance_valid(picker): return
+	check(absf(picker.scroll.get_global_rect().get_center().x - fish.get_global_rect().get_center().x) < 40, "The picker stays in the clicked column")
+	var choose := picker.find_child("Lens_fishing", true, false) as Button
+	check(is_instance_valid(choose), "Fishing is an available choice")
+	if not is_instance_valid(choose): return
+	await click(root.get_final_transform() * choose.get_global_rect().get_center())
+	await settle(0.6)
+	var lens = game._production_runtime().lens
+	check(lens.seconds_left("fishing") == 900 and lens.remaining.size() == 1, "Only the chosen skill gets the boost")
+	check(game.material_runtime.amount("lens") == 0, "Choosing spends exactly one lens")
+	var opened: float = game._skill_detail_surface().TierBanner.OPEN_HEIGHT
+	check(trees.size.y == opened and fish.size.y == opened, "Neighboring tier details stay open after a choice")
 
 
 func _banner_tiers(entries: Array) -> Array:
@@ -63,6 +135,42 @@ func _banner_tiers(entries: Array) -> Array:
 		if str(entry.get("kind", "")) == "tier_banner":
 			tiers.append(int(entry.tier))
 	return tiers
+
+
+func _check_fishing_page() -> void:
+	var detail = game._skill_detail_surface()
+	var had_mirror: bool = game.fishing_runtime.mirror_collected
+	game.fishing_runtime.mirror_collected = false
+	var locked: Array = game._fishing_ui_surface()._build_fishing_detail_lazy_plan("fishing")
+	var early := []
+	for row in locked:
+		if row.kind == "tier_banner": early.append(row.entry.tier)
+	check(early == range(1, 9), "The mirror gates both Space tiers, with Tier 7 before Tier 8")
+	game.fishing_runtime.mirror_collected = true
+	var page: Array = game._fishing_ui_surface()._build_fishing_detail_lazy_plan("fishing")
+	game.fishing_runtime.mirror_collected = had_mirror
+	var plain := []
+	var banners := []
+	var y := 0.0
+	for row in page:
+		check(is_equal_approx(row.y, y), "Fishing rows remain contiguous at " + str(row.track_id))
+		y += row.height + detail.DETAIL_LAZY_STACK_SEPARATION
+		if row.kind == "tier_banner":
+			banners.append(row.entry.tier)
+			check(row.height == detail.TierBanner.CLOSED_HEIGHT, "Fishing starts with collapsed banners")
+		else:
+			plain.append(row.duplicate(true))
+	check(banners == range(1, 11), "The real Fishing list needs every tier once and in order: %s" % [banners])
+	# Both tiers normally finish on the same paired Space card. Simulate
+	# the later tile still hidden by a barrier without changing area data.
+	for row in plain:
+		if row.kind == "fishing_area" and row.method_ids.has("reflection"):
+			row.method_ids.erase("reflection")
+	var partial: Array = detail._insert_fishing_tier_banners(plain)
+	banners.clear()
+	for row in partial:
+		if row.kind == "tier_banner": banners.append(row.entry.tier)
+	check(banners == range(1, 10), "A hidden Reflection tile must only withhold Tier 10")
 
 
 func _check_catalog_boundaries() -> void:
@@ -151,6 +259,7 @@ func _check_real_thieving_list() -> void:
 		await settle(1.0)
 		await _show_tier_eight(420.0)
 		check(detail.expanded_tier_banner_key == "tier:thieving:8", "Tier 8 rewards must expand through a real tap")
+		check(banner_host.size.y == detail.TierBanner.OPEN_HEIGHT, "Tier drawer actually occupies its expanded slot")
 		await capture("thieving-tier-8-rewards")
 	events.temporary_event_active.clear()
 	await game._temporary_event_surface()._refresh_skill_detail_after_temporary_event_despawn("thieving")
@@ -165,7 +274,7 @@ func _tier_eight_hit() -> Control:
 		return null
 	for button in entry_host.find_children("*", "Button", true, false):
 		if button.has_meta("tier_banner_plaque_hit") and button.is_visible_in_tree():
-			if int(button.get_parent().get_child(0).get("tier")) == 8:
+			if int(button.get_parent().get("tier")) == 8:
 				return button
 	return null
 

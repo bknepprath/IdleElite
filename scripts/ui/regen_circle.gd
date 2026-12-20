@@ -5,21 +5,19 @@ const SkillState = preload("res://scripts/progression/skill_state.gd")
 const ThemeStyles = preload("res://scripts/ui/theme_styles.gd")
 
 const PAPER_BUTTON_OUTLINE_WIDTH := 9.0
-const STAMINA_GAUGE_UNFILL_SECONDS := 0.34
+const REGEN_FADE_SECONDS := 0.15
 const STAMINA_GAUGE_POP_SCALE := Vector2(1.018, 1.018)
 const STAMINA_GAUGE_SETTLE_SCALE := Vector2(0.997, 0.997)
 
 const VALUE_EPSILON := 0.0015
 const RING_ARC_SEGMENTS := 40
-const MIN_VISIBLE_REGEN_RING := 0.035
+const REGEN_ARC_SEGMENTS := 128
 const BEVEL_ARC_SEGMENTS := 32
 const LIQUID_FILL_ROWS := 42
 const FULL_LIQUID_FILL_ROWS := 48
 const SURFACE_OVAL_ROWS := 14
 const CENTER_NUMBER_STROKE_SCALE := 36.0
 const CENTER_NUMBER_STROKE_MIN := 13
-const CENTER_DECIMAL_SUFFIX_SCALE := 0.5
-const CENTER_DECIMAL_SUFFIX_ALPHA := 0.6
 const CENTER_DENOMINATOR_Y_OFFSET := 150.0
 const DENOMINATOR_SYMBOL_PATH := "res://assets/content/ui/infochip-symbol-stamina-outlined.png"
 # Symbol box height relative to the denominator font; the bolt fills ~80% of its box.
@@ -33,6 +31,7 @@ const FIREPIT_WARMTH_COLOR := Color("#ff8f2b")
 
 var value := 0.0
 var target_value := 0.0
+# Only the height of the liquid is eased. The readout uses the live balance.
 var displayed_current := 0.0
 var target_current := 0.0
 var current := 0
@@ -48,12 +47,12 @@ var theme_color_initialized := false
 var value_initialized := false
 var stamina_initialized := false
 var intro_fill_lock := false
-var regen_wrap_emptying := false
-var regen_wrap_pending_value := 0.0
-var regen_unfill_from_max_pending := false
-var regen_unfill_start_value := 0.0
-var regen_unfill_elapsed := 0.0
+var reset_remaining := 0.0
+var _skill := ""
+var _bank: Dictionary
+var _stamina: Dictionary
 var readout_font: Font
+static var compact_readout: Font
 static var denominator_symbol: Texture2D
 static var candy_swirl: Texture2D
 var candy_overfilled := false
@@ -62,34 +61,38 @@ var _glass_bowl_cached_size := Vector2.ZERO
 var _pop_tween: Tween
 
 func _ready() -> void:
-	_load_readout_font()
+	readout_font = ThemeStyles.readout_font()
 	set_process(false)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
 		_invalidate_glass_bowl_cache()
+	elif what == NOTIFICATION_VISIBILITY_CHANGED and is_inside_tree():
+		if not is_visible_in_tree():
+			set_process(false)
+		elif not _skill.is_empty():
+			_read_stamina(maximum, true, true)
+			_ensure_animation_process()
 
 func sync_for_skill(host, skill_id: String, instant := false) -> void:
-	if not is_instance_valid(self) or not is_inside_tree():
-		return
-	var maximum: int = SkillState.max_stamina(host, skill_id)
-	var stamina_value: int = SkillState.host_stamina_int(skill_id, host)
-	var stamina_decimal_fraction: float = SkillState.stamina_fraction(host.stamina, skill_id, Callable(SkillState, "host_max_stamina").bind(host))
-	var circle_value: float = SkillState.stamina_regen_fraction(host.stamina, host.stamina_bank, skill_id, Callable(SkillState, "host_max_stamina").bind(host))
-	var overfilled := SkillState.host_stamina_value(skill_id, host) > float(maximum)
-	if candy_overfilled != overfilled:
-		candy_overfilled = overfilled
+	if not is_instance_valid(self) or not is_inside_tree(): return
+	var bind := skill_id != _skill or not is_same(_bank, host.stamina_bank) or not is_same(_stamina, host.stamina)
+	var sleeping := not is_processing()
+	_skill = skill_id
+	_stamina = host.stamina
+	_bank = host.stamina_bank
+	_read_stamina(SkillState.max_stamina(host, skill_id), instant, bind or not is_visible_in_tree())
+	# A full, idle gauge only rejoins the process list on the next frame.
+	# Start the handoff now so the following frame already advances the fade.
+	if sleeping and value != target_value and _advance_ring(0.0):
 		queue_redraw()
 	set_dark_mode(host.dark_mode_enabled)
-	set_theme_color(ThemeStyles.skill_theme_color(skill_id, host.COLOR_BLUE))
-	set_regen_ring_color(_regen_ring_color(host, skill_id), instant)
+	var skill_color := ThemeStyles.skill_theme_color(skill_id, host.COLOR_BLUE)
+	if not theme_color_initialized or not target_theme_color.is_equal_approx(skill_color):
+		set_theme_color(skill_color)
+	set_regen_ring_color(host.material_runtime.color("honey") if host._action_runtime().player_has_stamina_honey() else skill_color, instant)
 	set_firepit_warmth(host._passive_modules_runtime().firepit_stamina_regen_bonus(skill_id, host._unix_now()) / (PassiveModulesRuntime.FIREPIT_STAMINA_REGEN_PER_TIER * float(PassiveModulesRuntime.FIREPIT_MAX_HEAT_TIER)))
 	set_show_decimal(host.show_stamina_decimal)
-	set_stamina(stamina_value, maximum, instant, stamina_decimal_fraction)
-	set_value(circle_value, instant)
-
-func _regen_ring_color(host, skill_id: String) -> Color:
-	return host.material_runtime.color("honey") if host._action_runtime().player_has_stamina_honey() else ThemeStyles.skill_theme_color(skill_id, host.COLOR_BLUE)
 
 func _invalidate_glass_bowl_cache() -> void:
 	_glass_bowl_texture = null
@@ -160,132 +163,90 @@ func _finish_stamina_gauge_pop_tween() -> void:
 	_pop_tween = null
 
 func _kill_meta_tween(meta_name: String) -> void:
-	if not has_meta(meta_name):
-		return
+	if not has_meta(meta_name): return
 	var tween := get_meta(meta_name) as Tween
 	if tween != null and tween.is_valid():
 		tween.kill()
 	remove_meta(meta_name)
 
+func _read_stamina(capacity: int, instant: bool, bind: bool) -> void:
+	# The game advances the bank every frame. Sample that same clock here,
+	# independently of the slower refresh for labels and colors.
+	var amount := SkillState.stamina_with_capacity(_stamina, _skill, capacity)
+	var full := amount >= float(capacity) - 0.0001
+	var fraction := 1.0 if full else clampf(float(_bank.get(_skill, 0.0)) / SkillState.STAMINA_REGEN_SECONDS, 0.0, 1.0)
+	# Candy can leave less than one extra point after a fractional cost.
+	# Keep its fill until the actual balance returns to the cap.
+	if candy_overfilled != (amount > capacity):
+		candy_overfilled = amount > capacity
+		queue_redraw()
+	if full: amount = maxf(capacity, floorf(amount))
+	if bind or instant or amount != target_current or capacity != maximum:
+		# A routine label refresh must not cut an in-progress fill short.
+		var snap_liquid := bind or (instant and (full or capacity != maximum))
+		set_stamina(floori(amount), capacity, snap_liquid, amount - floorf(amount))
+	_set_regen_target(fraction, bind)
+
 func set_value(next_value: float, instant := false) -> void:
-	var clamped_value := clampf(next_value, 0.0, 1.0)
-	if instant or not value_initialized:
-		if (
-			instant
-			and value_initialized
-			and absf(value - clamped_value) <= 0.0005
-			and absf(target_value - clamped_value) <= 0.0005
-			and not regen_wrap_emptying
-			and not regen_unfill_from_max_pending
-		):
-			_maybe_sleep_animation_process()
-			return
-		regen_wrap_emptying = false
-		regen_wrap_pending_value = clamped_value
-		regen_unfill_from_max_pending = false
-		regen_unfill_start_value = clamped_value
-		regen_unfill_elapsed = 0.0
-		target_value = clamped_value
-		value = target_value
+	# A direct value has no live bank until sync_for_skill binds one again.
+	_skill = ""
+	_set_regen_target(clampf(next_value, 0.0, 1.0), instant)
+
+func _set_regen_target(fraction: float, snap: bool) -> void:
+	target_value = fraction
+	if snap or not value_initialized:
 		value_initialized = true
+		reset_remaining = 0.0
+		value = target_value
 		queue_redraw()
-		_maybe_sleep_animation_process()
-		return
-	if (
-		not regen_wrap_emptying
-		and not regen_unfill_from_max_pending
-		and absf(target_value - clamped_value) <= VALUE_EPSILON
-		and absf(value - target_value) <= VALUE_EPSILON
-	):
-		_maybe_sleep_animation_process()
-		return
-	var wrapped_to_next_refill := clamped_value < target_value - 0.18
-	if wrapped_to_next_refill:
-		regen_wrap_pending_value = clamped_value
-		if regen_unfill_from_max_pending:
-			regen_wrap_emptying = true
-			regen_unfill_start_value = value
-			regen_unfill_elapsed = 0.0
-			target_value = 0.0
-		else:
-			regen_wrap_emptying = false
-			target_value = clamped_value
-			value = target_value
-		regen_unfill_from_max_pending = false
-		queue_redraw()
+	if value != target_value or (not _skill.is_empty() and target_value < 1.0):
 		_ensure_animation_process()
-		return
-	if regen_wrap_emptying:
-		regen_wrap_pending_value = clamped_value
-		queue_redraw()
-		_ensure_animation_process()
-		return
-	target_value = clamped_value
-	if clamped_value >= 0.995:
-		regen_wrap_pending_value = clamped_value
-		regen_wrap_emptying = false
-		regen_unfill_from_max_pending = false
-	if absf(target_value - clamped_value) <= VALUE_EPSILON and absf(value - target_value) <= VALUE_EPSILON:
-		_maybe_sleep_animation_process()
-		return
-	queue_redraw()
-	_ensure_animation_process()
 
 func _ensure_animation_process() -> void:
-	if intro_fill_lock:
-		return
+	if intro_fill_lock or not is_visible_in_tree(): return
 	if not is_processing():
 		set_process(true)
 
 func _maybe_sleep_animation_process() -> void:
-	if regen_wrap_emptying:
-		return
-	if absf(value - target_value) > VALUE_EPSILON:
-		return
-	if absf(displayed_current - target_current) > 0.01:
-		return
-	if _color_delta(theme_color, target_theme_color) > THEME_COLOR_EPSILON:
-		return
-	if _color_delta(regen_ring_color, target_regen_ring_color) > THEME_COLOR_EPSILON:
-		return
+	if reset_remaining > 0.0 or value != target_value: return
+	if not _skill.is_empty() and target_value < 1.0: return
+	if absf(displayed_current - target_current) > 0.01: return
+	if _color_delta(theme_color, target_theme_color) > THEME_COLOR_EPSILON: return
+	if _color_delta(regen_ring_color, target_regen_ring_color) > THEME_COLOR_EPSILON: return
 	set_process(false)
 
+func _completed_ring_opacity() -> float:
+	return smoothstep(0.0, REGEN_FADE_SECONDS, reset_remaining)
+
 func _process(delta: float) -> void:
-	if regen_wrap_emptying:
-		regen_unfill_elapsed += delta
-		var unfill_t := clampf(regen_unfill_elapsed / STAMINA_GAUGE_UNFILL_SECONDS, 0.0, 1.0)
-		var unfill_ease := unfill_t * unfill_t * (3.0 - 2.0 * unfill_t)
-		var next_empty_value := lerpf(regen_unfill_start_value, 0.0, unfill_ease)
-		var unfill_current := _ease_to(displayed_current, target_current, 9.0, delta)
-		if unfill_t >= 1.0 or next_empty_value <= 0.003:
-			next_empty_value = 0.0
-			regen_wrap_emptying = false
-			target_value = regen_wrap_pending_value
-		value = next_empty_value
-		displayed_current = unfill_current
-		_update_theme_color(delta)
-		queue_redraw()
-		return
-	var next_value := _ease_to(value, target_value, 18.0, delta)
-	var eased_current := _ease_to(displayed_current, target_current, 9.0, delta)
+	if not _skill.is_empty():
+		_read_stamina(maximum, false, false)
+	var ring_changed := _advance_ring(delta)
+	var eased_current := _ease_to(displayed_current, target_current, 17.5, delta)
+	if absf(eased_current - target_current) <= 0.01:
+		eased_current = target_current
 	var color_changed := _update_theme_color(delta)
-	if absf(next_value - value) > 0.0005 or absf(eased_current - displayed_current) > 0.01 or color_changed:
-		value = next_value
+	if ring_changed or eased_current != displayed_current or color_changed:
 		displayed_current = eased_current
 		queue_redraw()
-	else:
-		var needs_final_redraw := absf(value - target_value) > 0.0 or absf(displayed_current - target_current) > 0.0 or _color_delta(theme_color, target_theme_color) > 0.0 or _color_delta(regen_ring_color, target_regen_ring_color) > 0.0
-		value = target_value
-		displayed_current = target_current
-		theme_color = target_theme_color
-		regen_ring_color = target_regen_ring_color
-		if needs_final_redraw:
-			queue_redraw()
 	_maybe_sleep_animation_process()
 
+func _advance_ring(delta: float) -> bool:
+	var fading := reset_remaining > 0.0
+	if target_value >= 1.0:
+		reset_remaining = 0.0
+	elif value - target_value > 0.5:
+		# Only the finished lap fades. The new stroke is already moving from
+		# twelve o'clock, including any fraction earned on the crossing frame.
+		reset_remaining = REGEN_FADE_SECONDS
+	elif fading:
+		reset_remaining = maxf(0.0, reset_remaining - delta)
+	var changed := fading or target_value != value
+	value = target_value
+	return changed
+
 func _ease_to(from: float, to: float, speed: float, delta: float) -> float:
-	if delta <= 0.0:
-		return from
+	if delta <= 0.0: return from
 	return lerpf(from, to, 1.0 - exp(-speed * delta))
 
 func _ease_color_to(from: Color, to: Color, speed: float, delta: float) -> Color:
@@ -345,20 +306,17 @@ func set_regen_ring_color(next_color: Color, instant := false) -> void:
 
 func set_firepit_warmth(next_warmth: float) -> void:
 	var clamped_warmth := clampf(next_warmth, 0.0, 1.0)
-	if absf(firepit_warmth - clamped_warmth) <= 0.002:
-		return
+	if absf(firepit_warmth - clamped_warmth) <= 0.002: return
 	firepit_warmth = clamped_warmth
 	queue_redraw()
 
 func set_show_decimal(enabled: bool) -> void:
-	if show_decimal == enabled:
-		return
+	if show_decimal == enabled: return
 	show_decimal = enabled
 	queue_redraw()
 
 func set_dark_mode(enabled: bool) -> void:
-	if dark_mode == enabled:
-		return
+	if dark_mode == enabled: return
 	dark_mode = enabled
 	queue_redraw()
 
@@ -370,7 +328,7 @@ func set_stamina(next_current: int, next_maximum: int, instant := false, regen_f
 		stamina_initialized
 		and current == next_current_clamped
 		and maximum == next_maximum_clamped
-		and absf(target_current - next_target_current) <= 0.01
+		and target_current == next_target_current
 		and (not instant or absf(displayed_current - next_target_current) <= 0.01)
 	):
 		if not instant and absf(displayed_current - target_current) > 0.01:
@@ -378,14 +336,8 @@ func set_stamina(next_current: int, next_maximum: int, instant := false, regen_f
 		else:
 			_maybe_sleep_animation_process()
 		return
-	var was_full := stamina_initialized and current >= maximum
 	current = next_current_clamped
 	maximum = next_maximum_clamped
-	var is_below_max := current < maximum
-	if instant or not stamina_initialized:
-		regen_unfill_from_max_pending = false
-	elif was_full and is_below_max:
-		regen_unfill_from_max_pending = true
 	target_current = next_target_current
 	if instant or not stamina_initialized:
 		displayed_current = target_current
@@ -402,29 +354,40 @@ func _draw() -> void:
 	var ring_radius := outer_radius - ring_width * 0.5
 	var ring_inner_radius := ring_radius - ring_width * 0.5
 	var inner_radius := ring_inner_radius - gauge_stroke
-	var visible_value := value
-	if visible_value > VALUE_EPSILON and visible_value < MIN_VISIBLE_REGEN_RING:
-		visible_value = MIN_VISIBLE_REGEN_RING
-	if visible_value > VALUE_EPSILON:
-		_draw_regen_progress_arc(center, ring_radius, visible_value, ring_width)
+	if reset_remaining > 0.0:
+		_draw_regen_progress_arc(center, ring_radius, 1.0, ring_width, _completed_ring_opacity())
+	if value > 0.0:
+		_draw_regen_progress_arc(center, ring_radius, value, ring_width)
 	_draw_inner_fill(center, inner_radius, draw_scale)
 	_draw_inner_bevel(center, inner_radius, draw_scale)
 	_draw_liquid_edge_seal(center, inner_radius, draw_scale)
 	draw_arc(center, inner_radius + gauge_stroke * 0.5, -PI * 0.5, PI * 1.5, RING_ARC_SEGMENTS, Color("#171615"), gauge_stroke, true)
 	_draw_center_text(center)
 
-func _draw_regen_progress_arc(center: Vector2, radius: float, visible_value: float, width: float) -> void:
+func _draw_regen_progress_arc(center: Vector2, radius: float, visible_value: float, width: float, opacity := 1.0) -> void:
 	var start_angle := -PI * 0.5
 	var sweep := TAU * clampf(visible_value, 0.0, 1.0)
-	if firepit_warmth <= 0.002:
-		draw_arc(center, radius, start_angle, start_angle + sweep, RING_ARC_SEGMENTS, regen_ring_color, width, true)
+	var segments := maxi(1, ceili(visible_value * REGEN_ARC_SEGMENTS))
+	if firepit_warmth <= 0.002 or visible_value <= 0.20:
+		# A subpixel arc can fall between pixel centers. Paint its coverage
+		# on the first pixel until the sweep can be rasterized directly.
+		var ink := regen_ring_color
+		ink.a *= opacity
+		var length := radius * sweep
+		if length < 1.0:
+			sweep = 1.0 / maxf(radius, 1.0)
+			ink.a *= length
+		draw_arc(center, radius, start_angle, start_angle + sweep, segments + 1, ink, width, true)
 		return
-	var segments := maxi(16, int(ceil(absf(sweep) / TAU * 96.0)))
-	for segment in range(segments):
-		var a0 := start_angle + sweep * float(segment) / float(segments)
-		var a1 := start_angle + sweep * float(segment + 1) / float(segments)
-		var mid_angle := (a0 + a1) * 0.5
-		draw_arc(center, radius, a0, a1, 2, _firepit_regen_ring_color(mid_angle), width, true)
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	for segment in range(segments + 1):
+		var angle := start_angle + sweep * float(segment) / float(segments)
+		points.append(center + Vector2.from_angle(angle) * radius)
+		var ink := _firepit_regen_ring_color(angle)
+		ink.a *= opacity
+		colors.append(ink)
+	draw_polyline_colors(points, colors, width, true)
 
 func _firepit_regen_ring_color(angle: float) -> Color:
 	var visual_warmth := lerpf(0.82, 1.0, firepit_warmth)
@@ -434,10 +397,7 @@ func _firepit_regen_ring_color(angle: float) -> Color:
 
 func _draw_inner_fill(center: Vector2, radius: float, draw_scale: float) -> void:
 	var pct := clampf(displayed_current / float(maximum), 0.0, 1.0)
-	if current <= 0:
-		return
-	if pct <= VALUE_EPSILON:
-		return
+	if pct <= VALUE_EPSILON: return
 	var fill_radius := maxf(1.0, radius - LIQUID_EDGE_INSET_SCALE * draw_scale)
 	if candy_overfilled:
 		if candy_swirl == null: candy_swirl = load("res://assets/content/events/halloween/swirl.tres")
@@ -460,14 +420,13 @@ func _draw_inner_fill(center: Vector2, radius: float, draw_scale: float) -> void
 	var bottom_color := theme_color.lerp(Color.BLACK, 0.26)
 	var surface_half_width := sqrt(maxf(0.0, fill_radius * fill_radius - pow(fill_top - center.y, 2.0))) * 0.97
 	var surface_curve_depth := clampf(fill_radius * 0.075, 4.0, 9.5)
-	var surface_height := surface_curve_depth
+	var surface_height := surface_curve_depth * smoothstep(0.0, 1.0, displayed_current) * (1.0 - smoothstep(0.94, 0.99, pct))
 	_draw_liquid_segment(center, fill_radius, fill_top, fill_bottom, top_color, bottom_color)
-	if displayed_current >= 1.0 and pct < 0.96:
+	if surface_height > 0.5:
 		_draw_liquid_surface_oval(center, fill_radius, fill_top, surface_half_width, surface_height, draw_scale)
 
 func _draw_full_liquid_sphere(center: Vector2, radius: float) -> void:
-	if radius <= 1.0:
-		return
+	if radius <= 1.0: return
 	var top_color := theme_color.lerp(Color.BLACK, 0.03)
 	var bottom_color := theme_color.lerp(Color.BLACK, 0.28)
 	var rows := maxi(8, FULL_LIQUID_FILL_ROWS)
@@ -481,8 +440,7 @@ func _draw_full_liquid_sphere(center: Vector2, radius: float) -> void:
 		draw_line(Vector2(center.x - chord, y), Vector2(center.x + chord, y), fill_color, row_width, true)
 
 func _draw_liquid_segment(center: Vector2, radius: float, fill_top: float, fill_bottom: float, top_color: Color, bottom_color: Color) -> void:
-	if radius <= 1.0 or fill_bottom <= fill_top:
-		return
+	if radius <= 1.0 or fill_bottom <= fill_top: return
 	var rows := maxi(8, LIQUID_FILL_ROWS)
 	var row_width := maxf(1.0, (fill_bottom - fill_top) / float(rows) + 1.25)
 	for i in range(rows + 1):
@@ -490,8 +448,7 @@ func _draw_liquid_segment(center: Vector2, radius: float, fill_top: float, fill_
 		var y := lerpf(fill_top, fill_bottom, depth)
 		var dy := y - center.y
 		var chord := sqrt(maxf(0.0, radius * radius - dy * dy))
-		if chord <= 0.5:
-			continue
+		if chord <= 0.5: continue
 		var fill_color := top_color.lerp(bottom_color, depth * 0.78)
 		draw_line(Vector2(center.x - chord, y), Vector2(center.x + chord, y), fill_color, row_width, true)
 		var edge_shadow := Color(0.03, 0.02, 0.03, 0.12 * depth)
@@ -499,8 +456,7 @@ func _draw_liquid_segment(center: Vector2, radius: float, fill_top: float, fill_
 		draw_line(Vector2(center.x + chord * 0.76, y), Vector2(center.x + chord, y), edge_shadow, row_width, true)
 
 func _draw_liquid_surface_oval(center: Vector2, radius: float, y_center: float, half_width: float, half_height: float, _draw_scale: float) -> void:
-	if radius <= 1.0 or half_width <= 0.5 or half_height <= 0.5:
-		return
+	if radius <= 1.0 or half_width <= 0.5 or half_height <= 0.5: return
 	var oval_center := Vector2(center.x, y_center)
 	var surface_color := theme_color.lerp(Color.WHITE, 0.16)
 	var rim_shadow := theme_color.lerp(Color.BLACK, 0.18)
@@ -513,8 +469,7 @@ func _draw_liquid_surface_oval(center: Vector2, radius: float, y_center: float, 
 		var ellipse_half := half_width * sqrt(maxf(0.0, 1.0 - normalized * normalized))
 		var circle_half := sqrt(maxf(0.0, radius * radius - pow(y - center.y, 2.0)))
 		var half := minf(ellipse_half, circle_half)
-		if half <= 0.5:
-			continue
+		if half <= 0.5: continue
 		var row_color := surface_color
 		if normalized < -0.42:
 			var rim_t := clampf((-0.42 - normalized) / 0.58, 0.0, 1.0)
@@ -530,8 +485,7 @@ func _draw_inner_bevel(center: Vector2, radius: float, draw_scale: float) -> voi
 func _draw_liquid_edge_seal(center: Vector2, radius: float, draw_scale: float) -> void:
 	var seal_width := LIQUID_EDGE_SEAL_WIDTH_SCALE * draw_scale
 	var seal_radius := radius - seal_width * 0.50 + 0.6 * draw_scale
-	if seal_radius <= 1.0 or seal_width <= 0.5:
-		return
+	if seal_radius <= 1.0 or seal_width <= 0.5: return
 	draw_arc(center, seal_radius, -PI * 0.5, PI * 1.5, RING_ARC_SEGMENTS, Color("#171615"), seal_width, true)
 
 func _draw_center_text(center: Vector2) -> void:
@@ -542,14 +496,24 @@ func _draw_center_text(center: Vector2) -> void:
 	var number_parts := _stamina_display_number_parts()
 	var current_text := str(number_parts.get("main", str(clampi(current, 0, maximum))))
 	var decimal_text := str(number_parts.get("suffix", ""))
-	var large := _fit_font_size(font, current_text, maxi(64, int(min_size * 0.34)), 48, max_text_width)
+	var current_font := font
+	if min_size < 190.0 and not decimal_text.is_empty():
+		if not compact_readout: compact_readout = ThemeStyles.readout_font(true)
+		current_font = compact_readout
+		max_text_width = min_size * 0.62
+	var large := ThemeStyles.fit_font_size(current_font, current_text, maxi(64, int(min_size * 0.34)), 48, max_text_width)
 	var small_text := str(maximum)
-	var small := _fit_font_size(font, small_text, maxi(48, int(min_size * 0.13)), 48, max_text_width)
+	var small := ThemeStyles.fit_font_size(font, small_text, maxi(48, int(min_size * 0.13)), 48, max_text_width)
 	var current_center_y := center.y - 22.0 * draw_scale
 	var divider_y := center.y + 91.0 * draw_scale
 	var max_center_y := center.y + CENTER_DENOMINATOR_Y_OFFSET * draw_scale
+	# The menu keeps a full-size denominator in a smaller gauge.
+	if min_size < 230.0:
+		current_center_y = center.y - 24
+		divider_y = center.y + 6
+		max_center_y = center.y + 31
 	var current_stroke := maxi(CENTER_NUMBER_STROKE_MIN, int(round(CENTER_NUMBER_STROKE_SCALE * draw_scale)))
-	_draw_stroked_number_with_decimal_suffix(font, current_text, decimal_text, Vector2(center.x, current_center_y), large, Color.WHITE, current_stroke)
+	ThemeStyles.draw_gauge_number(self, current_font, current_text, decimal_text, Vector2(center.x, current_center_y), large, Color.WHITE, current_stroke, max_text_width)
 	_draw_center_divider(center, divider_y, 106.0 * draw_scale, draw_scale)
 	_draw_denominator_with_symbol(font, small_text, Vector2(center.x, max_center_y), small, draw_scale)
 
@@ -558,20 +522,21 @@ func _draw_denominator_with_symbol(font: Font, text: String, center: Vector2, fo
 	if denominator_symbol == null and ResourceLoader.exists(DENOMINATOR_SYMBOL_PATH):
 		denominator_symbol = load(DENOMINATOR_SYMBOL_PATH) as Texture2D
 	if denominator_symbol == null:
-		_draw_text_centered(font, text, center, font_size, _readout_denominator_color())
+		ThemeStyles.draw_gauge_number(self, font, text, "", center, font_size, Color.WHITE, 10)
 		return
 	var symbol_size := float(font_size) * DENOMINATOR_SYMBOL_SCALE
+	if minf(size.x, size.y) < 190.0: symbol_size = 36.0
 	var gap := DENOMINATOR_SYMBOL_GAP * draw_scale
 	var text_width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var left := center.x - (text_width + gap + symbol_size) * 0.5
-	_draw_text_centered(font, text, Vector2(left + text_width * 0.5, center.y), font_size, _readout_denominator_color())
+	ThemeStyles.draw_gauge_number(self, font, text, "", Vector2(left + text_width * 0.5, center.y), font_size, Color.WHITE, 10)
 	draw_texture_rect(denominator_symbol, Rect2(Vector2(left + text_width + gap, center.y - symbol_size * 0.5), Vector2(symbol_size, symbol_size)), false)
 
 func _readout_denominator_color() -> Color:
 	return Color.WHITE if dark_mode else Color(0, 0, 0, 0.8)
 
 func _stamina_display_number_parts() -> Dictionary:
-	var display_value := clampf(displayed_current, 0.0, float(maximum) + 15.0)
+	var display_value := clampf(target_current, 0.0, float(maximum) + 15.0)
 	var shown_current := clampi(int(floor(display_value)), 0, maximum + 15)
 	if not show_decimal:
 		return {"main": str(shown_current), "suffix": ""}
@@ -583,22 +548,6 @@ func _stamina_display_number_parts() -> Dictionary:
 		"suffix": ".%d" % decimal_digit
 	}
 
-func _load_readout_font() -> void:
-	if ResourceLoader.exists("res://assets/fonts/Fredoka.ttf"):
-		var loaded := load("res://assets/fonts/Fredoka.ttf")
-		if loaded is Font:
-			var bold := FontVariation.new()
-			bold.base_font = loaded
-			bold.variation_embolden = 1.05
-			readout_font = bold
-	if readout_font == null:
-		readout_font = ThemeDB.fallback_font
-
-func _fit_font_size(font: Font, text: String, desired_size: int, minimum_size: int, max_width: float) -> int:
-	var fitted := desired_size
-	while fitted > minimum_size and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fitted).x > max_width:
-		fitted -= 2
-	return fitted
 
 func _draw_center_divider(center: Vector2, y: float, width: float, draw_scale: float) -> void:
 	var start := Vector2(center.x - width * 0.5, y)
@@ -608,28 +557,3 @@ func _draw_center_divider(center: Vector2, y: float, width: float, draw_scale: f
 	draw_line(start, finish, line_color, line_width, true)
 	draw_circle(start, line_width * 0.5, line_color)
 	draw_circle(finish, line_width * 0.5, line_color)
-
-func _draw_stroked_number_with_decimal_suffix(font: Font, main_text: String, suffix_text: String, center: Vector2, font_size: int, fill_color: Color, stroke_size: int) -> void:
-	var main_size := font.get_string_size(main_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-	var main_baseline := center.y + (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5
-	var main_position := Vector2(center.x - main_size.x * 0.5, main_baseline)
-	draw_string_outline(font, main_position, main_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, stroke_size, Color("#171615"))
-	draw_string(font, main_position, main_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, fill_color)
-	if suffix_text.is_empty():
-		return
-	var suffix_size := maxi(48, int(round(float(font_size) * CENTER_DECIMAL_SUFFIX_SCALE)))
-	var suffix_stroke := maxi(6, int(round(float(stroke_size) * CENTER_DECIMAL_SUFFIX_SCALE)))
-	var suffix_gap := maxf(4.0, float(font_size) * 0.075)
-	var suffix_baseline := center.y + (font.get_ascent(suffix_size) - font.get_descent(suffix_size)) * 0.5
-	var suffix_position := Vector2(main_position.x + main_size.x + suffix_gap, suffix_baseline)
-	var suffix_fill := fill_color
-	suffix_fill.a *= CENTER_DECIMAL_SUFFIX_ALPHA
-	var suffix_outline := Color("#171615", CENTER_DECIMAL_SUFFIX_ALPHA)
-	draw_string_outline(font, suffix_position, suffix_text, HORIZONTAL_ALIGNMENT_LEFT, -1, suffix_size, suffix_stroke, suffix_outline)
-	draw_string(font, suffix_position, suffix_text, HORIZONTAL_ALIGNMENT_LEFT, -1, suffix_size, suffix_fill)
-
-func _draw_text_centered(font: Font, text: String, center: Vector2, font_size: int, fill_color: Color) -> void:
-	var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-	var baseline := center.y + (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5
-	var text_position := Vector2(center.x - text_size.x * 0.5, baseline)
-	draw_string(font, text_position, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, fill_color)

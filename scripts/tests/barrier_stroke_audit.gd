@@ -22,7 +22,6 @@ func review_materials() -> void:
 	for example in examples:
 		var owner: String = example[0]
 		var aid: String = example[1]
-		var resource: String = example[2]
 		var action: Dictionary = game._action_data(owner, aid)
 		var pid := str(action.unlock_project.id)
 		for entry in projects.definitions.values():
@@ -46,13 +45,9 @@ func review_materials() -> void:
 			print("MISSING_MATERIAL next_locked=", runtime._first_locked_action_id(owner), " plan=", game._skill_detail_surface().detail_lazy_plan.map(func(e): return e.get("track_id", "")))
 			continue
 		var material: String = panel.barrier_material
-		check(panel.fracture.cover.size.x >= panel.size.x, "Cover uses full activity width: " + material)
+		check(panel.fracture.cover.size.x >= panel.fracture.size.x and is_equal_approx(panel.fracture.size.x, panel.size.x), "Cover spans the full panel: " + material)
 		await capture_responsive("materials-" + material + "-" + owner)
-		if owner == "woodcutting":
-			await click(panel.blockers[resource].get_global_rect().get_center())
-			await wait_layout()
-			await capture_responsive("materials-resin-source")
-			panel = await show_project(owner, pid)
+		check(panel.bar.value > 0 and panel.bar.value < 100.0, "Legacy partial work is visible")
 		if material in ["timber", "iron", "silver"]:
 			var before_stage: int = panel.damage_state
 			for step in action.unlock_project.steps: projects.work[pid][str(step.id)] = int(step.target * 0.72)
@@ -72,16 +67,6 @@ func review_materials() -> void:
 			await capture_responsive("materials-" + material + "-portrait")
 			root.size = Vector2i(1920,1080)
 			await wait_layout()
-	# Cross-skill producers supply the same resource, but unrelated activities do not.
-	projects.clear()
-	# Reveal Door by satisfying earlier Building projects; retain its unmet rivets.
-	projects.work["build-repair-small-shack"] = {"step-1": 8}
-	projects.record_success("build", "hammer-nails", 1)
-	projects.record_success("fight", "wrestle-stuck-gate-latch", 1)
-	check(projects.amount("build-install-door-that-mostly-opens", "step-1") == 2, "Rivets from two skills feed the same blocker")
-	projects.record_success("build", "saw-planks", 1)
-	check(projects.amount("build-install-door-that-mostly-opens", "step-1") == 2, "Activity families no longer all produce one owner-skill token")
-
 
 func review_pool() -> void:
 	pass

@@ -34,7 +34,7 @@ func _run() -> void:
 	if card.is_empty():
 		quit(1)
 		return
-	game._skill_swipe_activity_surface()._enter_queue_selection_mode()
+	game.activity_queue_surface._enter_queue_selection_mode()
 	await settle()
 	card = fishing._fishing_method_card_for_action("fishing", "rocks")
 	await click(card.method_image_hit_control.get_global_rect().get_center())

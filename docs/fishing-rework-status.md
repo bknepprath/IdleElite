@@ -1,5 +1,11 @@
 # Fishing Rework - Status & Next Steps
 
+## Cumulative tier banners
+
+Honeyberry Hooks use the original `bait` material and `mix-fishing-bait` recipe IDs. Keep Fishing's location choices and saved stock intact. The River Net leaves three hooks for an active Fishing location with Hooks enabled.
+
+Insert banners after the Fishing plan filters locations and groups pairs. Keep paired locations together, preserve tier order and respect the first blocking project. Count a shared mastery once. Silver gives the next tier 6% more food. Later ranks rotate through success, food and action time in decreasing amounts. The food bonus reaches 9.34% at rank 20. A polished lens multiplies medal XP for both partial and complete hauls while that skill trains. Test with `tier_support_goals.gd`, `tier_banner_events.gd` and `medal_lens.gd`.
+
 ## October 24 location-to-animation transfer
 
 Starting a Fishing location sends its selected corner tool along a 0.58-second curved path into the shared center stage. The icon grows and turns, blending into the animation artwork where it differs. Its location name and corner icon fade out while active and return after stopping or switching. The other location retains its identity. Tapping the settled animated tool opens that location's picker. Tool changes made in the picker wait until the rate preview closes before beginning their transfer.

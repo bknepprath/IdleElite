@@ -89,11 +89,14 @@ func _run() -> void:
 		quit(0 if failures.is_empty() else 1)
 		return
 	var database: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://docs/activity-database.json"))
-	check(int(database.global_rules.fishing_mirror_offer_cost) == preload("res://scripts/fishing/state.gd").FISHING_MIRROR_OFFER_COST, "Mirror cost matches authoritative database")
+	var mirror_cost := int(database.global_rules.fishing.food_purchase_costs.mirror)
+	check(mirror_cost == 100000 and FishingState.purchase_cost("mirror") == mirror_cost, "Mirror cost matches current food prices")
 	var wisdom = preload("res://scripts/progression/wisdom_state.gd")
 	var unlocks = game._activity_unlock_runtime()
 	var action: Dictionary = game._action_data("build", "frame-a-treehouse-platform")
 	var source: Dictionary = game._action_data("build", "study-blueprint")
+	var source_reward := int(source.wisdom_reward)
+	check(source_reward == 2, "Study Blueprint awards two Wisdom")
 	unlocks.manual_activity_unlocks.erase("build:frame-a-treehouse-platform")
 	game.material_runtime.wisdom_by_skill["build"] = 0
 	check(not unlocks._can_unlock_action("build", action), "Skills alone cannot bypass Wisdom")
@@ -102,20 +105,20 @@ func _run() -> void:
 	check(not unlocks._finalize_manual_activity_unlock("build", str(action.id)), "Finalization rejects unmet Wisdom")
 	unlocks._clear_activity_requirement_manual_unlocks("build", str(action.id))
 	game._action_runtime()._award_action_mat_rewards(source, 2.0)
-	check(game.material_runtime.wisdom_by_skill["build"] == 1, "Successful source grants fixed Wisdom, independent of loot boosts")
+	check(game.material_runtime.wisdom_by_skill["build"] == source_reward, "Successful source grants fixed Wisdom, independent of loot boosts")
 	game._action_runtime()._award_action_mat_rewards(game._action_data("build", "hammer-nails"))
-	check(game.material_runtime.wisdom_by_skill["build"] == 1, "Ordinary tasks do not award Wisdom")
+	check(game.material_runtime.wisdom_by_skill["build"] == source_reward, "Ordinary tasks do not award Wisdom")
 	check(wisdom.total(game, "thieving") == 0 and wisdom.total(game, "woodcutting") == 0, "Building cannot award another skill's Wisdom")
 	wisdom.award(game, game._action_data("thieving", "chameleon-camouflage"))
 	wisdom.award(game, game._action_data("woodcutting", "prune-orchard-row"))
-	check(wisdom.total(game, "thieving") == 1 and wisdom.total(game, "woodcutting") == 2 and wisdom.total(game, "build") == 1, "Each source credits only its own skill")
+	check(wisdom.total(game, "thieving") == 1 and wisdom.total(game, "woodcutting") == 2 and wisdom.total(game, "build") == source_reward, "Each source credits only its own skill")
 	game.material_runtime.wisdom_by_skill["thieving"] = 1000
 	check(not unlocks._can_unlock_action("build", action), "High Thieving Wisdom cannot unlock a Building activity")
 	var payload: Dictionary = game._save_runtime()._save_payload(game._unix_now())
 	game.material_runtime.wisdom_by_skill["build"] = 0
 	game.material_runtime.restore_wallet(payload)
-	check(game.material_runtime.wisdom_by_skill["build"] == 1, "Wisdom survives save/restore")
-	game.material_runtime.wisdom_by_skill["build"] = 24
+	check(game.material_runtime.wisdom_by_skill["build"] == source_reward, "Wisdom survives save/restore")
+	game.material_runtime.wisdom_by_skill["build"] = int(action.wisdom_required) - source_reward
 	wisdom.award(game, source)
 	check(unlocks._can_unlock_action("build", action), "Wisdom threshold permits eligible unlock")
 	unlocks._mark_action_manually_unlocked("build", str(action.id))
@@ -146,7 +149,7 @@ func _run() -> void:
 		var result: Dictionary = game._action_runtime()._grant_offline_action_completion("build", "study-blueprint", source, true)
 		offline_successes += int(bool(result.success))
 	check(offline_successes > 0 and offline_successes < 100, "Offline test exercises successes and failures")
-	check(game.material_runtime.wisdom_by_skill["build"] == offline_successes, "Only successful offline attempts grant Wisdom")
+	check(game.material_runtime.wisdom_by_skill["build"] == offline_successes * source_reward, "Only successful offline attempts grant Wisdom")
 	for skill_id in game.actions_by_skill:
 		for gated in game.actions_by_skill[skill_id]:
 			if int(gated.get("wisdom_required", 0)) <= 0:
@@ -349,91 +352,68 @@ func _run() -> void:
 		await capture("wisdom-source-" + source_case.skill)
 		if source_case.skill == "woodcutting":
 			await inspect_wisdom_completion(colored_card, source_case.skill, source_case.action)
+	game.skills.fishing.level = 99
+	game.skills.fishing.xp = SkillState.xp_for_level(99)
+	var projects = game._project_runtime()
+	for definition in projects.definitions.values():
+		projects.work[str(definition.project.id)] = {projects.CREDIT: projects.FULL}
+	game.fishing_runtime.boat_built = true
 	await open_skill_menu()
 	game.content_scroll.scroll_vertical = 700
 	await settle(0.5)
 	await click(game.skill_cards.fishing.button.get_global_rect().get_center())
 	await settle(1.2)
-	game.fishing_runtime.boat_built = true
-	game.fishing_runtime.equipped_tool_id = "boat"
-	game.fishing_runtime.boat_stored_fish = 200
-	await game._skill_detail_surface()._scroll_to_activity_card("rocks", false, true)
-	await settle(0.5)
-	var fish_card: Dictionary = {}
-	for candidate in game.action_cards.values():
-		if str(candidate.get("area_id", "")) == "beach" and bool(candidate.get("is_fishing_area", false)):
-			var slots: Dictionary = candidate.method_slots
-			fish_card = slots.values()[0]
-	check(not fish_card.is_empty(), "Beach location is mounted")
-	await click(fish_card.method_hit_control.get_global_rect().get_center())
-	await settle(0.2)
-	game.fishing_runtime.boat_stored_fish = 200
-	game._update_ui(0.0, true)
-	var area: Dictionary = {}
-	for candidate in game.action_cards.values():
-		if str(candidate.get("area_id", "")) == "beach" and bool(candidate.get("is_fishing_area", false)):
-			area = candidate
-	if not area.is_empty():
+	var surface = game._fishing_ui_surface()
+	var fish = game.fishing_runtime
+	fish.select_location_tool("open-water", "boat")
+	var boat := await show_fishing_method("open-water")
+	if not boat.is_empty():
+		await click(boat.method_image_hit_control.get_global_rect().get_center(), true)
+		await settle(0.2)
+		check(game.running_action_id == "open-water" and fish.equipped_tool_id == "boat", "Offshore location starts boat fishing")
+		fish.boat_stored_fish = FishingState.FISHING_BOAT_HAUL_THRESHOLD
+		game._update_ui(0.0, true)
+		var area: Dictionary = surface._fishing_area_card_for_action("fishing", "open-water")
 		var counter: Label = area.area_yield
 		check(counter.text == "200/200", "Full boat counter shows capacity")
 		check(counter.get_minimum_size().x <= counter.size.x, "Full boat counter fits without truncation")
 		check(not (counter.get_meta("stat_title_label") as Label).visible, "Boat capacity stays on one line")
 		check(area.stat_column.size.y <= 168, "Fishing stats leave the lower boat lane exposed")
+		await capture("boat-capacity")
+		game._action_runtime()._stop_running_action(game.running_skill_id, game.running_action_id)
+		fish.boat_stored_fish = 0
+	await show_fishing_method("rocks")
 	var pool: Dictionary = game.action_cards.get("fishing:practice-pool", {})
-	check(not pool.is_empty(), "Practice Pool is mounted beside the boat")
+	check(not pool.is_empty(), "Practice Pool is mounted beside the beach")
 	if not pool.is_empty():
 		var note: Label = pool.root.find_child("FishingTrainingRewardLabel", true, false)
 		check(note == null, "Practice Pool omits redundant no-fish text")
 		check(pool.art_panel.get_rect().size.x > pool.art.get_rect().end.x and pool.art.get_rect().position.x > 0, "Practice rod has authored inset inside its frame")
-	await capture("boat-capacity")
 	for offer_id in ["net", "rod"]:
 		for entry in game._skill_detail_surface().detail_lazy_plan:
 			if str(entry.get("offer_id", "")) == offer_id:
 				game._skill_detail_surface().detail_actions_scroll.scroll_vertical = maxi(0, int(entry.y) - 100)
 				await settle(0.8)
 				await capture("fishing-offer-" + offer_id)
-	await game._skill_detail_surface()._scroll_to_activity_card("rocks", false, true)
-	await settle(0.5)
-	game._action_runtime()._stop_running_action(game.running_skill_id, game.running_action_id)
+	# Each location now owns a horizontal tool picker. Locked or incompatible
+	# tools cannot be chosen and the header only reports the balance.
+	await show_fishing_method("rocks")
 	await click(game._skill_detail_surface().detail_fish_circle.get_global_rect().get_center(), true)
 	await settle(0.3)
-	await inspect_wallet_list("fishing-wallet-locked")
-	var equipped_before: String = game.fishing_runtime.equipped_tool_id
-	for row in game._fishing_ui_surface().fishing_tool_wallet_popup.get_node("ToolGrid").get_children():
-		if not bool(row.get_meta("tool_unlocked")):
-			await click(row.get_global_rect().get_center(), true)
-			check(game.fishing_runtime.equipped_tool_id == equipped_before, "Locked wallet row cannot equip a tool")
-			break
-	await close_tool_wallet()
+	check(not surface.is_fishing_tool_wallet_open(), "Balance display never opens a global tool picker")
+	await inspect_location_picker("rocks", "hands", ["hands"])
 	for tool in ["net", "line", "boat", "mirror"]:
-		game.fishing_runtime.collect_tool_from_equipped(tool)
-	await click(game._skill_detail_surface().detail_fish_circle.get_global_rect().get_center())
-	await settle(0.4)
-	await inspect_wallet_list("fishing-wallet-list")
-	for chosen in ["hands", "net"]:
-		var wallet: Control = game._fishing_ui_surface().fishing_tool_wallet_popup
-		for row in wallet.get_node("ToolGrid").get_children():
-			if str(row.get_meta("tool_id")) == chosen:
-				await click(row.get_global_rect().get_center(), chosen == "net")
-				break
-		check(game.fishing_runtime.equipped_tool_id == chosen, "Wallet row equips tool: " + chosen)
-		check(not game._fishing_ui_surface().is_fishing_tool_wallet_open(), "Selection closes the wallet")
-		await settle(0.4)
-		await click(game._skill_detail_surface().detail_fish_circle.get_global_rect().get_center(), true)
-		await settle(0.3)
-	await inspect_wallet_list("fishing-wallet-selected")
-	for tool in ["hands", "net", "line", "boat", "mirror"]:
-		await inspect_tool_help(tool)
-	for tool in ["reinforced_rod", "star_rod"]:
-		await close_tool_wallet()
-		game.fishing_runtime.collect_tool_from_equipped(tool)
-		await settle(0.5)
-		await click(game._skill_detail_surface().detail_fish_circle.get_global_rect().get_center())
-		await settle(0.4)
-		await inspect_tool_help(tool)
-	await close_tool_wallet()
+		fish.collect_tool_from_equipped(tool)
+	for chosen in ["net", "hands"]:
+		await inspect_location_picker("rocks", chosen, ["hands", "net"])
+	for tool in ["line", "reinforced_rod", "star_rod"]:
+		fish.collect_tool_from_equipped(tool)
+		await inspect_location_picker("river-bend", tool, ["hands", "net", tool])
+	await inspect_location_picker("open-water", "boat", ["boat"])
+	await inspect_location_picker("reflection", "mirror", ["mirror"])
+	check(fish.tool_id_for_action("rocks") == "hands", "Other location choices leave the beach alone")
 	game.fishing_runtime.mirror_collected = false
-	game.fishing_runtime.fish_currency = 1000000
+	game.fishing_runtime.fish_currency = float(mirror_cost)
 	game.skills.fishing.level = 90
 	game.skills.fishing.xp = SkillState.xp_for_level(90)
 	await open_skill_menu()
@@ -458,8 +438,8 @@ func _run() -> void:
 	if mirror_button != null:
 		await click(mirror_button.get_global_rect().get_center())
 	await settle(0.6)
-	check(game.fishing_runtime.mirror_collected, "Mirror can be purchased for 1,000,000 fish")
-	check(is_zero_approx(game.fishing_runtime.fish_currency), "Mirror spends exactly 1,000,000 fish")
+	check(game.fishing_runtime.mirror_collected, "Mirror can be purchased at the configured price")
+	check(is_zero_approx(game.fishing_runtime.fish_currency), "Mirror spends exactly the configured price")
 	print("wisdom-feedback failures=", failures)
 	await settle(2.0)
 	game.queue_free()
@@ -586,53 +566,57 @@ func xp_text_right(xp_float: Control) -> float:
 	var width := label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
 	return (label.get_global_transform_with_canvas() * Vector2((label.size.x + width) * 0.5 + label.get_theme_constant("outline_size"), 0)).x
 
-func inspect_wallet_list(capture_name: String) -> void:
-	var wallet: Control = game._fishing_ui_surface().fishing_tool_wallet_popup
-	var previous_bottom := -1.0
-	var selected_count := 0
-	for row in wallet.get_node("ToolGrid").get_children():
-		check(is_zero_approx(row.position.x) and row.position.y >= previous_bottom, "Wallet rows form a vertical list")
-		previous_bottom = row.position.y + row.size.y
-		check(wallet.get_global_rect().encloses(row.get_global_rect()), "Wallet row stays inside its panel")
-		for item in row.get_children():
-			if item is Control:
-				check(row.get_global_rect().encloses(item.get_global_rect()), "Tool art, text and help stay inside the row")
-		if row.get_node_or_null("EquippedIndicator") != null:
-			selected_count += 1
-			check(str(row.get_meta("tool_id")) == game.fishing_runtime.equipped_tool_id, "Checkmark identifies the equipped tool")
-	check(selected_count == 1, "Wallet has one equipped indicator")
-	await capture(capture_name)
-
-func inspect_tool_help(tool_id: String) -> void:
+func show_fishing_method(action_id: String) -> Dictionary:
+	var surface = game._fishing_ui_surface()
+	var definition: Dictionary = surface.render_area_module_for_action("fishing", action_id)
+	var key: String = game.fishing_runtime.area_module_key("fishing", definition)
+	await game._skill_detail_surface()._scroll_to_activity_card(key, false, true)
 	await settle(0.6)
-	print("Checking tool help: ", tool_id)
-	var found := false
-	for button in get_nodes_in_group("feedback_help_buttons"):
-		if button.name == "FishingToolInformation" and str(button.get_parent().get_meta("tool_id", "")) == tool_id and button.is_visible_in_tree():
-			found = true
-			await click(button.get_global_rect().get_center(), true)
-			await settle(0.5)
-			var wallet: Control = game._fishing_ui_surface().fishing_tool_wallet_popup
-			check(wallet.get_global_rect().end.y < 1598, "Readable help stays above navigation: " + tool_id)
-			var running_before: String = game.running_skill_id + ":" + game.running_action_id
-			var details: Control = wallet.get_node_or_null("FishingToolDetails")
-			check(details != null, "Information tap opens tool details: " + tool_id)
-			if details == null:
-				await capture("missing-help-" + tool_id)
-				return
-			await click(details.get_global_rect().get_center())
-			check(game.running_skill_id + ":" + game.running_action_id == running_before, "Help text taps do not reach activities: " + tool_id)
-			await capture("fishing-" + tool_id + "-help")
-			await click(button.get_global_rect().get_center(), true)
-			check(wallet.get_node_or_null("FishingToolDetails") == null, "Same information button closes help: " + tool_id)
-			var base: Rect2 = wallet.get_meta("wallet_base_rect")
-			check(is_equal_approx(wallet.size.x, base.size.x), "Closing help preserves the tool list width: " + tool_id)
-			break
-	check(found, "Tool help reached through its information button: " + tool_id)
-
-func close_tool_wallet() -> void:
-	await settle(0.5)
-	check(game._fishing_ui_surface().is_fishing_tool_wallet_open(), "Tool wallet is open before closing")
-	await click(game._skill_detail_surface().detail_fish_circle.get_global_rect().get_center())
+	var owner: Dictionary = surface._fishing_area_card_for_action("fishing", action_id)
+	check(not owner.is_empty(), "Fishing location is mounted: " + action_id)
+	if owner.is_empty(): return {}
+	var scroll = game.detail_actions_scroll
+	scroll.scroll_vertical += int(owner.root.get_global_rect().position.y - 455)
+	scroll.set("drag_scroll_position", float(scroll.scroll_vertical))
 	await settle(0.4)
-	check(not game._fishing_ui_surface().is_fishing_tool_wallet_open(), "Fish circle closes its tool wallet")
+	var method: Dictionary = surface._fishing_method_card_for_action("fishing", action_id)
+	check(not method.is_empty(), "Location has a fishing method: " + action_id)
+	return method
+
+func inspect_location_picker(action_id: String, tool: String, expected: Array) -> void:
+	var method := await show_fishing_method(action_id)
+	if method.is_empty(): return
+	var surface = game._fishing_ui_surface()
+	var anchor: Control = method.tool_selector
+	if method.tool_selector.disabled:
+		anchor = surface._fishing_area_card_for_action("fishing", action_id).active_tool_hit
+	await click(anchor.get_global_rect().get_center(), true)
+	await settle(0.35)
+	var wallet: Control = surface.fishing_tool_wallet_popup
+	check(is_instance_valid(wallet), "Location opens the tool picker: " + action_id)
+	if not is_instance_valid(wallet): return
+	var panel := wallet.get_global_rect()
+	check(Rect2(Vector2.ZERO, Vector2(root.size)).encloses(panel) and panel.end.y < 1598.0, "Tool choices stay above navigation")
+	check(method.rate_panel.is_visible_in_tree() and not panel.intersects(method.rate_panel.get_global_rect()), "Tool preview leaves the rates visible")
+	var choices := {}
+	var previous_right := -1.0
+	for item in wallet.get_node("ToolGrid").get_children():
+		var tool_id := str(item.get_meta("tool_id"))
+		check(item.get_meta("tool_unlocked") and expected.has(tool_id), "Only owned compatible tools appear: " + tool_id)
+		check(is_zero_approx(item.position.y) and item.position.x >= previous_right, "Tool choices stay in one row")
+		previous_right = item.position.x + item.size.x
+		check(panel.encloses(item.get_global_rect()) and item.get_global_rect().encloses(item.get_child(0).get_global_rect()), "Tool icon stays inside its button")
+		choices[tool_id] = item
+	check(choices.size() == expected.size() and choices.has(tool), "All available tools are selectable: " + action_id)
+	if choices.has(tool):
+		await click(choices[tool].get_global_rect().get_center(), true)
+		await settle(0.3)
+		check(game.fishing_runtime.tool_id_for_action(action_id) == tool, "Location remembers tool: " + tool)
+		check(game.running_skill_id.is_empty(), "Previewing a tool does not start an activity")
+		check(surface.is_fishing_tool_wallet_open(), "Picker stays open to compare tools")
+		for key in choices:
+			check(is_instance_valid(choices[key]) and bool(choices[key].get_meta("tool_selected")) == (key == tool), "Exactly the selected tool is highlighted: " + key)
+		await capture("fishing-wallet-" + action_id + "-" + tool)
+	await click(Vector2(1040, 420), true)
+	await settle(0.4)
+	check(not surface.is_fishing_tool_wallet_open(), "Outside tap closes the tool picker")

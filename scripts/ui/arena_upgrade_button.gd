@@ -25,9 +25,9 @@ func setup(stage,title: String,callback: Callable) -> void:
 	back.set_corner_radius_all(18)
 	base.add_theme_stylebox_override("panel",back)
 	add_child(base)
-	button=stage.make_button(title,callback)
-	button.button_down.connect(func(): held=true)
-	button.button_up.connect(func(): held=false)
+	button=stage.make_button(title,callback,true)
+	button.button_down.connect(_set_held.bind(true))
+	button.button_up.connect(_set_held.bind(false))
 	for state in ["normal","hover","pressed","disabled","focus"]:
 		var style:=StyleBoxFlat.new()
 		style.bg_color=face_color.lerp(Color("#bbb9af"),.6) if state=="disabled" else face_color
@@ -47,10 +47,9 @@ func setup(stage,title: String,callback: Callable) -> void:
 	price_icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	price_icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	button.add_child(price_icon)
-	layout_controls()
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_RESIZED: layout_controls()
+	if what == NOTIFICATION_RESIZED or what == NOTIFICATION_ENTER_TREE: layout_controls()
 
 func make_label(value: String,alignment: HorizontalAlignment) -> Label:
 	var node: Label=host._label(value,48,Color.WHITE,alignment)
@@ -70,7 +69,8 @@ func refresh(value: String,cost: Dictionary,tooltip: String) -> void:
 	button.tooltip_text=tooltip
 	layout_controls()
 
-func _process(_delta: float) -> void:
+func _set_held(value: bool) -> void:
+	held = value
 	layout_controls()
 
 func layout_controls() -> void:

@@ -1,5 +1,6 @@
 extends Control
 
+const UiLayout = preload("res://scripts/ui/ui_layout.gd")
 const NOTCH_DEPTH := 64.0
 const NOTCH_HALF_WIDTH := 64.0
 const RADIUS := 33.0
@@ -66,10 +67,7 @@ static func apply(record: Dictionary) -> void:
 		rear.z_index = sibling.z_index
 		face.get_parent().add_child(rear)
 		rear.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		rear.offset_left = sibling.offset_left
-		rear.offset_right = sibling.offset_right
-		rear.offset_top = sibling.offset_top
-		rear.offset_bottom = sibling.offset_bottom
+		UiLayout.offsets(rear, sibling.offset_left, sibling.offset_top, sibling.offset_right, sibling.offset_bottom)
 	face.queue_redraw()
 
 func _notification(what: int) -> void:
@@ -87,8 +85,7 @@ func _has_point(point: Vector2) -> bool:
 	return Geometry2D.is_point_in_polygon(point, outline(Rect2(Vector2.ZERO, Vector2(size.x, maxf(1, size.y-face_bottom_inset)))))
 
 func _draw() -> void:
-	if not back_plate:
-		return
+	if not back_plate: return
 	var points := outline(Rect2(Vector2.ZERO, size))
 	draw_colored_polygon(points, fill_color)
 	draw_polyline(outline(Rect2(Vector2.ZERO, size), 3.0), Color("#171615"), 6.0, true)

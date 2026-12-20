@@ -79,7 +79,7 @@ func audit_action_art() -> void:
 	var report:=FileAccess.open(capture_dir+"/result.json",FileAccess.WRITE)
 	report.store_string(JSON.stringify({"failures":failures}))
 	report.close()
-	game._app_lifecycle_runtime()._prepare_for_shutdown()
+	await game._app_lifecycle_runtime().shutdown()
 	game.queue_free()
 	await process_frame
 	quit(0 if failures.is_empty() else 1)

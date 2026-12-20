@@ -149,6 +149,9 @@ var music_quiet_fade_start_gains := [0.0, 0.0, 0.0]
 var music_base_only_seconds := 0.0
 var last_default_button_sfx_msec := -100000
 var click_player: AudioStreamPlayer
+var gift_player: AudioStreamPlayer
+var production_tap_player: AudioStreamPlayer
+var production_delivery_player: AudioStreamPlayer
 var success_players: Array[AudioStreamPlayer] = []
 var crit_success_players: Array[AudioStreamPlayer] = []
 var failure_player: AudioStreamPlayer
@@ -205,7 +208,14 @@ func _process_chain_proximity_audio(delta: float) -> void:
 func setup(host_node: Node) -> void:
 	host = host_node
 
-func reset_runtime_caches() -> void:
+func shutdown() -> void:
+	# Stop both music and one-shot cues before releasing their streams.
+	for child in get_children():
+		if child is AudioStreamPlayer:
+			child.stop()
+			child.stream = null
+	music_started = false
+	music_players.clear()
 	chain_move_audio_ready = false
 	audio_stream_cache.clear()
 	music_stream_cache.clear()
@@ -214,8 +224,7 @@ func reset_runtime_caches() -> void:
 func _append_path_players(players, paths: Array, make_player: Callable, volume_db: float) -> void:
 	for raw_path in paths:
 		var player := make_player.call(str(raw_path)) as AudioStreamPlayer
-		if player == null:
-			continue
+		if player == null: continue
 		player.volume_db = volume_db
 		players.append(player)
 
@@ -223,15 +232,13 @@ func _append_path_players(players, paths: Array, make_player: Callable, volume_d
 func _append_repeated_path_players(players, path: String, count: int, make_player: Callable, base_volume_db: float, volume_step_db := 0.0) -> void:
 	for i in range(count):
 		var player := make_player.call(path) as AudioStreamPlayer
-		if player == null:
-			continue
+		if player == null: continue
 		player.volume_db = base_volume_db + float(i) * volume_step_db
 		players.append(player)
 
 
 func _ensure_path_player(player: AudioStreamPlayer, path: String, make_player: Callable, volume_db := 0.0) -> AudioStreamPlayer:
-	if player != null and is_instance_valid(player):
-		return player
+	if is_instance_valid(player): return player
 	var next_player := make_player.call(path) as AudioStreamPlayer
 	if next_player != null:
 		next_player.volume_db = volume_db
@@ -239,8 +246,7 @@ func _ensure_path_player(player: AudioStreamPlayer, path: String, make_player: C
 
 
 func note_player_input(event: InputEvent) -> void:
-	if audio_unlocked_by_input and audio_unlock_ping_played:
-		return
+	if audio_unlocked_by_input and audio_unlock_ping_played: return
 	var is_activation_input: bool = (
 		(event is InputEventMouseButton and event.pressed)
 		or (event is InputEventScreenTouch and event.pressed)
@@ -303,8 +309,7 @@ func _host_valid_control_ref(value: Variant) -> Control:
 	return host._app_lifecycle_runtime().valid_control_ref(value) if host != null else null
 
 func _kill_meta_tween(node: Node, meta_name: String) -> void:
-	if node == null or not is_instance_valid(node) or not node.has_meta(meta_name):
-		return
+	if not is_instance_valid(node) or not node.has_meta(meta_name): return
 	var tween := node.get_meta(meta_name) as Tween
 	if tween != null and tween.is_valid():
 		tween.kill()
@@ -315,24 +320,21 @@ func _prepare_audio_buses() -> void:
 
 
 func _ensure_click_player() -> void:
-	if click_player != null and is_instance_valid(click_player):
-		return
+	if is_instance_valid(click_player): return
 	_ensure_audio_buses()
 	click_player = _sfx(DEFAULT_BUTTON_SFX_PATH)
 	click_player.volume_db = DEFAULT_BUTTON_SFX_VOLUME_DB
 
 
 func _ensure_audio_unlock_ping_player() -> void:
-	if audio_unlock_ping_player != null and is_instance_valid(audio_unlock_ping_player):
-		return
+	if is_instance_valid(audio_unlock_ping_player): return
 	_ensure_audio_buses()
 	audio_unlock_ping_player = _sfx("res://assets/sfx/click.wav")
 	audio_unlock_ping_player.volume_db = -16.0
 
 
 func _ensure_music_players_ready() -> void:
-	if not music_players.is_empty():
-		return
+	if not music_players.is_empty(): return
 	_build_music_players()
 
 
@@ -389,8 +391,7 @@ func _load_music_stream(path: String) -> AudioStream:
 
 func _dispose_music_players() -> void:
 	for player in music_players:
-		if player == null or not is_instance_valid(player):
-			continue
+		if not is_instance_valid(player): continue
 		player.stream_paused = false
 		player.stop()
 		player.queue_free()
@@ -398,8 +399,7 @@ func _dispose_music_players() -> void:
 
 func _stop_music_players() -> void:
 	for player in music_players:
-		if player == null or not is_instance_valid(player):
-			continue
+		if not is_instance_valid(player): continue
 		player.stream_paused = false
 		player.stop()
 	music_started = false
@@ -407,8 +407,7 @@ func _stop_music_players() -> void:
 
 func _pause_music_for_app_suspend() -> void:
 	for player in music_players:
-		if player == null or not is_instance_valid(player):
-			continue
+		if not is_instance_valid(player): continue
 		player.stream_paused = true
 
 
@@ -432,21 +431,18 @@ func _music_song_set_name(song_set: Dictionary) -> String:
 
 func _music_players_match_song_set(song_set: Dictionary) -> bool:
 	var tracks := _music_tracks_for_song_set(song_set)
-	if music_players.is_empty() or music_players.size() != tracks.size():
-		return false
+	if music_players.is_empty() or music_players.size() != tracks.size(): return false
 	if _music_song_set_name(active_music_song_set) != _music_song_set_name(song_set):
 		return false
 	var active_tracks := _music_tracks_for_song_set(active_music_song_set)
-	if active_tracks.size() != tracks.size():
-		return false
+	if active_tracks.size() != tracks.size(): return false
 	for i in range(tracks.size()):
 		var active_track := active_tracks[i] as Dictionary
 		var next_track := tracks[i] as Dictionary
 		var expected_path := str(next_track.get("path", ""))
-		if str(active_track.get("path", "")) != expected_path:
-			return false
+		if str(active_track.get("path", "")) != expected_path: return false
 		var player := music_players[i] as AudioStreamPlayer
-		if player == null or not is_instance_valid(player) or player.stream != _load_music_stream(expected_path):
+		if not is_instance_valid(player) or player.stream != _load_music_stream(expected_path):
 			return false
 	return true
 
@@ -455,14 +451,12 @@ func _choose_music_song_set() -> Dictionary:
 	var total_weight := 0.0
 	for song_set in MUSIC_SONG_SETS:
 		total_weight += maxf(0.0, float(song_set.get("weight", 0.0)))
-	if total_weight <= 0.0:
-		return _default_music_song_set()
+	if total_weight <= 0.0: return _default_music_song_set()
 	var roll := randf() * total_weight
 	var cumulative := 0.0
 	for song_set in MUSIC_SONG_SETS:
 		cumulative += maxf(0.0, float(song_set.get("weight", 0.0)))
-		if roll <= cumulative:
-			return song_set
+		if roll <= cumulative: return song_set
 	return _default_music_song_set()
 
 
@@ -492,8 +486,7 @@ func _apply_audio_bus_volumes() -> void:
 
 func _set_audio_bus_volume(bus_name: String, volume: float) -> void:
 	var bus_index := AudioServer.get_bus_index(bus_name)
-	if bus_index < 0:
-		return
+	if bus_index < 0: return
 	var clamped := clampf(volume, 0.0, 1.0)
 	AudioServer.set_bus_volume_db(bus_index, linear_to_db(maxf(0.0001, clamped)) if clamped > 0.0 else MUSIC_SILENCE_DB)
 
@@ -515,26 +508,22 @@ func _load_sfx_stream(path: String) -> AudioStream:
 
 
 func _play(player: AudioStreamPlayer) -> void:
-	if player == null or not _can_play_audio():
-		return
-	if not player.is_inside_tree():
-		return
+	if player == null or not _can_play_audio(): return
+	if not player.is_inside_tree(): return
 	player.stop()
 	player.pitch_scale = 1.0
 	player.play()
 
 
 func _play_with_pitch(player: AudioStreamPlayer, pitch: float) -> void:
-	if player == null or not player.is_inside_tree() or not _can_play_audio():
-		return
+	if player == null or not player.is_inside_tree() or not _can_play_audio(): return
 	player.stop()
 	player.pitch_scale = pitch
 	player.play()
 
 
 func _reward_sfx_window_active() -> bool:
-	if Time.get_ticks_msec() <= reward_sfx_exclusive_until_msec:
-		return true
+	if Time.get_ticks_msec() <= reward_sfx_exclusive_until_msec: return true
 	reward_sfx_exclusive_priority = 0
 	return false
 
@@ -552,8 +541,7 @@ func _mark_reward_sfx_window(priority: int, duration_msec: int) -> void:
 
 func _reward_sfx_recently_played(key: String, now_msec: int) -> bool:
 	var last_msec := int(reward_sfx_last_played_msec.get(key, -100000))
-	if now_msec - last_msec < REWARD_SFX_KEY_GAP_MSEC:
-		return true
+	if now_msec - last_msec < REWARD_SFX_KEY_GAP_MSEC: return true
 	reward_sfx_last_played_msec[key] = now_msec
 	return false
 
@@ -564,14 +552,12 @@ func _stop_lower_priority_reward_players(active_player: AudioStreamPlayer = null
 	reward_players.append_array(crit_success_players)
 	reward_players.append_array([medal_player, bonus_jingle_player, bonus_jingle_echo_player])
 	for player in reward_players:
-		if player == null or player == active_player or not is_instance_valid(player):
-			continue
+		if player == null or player == active_player or not is_instance_valid(player): continue
 		player.stop()
 
 
 func _play_sfx_with_pitch_and_volume(player: AudioStreamPlayer, pitch: float, volume_db: float) -> void:
-	if player == null or not player.is_inside_tree() or not _can_play_audio():
-		return
+	if player == null or not player.is_inside_tree() or not _can_play_audio(): return
 	player.stop()
 	player.pitch_scale = pitch
 	player.volume_db = volume_db
@@ -579,13 +565,10 @@ func _play_sfx_with_pitch_and_volume(player: AudioStreamPlayer, pitch: float, vo
 
 
 func _play_reward_accent(player: AudioStreamPlayer, pitch: float, volume_db: float, priority: int, key: String, duration_msec := REWARD_SFX_EXCLUSIVE_MSEC) -> bool:
-	if not _can_play_audio():
-		return false
-	if player == null or not player.is_inside_tree():
-		return false
+	if not _can_play_audio(): return false
+	if player == null or not player.is_inside_tree(): return false
 	var now_msec := Time.get_ticks_msec()
-	if _reward_sfx_blocks(priority) or _reward_sfx_recently_played(key, now_msec):
-		return false
+	if _reward_sfx_blocks(priority) or _reward_sfx_recently_played(key, now_msec): return false
 	if priority >= REWARD_SFX_PRIORITY_MEDAL:
 		_stop_lower_priority_reward_players(player)
 	_play_sfx_with_pitch_and_volume(player, pitch, volume_db)
@@ -626,14 +609,31 @@ func _play_medal_reward_sfx() -> void:
 func _play_completion_pip_sfx(streak_step: int) -> void:
 	if success_players.is_empty():
 		_append_path_players(success_players, ACTIVITY_SUCCESS_SFX_PATHS, Callable(self, "_sfx"), ACTIVITY_SUCCESS_SFX_VOLUME_DB)
-	if success_players.is_empty() or not _can_play_audio():
-		return
+	if success_players.is_empty() or not _can_play_audio(): return
 	var pitch_index := clampi(streak_step, 1, success_players.size()) - 1
 	var player := success_players[pitch_index] as AudioStreamPlayer
-	if player == null or not player.is_inside_tree():
-		return
+	if player == null or not player.is_inside_tree(): return
 	var volume_db := ACTIVITY_SUCCESS_DUCKED_SFX_VOLUME_DB if _reward_sfx_window_active() else ACTIVITY_SUCCESS_SFX_VOLUME_DB
 	_play_sfx_with_pitch_and_volume(player, 1.0, volume_db)
+
+
+func play_gift_open(matched: bool) -> void:
+	gift_player = _ensure_path_player(gift_player, "res://assets/sfx/xp_spark.wav", Callable(self, "_sfx"), -19.0)
+	_play_sfx_with_pitch_and_volume(gift_player, 1.28 if matched else 0.94, -18.0 if matched else -22.0)
+
+
+func play_production_tap() -> void:
+	if not _can_play_audio() or _reward_sfx_window_active(): return
+	if _reward_sfx_recently_played("production_tap", Time.get_ticks_msec()): return
+	production_tap_player = _ensure_path_player(production_tap_player, DEFAULT_BUTTON_SFX_PATH, Callable(self, "_sfx"), -13.0)
+	_play_sfx_with_pitch_and_volume(production_tap_player, 1.08, -13.0)
+
+
+func play_production_delivery() -> void:
+	if not _can_play_audio() or _reward_sfx_window_active(): return
+	if _reward_sfx_recently_played("production_delivery", Time.get_ticks_msec()): return
+	production_delivery_player = _ensure_path_player(production_delivery_player, "res://assets/sfx/xp_spark.wav", Callable(self, "_sfx"), -23.0)
+	_play_sfx_with_pitch_and_volume(production_delivery_player, 1.14, -23.0)
 
 
 func _play_activity_tap_sfx() -> void:
@@ -644,11 +644,9 @@ func _play_activity_tap_sfx() -> void:
 func _play_passive_log_land_sfx(index: int) -> void:
 	if passive_log_land_players.is_empty():
 		_append_repeated_path_players(passive_log_land_players, "res://assets/sfx/click.wav", 4, Callable(self, "_sfx"), -18.0, -1.5)
-	if passive_log_land_players.is_empty() or not _can_play_audio():
-		return
+	if passive_log_land_players.is_empty() or not _can_play_audio(): return
 	var player := passive_log_land_players[index % passive_log_land_players.size()]
-	if player == null or not player.is_inside_tree():
-		return
+	if player == null or not player.is_inside_tree(): return
 	player.stop()
 	player.pitch_scale = 1.12 + float(index % 5) * 0.035
 	player.volume_db = -18.0 - float(index % passive_log_land_players.size()) * 1.5
@@ -678,20 +676,18 @@ func _play_goblin_shield_drop_sfx() -> void:
 func _play_fight_punch_sfx() -> void:
 	if fight_punch_players.is_empty():
 		_append_path_players(fight_punch_players, FIGHT_PUNCH_SFX_PATHS, Callable(self, "_sfx"), FIGHT_PUNCH_SFX_VOLUME_DB)
-	if fight_punch_players.is_empty() or not _can_play_audio():
-		return
+	if fight_punch_players.is_empty() or not _can_play_audio(): return
 	var player := _fight_punch_player_for_hit()
 	_play_sfx_with_pitch_and_volume(player, randf_range(FIGHT_PUNCH_SFX_PITCH_MIN, FIGHT_PUNCH_SFX_PITCH_MAX), FIGHT_PUNCH_SFX_VOLUME_DB + randf_range(-FIGHT_PUNCH_SFX_VOLUME_VARIANCE_DB, FIGHT_PUNCH_SFX_VOLUME_VARIANCE_DB))
 
 
 func _fight_punch_player_for_hit() -> AudioStreamPlayer:
-	if fight_punch_players.is_empty():
-		return null
+	if fight_punch_players.is_empty(): return null
 	var count := fight_punch_players.size()
 	for offset in range(count):
 		var index := (fight_punch_player_index + offset) % count
 		var candidate := fight_punch_players[index] as AudioStreamPlayer
-		if candidate != null and is_instance_valid(candidate) and not candidate.playing:
+		if is_instance_valid(candidate) and not candidate.playing:
 			fight_punch_player_index = (index + 1) % count
 			return candidate
 	var fallback := fight_punch_players[fight_punch_player_index % count] as AudioStreamPlayer
@@ -700,14 +696,12 @@ func _fight_punch_player_for_hit() -> AudioStreamPlayer:
 
 
 func _grove_sfx_is_visible(action_id: String) -> bool:
-	if not _can_play_audio() or sfx_muted or sfx_volume <= 0.0:
-		return false
+	if not _can_play_audio() or sfx_muted or sfx_volume <= 0.0: return false
 	if _host_string("running_skill_id") != "woodcutting" or _host_running_action_id() != action_id:
 		return false
 	var card := _host_dict("action_cards").get("woodcutting:" + action_id, {}) as Dictionary
 	var stage := _host_valid_control_ref(card.get("grove_stage"))
-	if stage == null or not stage.is_visible_in_tree():
-		return false
+	if stage == null or not stage.is_visible_in_tree(): return false
 	var visible_rect := stage.get_global_rect().intersection(get_viewport().get_visible_rect())
 	var ancestor := stage.get_parent()
 	while ancestor != null:
@@ -718,8 +712,7 @@ func _grove_sfx_is_visible(action_id: String) -> bool:
 
 
 func _play_grove_hit_sfx(action_id: String) -> void:
-	if not _grove_sfx_is_visible(action_id):
-		return
+	if not _grove_sfx_is_visible(action_id): return
 	var path: String = GROVE_HIT_SFX_PATHS[grove_hit_index % GROVE_HIT_SFX_PATHS.size()]
 	grove_hit_index += 1
 	grove_hit_player = _ensure_path_player(grove_hit_player, path, Callable(self, "_sfx"), GROVE_HIT_SFX_VOLUME_DB)
@@ -729,8 +722,7 @@ func _play_grove_hit_sfx(action_id: String) -> void:
 
 
 func _play_grove_collect_sfx(action_id: String) -> void:
-	if not _grove_sfx_is_visible(action_id):
-		return
+	if not _grove_sfx_is_visible(action_id): return
 	grove_collect_player = _ensure_path_player(grove_collect_player, GROVE_COLLECT_SFX_PATH, Callable(self, "_sfx"), GROVE_COLLECT_SFX_VOLUME_DB)
 	var volume_db := GROVE_COLLECT_SFX_VOLUME_DB - (6.0 if _reward_sfx_window_active() else 0.0)
 	_play_sfx_with_pitch_and_volume(grove_collect_player, randf_range(.98, 1.04), volume_db)
@@ -748,16 +740,14 @@ func _play_action_opportunity_sfx(success: bool) -> void:
 func _play_info_chip_upgrade_sfx(sequence_index: int, delay := 0.0) -> void:
 	if info_chip_upgrade_players.is_empty():
 		_append_repeated_path_players(info_chip_upgrade_players, "res://assets/sfx/xp_spark.wav", INFO_CHIP_UPGRADE_SFX_PLAYER_COUNT, Callable(self, "_sfx"), INFO_CHIP_UPGRADE_SFX_VOLUME_DB)
-	if info_chip_upgrade_players.is_empty() or not _can_play_audio():
-		return
+	if info_chip_upgrade_players.is_empty() or not _can_play_audio(): return
 	if delay > 0.0:
 		var delayed_tween := create_tween()
 		delayed_tween.tween_interval(delay)
 		delayed_tween.tween_callback(_play_info_chip_upgrade_sfx.bind(sequence_index, 0.0))
 		return
 	var player := info_chip_upgrade_players[sequence_index % info_chip_upgrade_players.size()] as AudioStreamPlayer
-	if player == null or not player.is_inside_tree():
-		return
+	if player == null or not player.is_inside_tree(): return
 	player.stop()
 	player.volume_db = INFO_CHIP_UPGRADE_SFX_VOLUME_DB
 	player.pitch_scale = minf(INFO_CHIP_UPGRADE_SFX_PITCH_MAX, INFO_CHIP_UPGRADE_SFX_PITCH_START + float(maxi(0, sequence_index)) * INFO_CHIP_UPGRADE_SFX_PITCH_STEP)
@@ -775,8 +765,7 @@ func _play_module_pin_exit_sfx() -> void:
 
 
 func _chain_proximity_gain(source: Variant = null) -> float:
-	if _host_string("current_screen") != "skill":
-		return CHAIN_OFFSCREEN_GAIN
+	if _host_string("current_screen") != "skill": return CHAIN_OFFSCREEN_GAIN
 	var rig: Control = null
 	if source is WeakRef:
 		var referenced: Variant = (source as WeakRef).get_ref()
@@ -784,14 +773,12 @@ func _chain_proximity_gain(source: Variant = null) -> float:
 			rig = referenced as Control
 	elif source is Control:
 		rig = source as Control
-	if rig == null or not is_instance_valid(rig) or not rig.is_visible_in_tree():
+	if not is_instance_valid(rig) or not rig.is_visible_in_tree():
 		rig = _nearest_activity_lock_rig()
-	if rig == null or not is_instance_valid(rig) or not rig.is_visible_in_tree():
-		return CHAIN_OFFSCREEN_GAIN
+	if not is_instance_valid(rig) or not rig.is_visible_in_tree(): return CHAIN_OFFSCREEN_GAIN
 	var viewport_rect := _chain_audio_viewport_rect()
 	var chain_rect := rig.get_global_rect()
-	if viewport_rect.size.y <= 1.0 or chain_rect.size.y <= 1.0:
-		return 1.0
+	if viewport_rect.size.y <= 1.0 or chain_rect.size.y <= 1.0: return 1.0
 	var visible_overlap := maxf(0.0, minf(chain_rect.end.y, viewport_rect.end.y) - maxf(chain_rect.position.y, viewport_rect.position.y))
 	var visible_ratio := clampf(visible_overlap / minf(chain_rect.size.y, viewport_rect.size.y), 0.0, 1.0)
 	var visible_gain := lerpf(CHAIN_OFFSCREEN_GAIN, 1.0, smoothstep(0.06, 0.62, visible_ratio))
@@ -813,8 +800,7 @@ func _chain_proximity_gain(source: Variant = null) -> float:
 
 
 func _nearest_activity_lock_rig() -> Control:
-	if _host_dict("action_cards").is_empty():
-		return null
+	if _host_dict("action_cards").is_empty(): return null
 	var viewport_rect := _chain_audio_viewport_rect()
 	var viewport_center_y := viewport_rect.position.y + viewport_rect.size.y * 0.5
 	var best_rig: Control = null
@@ -842,11 +828,10 @@ func _nearest_activity_lock_rig() -> Control:
 
 func _chain_audio_viewport_rect() -> Rect2:
 	var detail_scroll := _host_control("detail_actions_scroll")
-	if detail_scroll != null and is_instance_valid(detail_scroll) and detail_scroll.is_visible_in_tree():
+	if is_instance_valid(detail_scroll) and detail_scroll.is_visible_in_tree():
 		return detail_scroll.get_global_rect()
 	var skills_page := _host_control("skills_page")
-	if skills_page != null and is_instance_valid(skills_page):
-		return skills_page.get_global_rect()
+	if is_instance_valid(skills_page): return skills_page.get_global_rect()
 	return get_viewport().get_visible_rect()
 
 func _play_random_chain_move_sfx(source: Variant = null) -> void:
@@ -854,8 +839,7 @@ func _play_random_chain_move_sfx(source: Variant = null) -> void:
 
 
 func _play_chain_move_jingle_mix(kind := "drag", intensity := 0.55, source: Variant = null) -> void:
-	if not _can_play_audio():
-		return
+	if not _can_play_audio(): return
 	var proximity_gain := _chain_proximity_gain(source)
 	var hit_count := 1
 	var impact_kind := str(kind)
@@ -875,8 +859,7 @@ func _play_chain_move_jingle_mix(kind := "drag", intensity := 0.55, source: Vari
 
 
 func _ensure_chain_move_audio() -> void:
-	if chain_move_audio_ready:
-		return
+	if chain_move_audio_ready: return
 	chain_move_audio_ready = true
 	chain_move_players.clear()
 	for path in CHAIN_MOVE_SFX_PATHS:
@@ -891,8 +874,7 @@ func _ensure_chain_move_audio() -> void:
 
 func _play_chain_impact_cluster(hit_count: int, intensity: float, kind := "drag", proximity_gain := 1.0) -> void:
 	_ensure_chain_move_audio()
-	if chain_move_players.is_empty() or not _can_play_audio():
-		return
+	if chain_move_players.is_empty() or not _can_play_audio(): return
 	var clamped_intensity := clampf(intensity, 0.15, 1.0)
 	var clamped_proximity_gain := clampf(proximity_gain, CHAIN_OFFSCREEN_GAIN, 1.0)
 	for i in range(maxi(1, hit_count)):
@@ -907,8 +889,7 @@ func _play_chain_impact_cluster(hit_count: int, intensity: float, kind := "drag"
 
 func _play_chain_impact_hit(intensity: float, kind: String, index: int, proximity_gain := 1.0) -> void:
 	var player := _chain_move_player_for_hit()
-	if player == null:
-		return
+	if player == null: return
 	var loudness := lerpf(-12.0, -2.5, intensity)
 	if kind == "click":
 		loudness += 1.6
@@ -924,12 +905,12 @@ func _play_chain_impact_hit(intensity: float, kind: String, index: int, proximit
 func _chain_move_player_for_hit() -> AudioStreamPlayer:
 	var available := []
 	for player in chain_move_players:
-		if player != null and is_instance_valid(player) and not player.playing:
+		if is_instance_valid(player) and not player.playing:
 			available.append(player)
 	if not available.is_empty():
 		return available.pick_random() as AudioStreamPlayer
 	var fallback := chain_move_players.pick_random() as AudioStreamPlayer
-	if fallback != null and is_instance_valid(fallback):
+	if is_instance_valid(fallback):
 		fallback.stop()
 	else:
 		return null
@@ -956,8 +937,7 @@ func _play_chain_fall_sfx_sequence(source: Control = null) -> void:
 
 func _play_chain_jingle_mix(variant := 0, gain := 1.0, total_seconds := CHAIN_JINGLE_TOTAL_SECONDS, fade_seconds := CHAIN_JINGLE_FADE_SECONDS) -> void:
 	_ensure_chain_move_audio()
-	if chain_jingle_players.is_empty() or not _can_play_audio():
-		return
+	if chain_jingle_players.is_empty() or not _can_play_audio(): return
 	var pitches := [0.90, 0.98, 1.07]
 	var player_count := mini(CHAIN_JINGLE_MIX_LAYER_COUNT, mini(chain_jingle_players.size(), pitches.size()))
 	for i in range(player_count):
@@ -968,8 +948,7 @@ func _play_chain_jingle_mix(variant := 0, gain := 1.0, total_seconds := CHAIN_JI
 
 
 func _play_capped_chain_jingle(player: AudioStreamPlayer, pitch: float, volume_db: float, total_seconds := CHAIN_JINGLE_TOTAL_SECONDS, fade_seconds := CHAIN_JINGLE_FADE_SECONDS) -> void:
-	if player == null or not _can_play_audio():
-		return
+	if player == null or not _can_play_audio(): return
 	_kill_meta_tween(player, "chain_jingle_fade_tween")
 	player.stop()
 	player.pitch_scale = pitch
@@ -985,8 +964,7 @@ func _play_capped_chain_jingle(player: AudioStreamPlayer, pitch: float, volume_d
 
 func _finish_capped_chain_jingle(player_id: int, volume_db: float) -> void:
 	var player := instance_from_id(player_id) as AudioStreamPlayer
-	if player == null or not is_instance_valid(player):
-		return
+	if not is_instance_valid(player): return
 	player.stop()
 	player.volume_db = volume_db
 
@@ -1005,8 +983,7 @@ func _play_activity_success_sound(streak_step: int, medal_unlocked: bool, streak
 func _play_activity_crit_sound(streak_step: int, mega_crit := false, crit_chain_count := 0) -> void:
 	if crit_success_players.is_empty():
 		_append_path_players(crit_success_players, ACTIVITY_CRIT_SFX_PATHS, Callable(self, "_sfx"), ACTIVITY_CRIT_SFX_VOLUME_DB)
-	if crit_success_players.is_empty():
-		return
+	if crit_success_players.is_empty(): return
 	var pitch_index := clampi(streak_step, 1, crit_success_players.size()) - 1
 	if mega_crit:
 		var pitch := minf(ACTIVITY_MEGA_CRIT_SFX_PITCH_MAX, ACTIVITY_MEGA_CRIT_SFX_PITCH_START + float(maxi(0, crit_chain_count - 2)) * ACTIVITY_MEGA_CRIT_SFX_PITCH_STEP)
@@ -1016,8 +993,7 @@ func _play_activity_crit_sound(streak_step: int, mega_crit := false, crit_chain_
 
 
 func _play_bonus_jingle() -> void:
-	if not _can_play_audio():
-		return
+	if not _can_play_audio(): return
 	bonus_jingle_player = _ensure_path_player(bonus_jingle_player, "res://assets/sfx/xp_spark.wav", Callable(self, "_sfx"), BONUS_JINGLE_SFX_VOLUME_DB)
 	bonus_jingle_echo_player = _ensure_path_player(bonus_jingle_echo_player, "res://assets/sfx/xp_spark.wav", Callable(self, "_sfx"), BONUS_JINGLE_ECHO_SFX_VOLUME_DB)
 	if not _play_reward_accent(bonus_jingle_player, 1.18, BONUS_JINGLE_SFX_VOLUME_DB, REWARD_SFX_PRIORITY_BONUS, "bonus", REWARD_SFX_BONUS_EXCLUSIVE_MSEC):
@@ -1071,14 +1047,11 @@ func _process_music_flow(delta: float) -> void:
 
 func _ensure_music_playing() -> void:
 	_ensure_music_players_ready()
-	if not audio_unlocked_by_input or music_players.is_empty() or not is_inside_tree():
-		return
-	if music_started:
-		return
+	if not audio_unlocked_by_input or music_players.is_empty() or not is_inside_tree(): return
+	if music_started: return
 	var started_count := 0
 	for player in music_players:
-		if player == null or not is_instance_valid(player) or not player.is_inside_tree():
-			continue
+		if not is_instance_valid(player) or not player.is_inside_tree(): continue
 		player.stream_paused = false
 		player.volume_db = MUSIC_SILENCE_DB
 		player.play(0.0)
@@ -1116,8 +1089,7 @@ func _record_music_flow_action(success: bool, streak_step: int, streak_bonus: bo
 	flow_heat = clampf(flow_heat + heat_gain, 0.0, 36.0)
 	if flow_actions_taken >= MUSIC_BASE_ACTION_THRESHOLD:
 		music_start_chance_unlocked = true
-	if _maybe_trigger_music_quiet_break(stamina_cost):
-		return
+	if _maybe_trigger_music_quiet_break(stamina_cost): return
 	if music_start_chance_unlocked and not music_cycle_active and music_lockout_seconds <= 0.0 and randf() < MUSIC_COMPLETION_START_CHANCE:
 		_start_music_cycle()
 
@@ -1125,10 +1097,8 @@ func _record_music_flow_action(success: bool, streak_step: int, streak_bonus: bo
 func _maybe_trigger_music_quiet_break(stamina_cost: float) -> bool:
 	if stamina_cost >= MUSIC_QUIET_BREAK_STAMINA_CEILING or music_lockout_seconds > 0.0:
 		return false
-	if not music_cycle_active and _music_layers_are_silent():
-		return false
-	if randf() >= MUSIC_QUIET_BREAK_CHANCE:
-		return false
+	if not music_cycle_active and _music_layers_are_silent(): return false
+	if randf() >= MUSIC_QUIET_BREAK_CHANCE: return false
 	_trigger_music_quiet_break()
 	return true
 
@@ -1151,8 +1121,7 @@ func _nudge_music_flow_down(amount: float) -> void:
 
 
 func _start_music_cycle() -> void:
-	if music_lockout_seconds > 0.0:
-		return
+	if music_lockout_seconds > 0.0: return
 	_select_music_song_for_cycle()
 	music_cycle_active = true
 	music_start_fade_remaining = MUSIC_START_FADE_SECONDS
@@ -1166,8 +1135,7 @@ func _start_music_cycle() -> void:
 func _maybe_start_music_cycle_on_launch() -> void:
 	if not music_start_chance_unlocked or music_cycle_active or music_muted or music_lockout_seconds > 0.0:
 		return
-	if randf() >= MUSIC_LAUNCH_START_CHANCE:
-		return
+	if randf() >= MUSIC_LAUNCH_START_CHANCE: return
 	audio_unlocked_by_input = true
 	flow_actions_taken = maxi(flow_actions_taken, MUSIC_BASE_ACTION_THRESHOLD)
 	_start_music_cycle()
@@ -1220,8 +1188,7 @@ func _process_music_base_loop_guard(delta: float, target_intensity: int) -> int:
 		music_base_only_seconds = 0.0
 		return target_intensity
 	music_base_only_seconds += delta
-	if music_base_only_seconds < MUSIC_BASE_ONLY_GUARD_SECONDS:
-		return target_intensity
+	if music_base_only_seconds < MUSIC_BASE_ONLY_GUARD_SECONDS: return target_intensity
 	music_base_only_seconds = 0.0
 	if _host_running_action_id().is_empty():
 		_trigger_music_quiet_break()
@@ -1233,28 +1200,24 @@ func _process_music_base_loop_guard(delta: float, target_intensity: int) -> int:
 
 func _music_upper_layers_are_audible() -> bool:
 	for i in range(1, music_layer_gains.size()):
-		if float(music_layer_gains[i]) > 0.035:
-			return true
+		if float(music_layer_gains[i]) > 0.035: return true
 	return false
 
 
 func _music_layers_are_silent() -> bool:
 	for gain in music_layer_gains:
-		if float(gain) > 0.01:
-			return false
+		if float(gain) > 0.01: return false
 	return true
 
 
 func _apply_music_layer_fades(delta: float) -> void:
-	if music_players.is_empty():
-		return
+	if music_players.is_empty(): return
 	if music_quiet_fade_remaining > 0.0:
 		music_quiet_fade_remaining = maxf(0.0, music_quiet_fade_remaining - delta)
 		var fade_ratio := music_quiet_fade_remaining / maxf(0.001, MUSIC_QUIET_BREAK_FADE_SECONDS)
 		for i in range(music_players.size()):
 			var player := music_players[i] as AudioStreamPlayer
-			if player == null or not is_instance_valid(player):
-				continue
+			if not is_instance_valid(player): continue
 			var start_gain := float(music_quiet_fade_start_gains[i]) if i < music_quiet_fade_start_gains.size() else 0.0
 			var next_gain := start_gain * fade_ratio
 			if music_quiet_fade_remaining <= 0.0 or next_gain < 0.002:
@@ -1264,8 +1227,7 @@ func _apply_music_layer_fades(delta: float) -> void:
 		return
 	for i in range(music_players.size()):
 		var player := music_players[i] as AudioStreamPlayer
-		if player == null or not is_instance_valid(player):
-			continue
+		if not is_instance_valid(player): continue
 		var current := float(music_layer_gains[i]) if i < music_layer_gains.size() else 0.0
 		var target := float(music_layer_target_gains[i]) if i < music_layer_target_gains.size() else 0.0
 		var fade_seconds := MUSIC_BASE_FADE_SECONDS if i == 0 else MUSIC_LAYER_FADE_SECONDS
@@ -1284,8 +1246,7 @@ func _apply_music_layer_fades(delta: float) -> void:
 
 
 func _apply_music_layer_gain(player: AudioStreamPlayer, layer_index: int, gain: float) -> void:
-	if player == null or not is_instance_valid(player):
-		return
+	if not is_instance_valid(player): return
 	if not player.playing:
 		player.stream_paused = false
 		player.play(_music_sync_position_for_layer(layer_index))
@@ -1294,14 +1255,11 @@ func _apply_music_layer_gain(player: AudioStreamPlayer, layer_index: int, gain: 
 
 
 func _music_sync_position_for_layer(layer_index: int) -> float:
-	if layer_index <= 0:
-		return 0.0
+	if layer_index <= 0: return 0.0
 	for i in range(music_players.size()):
-		if i == layer_index:
-			continue
+		if i == layer_index: continue
 		var player := music_players[i] as AudioStreamPlayer
-		if player == null or not is_instance_valid(player) or not player.playing:
-			continue
+		if not is_instance_valid(player) or not player.playing: continue
 		var stream_length := 0.0
 		if player.stream != null:
 			stream_length = player.stream.get_length()
@@ -1315,24 +1273,19 @@ func _can_play_audio() -> bool:
 
 
 func _play_audio_unlock_ping() -> void:
-	if not GAME_AUDIO_ENABLED:
-		return
-	if audio_unlock_ping_played:
-		return
+	if not GAME_AUDIO_ENABLED: return
+	if audio_unlock_ping_played: return
 	audio_unlock_ping_played = true
 	_ensure_audio_unlock_ping_player()
-	if audio_unlock_ping_player == null or not is_instance_valid(audio_unlock_ping_player):
-		return
-	if not audio_unlock_ping_player.is_inside_tree():
-		return
+	if not is_instance_valid(audio_unlock_ping_player): return
+	if not audio_unlock_ping_player.is_inside_tree(): return
 	audio_unlock_ping_player.stop()
 	audio_unlock_ping_player.pitch_scale = 1.0
 	audio_unlock_ping_player.play()
 
 
 func _unlock_audio_for_gameplay() -> void:
-	if audio_unlocked_by_input and audio_unlock_ping_played:
-		return
+	if audio_unlocked_by_input and audio_unlock_ping_played: return
 	audio_unlocked_by_input = true
 	_prepare_audio_buses()
 	_play_audio_unlock_ping()

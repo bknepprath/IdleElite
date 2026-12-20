@@ -23,6 +23,13 @@ func _init() -> void:
 		runtime.sort_mode = mode
 		var expected := plan.duplicate(true)
 		expected.sort_custom(func(a, b): return runtime._detail_entry_sort_less(runtime._lazy_entry_detail_sort_proxy(a), runtime._lazy_entry_detail_sort_proxy(b), "fishing", level, requirements))
+		var lookups := [0]
+		var counted_level := func(entry, _skill):
+			lookups[0] += 1
+			return entry.area_def.unlock
+		var sorted := runtime.sort_detail_entries(plan.duplicate(true), "fishing", counted_level, requirements)
+		assert(lookups[0] == plan.size())
+		assert(sorted == expected)
 		var actual := runtime.sort_fishing_lazy_plan(plan.duplicate(true), "fishing", 28, level, requirements)
 		for i in range(actual.size()):
 			assert(actual[i].area_def.id == expected[i].area_def.id)

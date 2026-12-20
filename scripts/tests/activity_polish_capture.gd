@@ -82,28 +82,17 @@ func _run() -> void:
 	card = game.action_cards.get("fight:push-ups", {})
 	var pop: Control = card.pop
 	var zone: Control = detail._module_action_zone_for_card(pop, "collapse")
-	check(zone != null, "Collapse hit target exists")
-	if zone != null:
-		await click(zone.get_global_rect().get_center(), not desktop)
-		var badge: Control = detail._module_collapse_badge(pop)
-		if badge != null and badge.visible:
-			await press(badge.get_global_rect().get_center(), not desktop)
-		else:
-			await press(zone.get_global_rect().get_center(), not desktop)
-		await shot("collapse-transition")
-		await settle(0.6)
-		await shot("collapse-settled")
-
-	# Exercise the production expansion control, then inspect the restored body.
-	var row: Control = detail._collapsed_module_row_for_key("action:fight:push-ups")
-	if row == null:
-		for item in get_nodes_in_group("collapsed_module_rows"):
-			if item.is_visible_in_tree(): row = item; break
-	if row != null:
-		await press(row.get_global_rect().get_center(), not desktop)
-		await shot("expand-transition")
-		await settle(0.7)
-		await shot("expand-settled")
+	check(zone == null and detail._module_collapse_badge(pop) == null, "Minimize corner stays retired")
+	var key := "action:fight:push-ups"
+	var full_height: float = card.root.custom_minimum_size.y
+	game.module_ui_runtime.collapsed[key] = true
+	game._update_ui(0.0, true)
+	await settle(0.6)
+	check(not detail._module_ui_is_collapsed(key), "Old minimized flags are ignored")
+	check(is_equal_approx(card.root.custom_minimum_size.y, full_height), "Legacy flags preserve card height")
+	check(card.button.is_visible_in_tree(), "Activity stays interactive")
+	game.module_ui_runtime.collapsed.erase(key)
+	await shot("legacy-card")
 	# Medal and recovery checks use the same loaded production records.
 	var mastery = preload("res://scripts/progression/mastery_state.gd")
 	var trial := {}

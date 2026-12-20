@@ -55,7 +55,7 @@ $passiveFirepitSurface = Get-Content -LiteralPath $passiveFirepitSurfacePath -Ra
 $thievingSurface = Get-Content -LiteralPath $thievingSurfacePath -Raw
 $boundaryMap = Get-Content -LiteralPath $boundaryMapPath -Raw
 $boundaries = @{
-    "skill detail shell" = @("_render_skill_detail", "_detail_stack_entry", "_build_detail_jump_arrows", "_add_activity_back_arrow")
+    "skill detail shell" = @("_render_skill_detail", "_detail_stack_entry", "_build_detail_jump_arrows", "_route_detail_jump_arrow_input")
     "action cards" = @("_build_detail_interactive_action_card", "root_height", "root_height_for_action", "mat_collection_layout_height", "preview_root_height")
     "passive and special modules" = @("_build_passive_module_card", "_build_thieving_heist_card", "_build_fishing_area_module", "_build_fishing_offer_module")
     "mastery medals" = @("level", "progress_pct", "mastery_medal_texture", "mastery_medal_visual_texture", "for_save")
@@ -65,7 +65,7 @@ foreach ($boundary in ($boundaries.Keys | Sort-Object)) {
     foreach ($functionName in $boundaries[$boundary]) {
         if ($functionName -eq "_build_passive_module_card") {
             Assert-FunctionExists $passiveFirepitSurface $functionName $boundary
-        } elseif ($functionName -eq "_build_detail_interactive_action_card" -or $functionName -eq "_render_skill_detail" -or $functionName -eq "_detail_stack_entry" -or $functionName -eq "_build_detail_jump_arrows" -or $functionName -eq "_add_activity_back_arrow") {
+        } elseif ($functionName -eq "_build_detail_interactive_action_card" -or $functionName -eq "_render_skill_detail" -or $functionName -eq "_detail_stack_entry" -or $functionName -eq "_build_detail_jump_arrows" -or $functionName -eq "_route_detail_jump_arrow_input") {
             Assert-FunctionExists $skillDetailSurface $functionName $boundary
         } elseif ($functionName -eq "root_height" -or $functionName -eq "root_height_for_action" -or $functionName -eq "mat_collection_layout_height" -or $functionName -eq "preview_root_height") {
             Assert-FunctionExists $activityCardStyles $functionName $boundary

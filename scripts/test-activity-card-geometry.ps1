@@ -116,6 +116,7 @@ func _run() -> void:
 	depth.set_face_offset(Vector2(999.0, 999.0))
 	_expect(depth.face_offset.is_equal_approx(Vector2(28.0, 34.0)), "Activity-card press depth should clamp to the configured depth offset.")
 	var page_switch_depth := MainScript.ActivityCardStyles.page_switch_button_face()
+	page_switch_depth.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	page_switch_depth.size = Vector2(420.0, 170.0)
 	page_switch_depth.side = "right"
 	page_switch_depth.depth_offset = Vector2(28.0, 34.0)
@@ -129,6 +130,7 @@ func _run() -> void:
 	_expect(page_switch_bottom_left.x > 20.0 and page_switch_bottom_left.x < 50.0 and page_switch_bottom_left.y > 145.0, "Page-switch bottom-left connector should start on the native 1080p lower arrow shoulder.")
 	page_switch_depth.free()
 	var connector := MainScript.ActivityCardStyles.prism_connector_overlay(Vector2.ZERO, 66.0, "", 7.0, Color("#171615"))
+	connector.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	connector.size = Vector2(420.0, 170.0)
 	connector.side = "right"
 	connector.depth_offset = Vector2(28.0, 34.0)
@@ -141,6 +143,7 @@ func _run() -> void:
 		_expect(overlay_points[0].x > 350.0 and overlay_points[0].y < 45.0, "Prism connector overlay top-right start should sit on the front silhouette.")
 		_expect(overlay_points[1].x > 20.0 and overlay_points[1].x < 50.0 and overlay_points[1].y > 145.0, "Right page-switch connector lower start should sit on the native 1080p lower arrow shoulder.")
 	var left_connector := MainScript.ActivityCardStyles.prism_connector_overlay(Vector2.ZERO, 66.0, "", 7.0, Color("#171615"))
+	left_connector.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	left_connector.size = Vector2(420.0, 170.0)
 	left_connector.side = "left"
 	left_connector.depth_offset = Vector2(28.0, 34.0)
@@ -154,6 +157,7 @@ func _run() -> void:
 	connector.free()
 	var normal_connector := MainScript.ActivityCardStyles.prism_connector_overlay(Vector2(0.0, 18.0), 33.0, "", MainScript.ActivityCardStyles.ACTION_CARD_STROKE_WIDTH, Color("#171615"))
 	_expect(_near(normal_connector.stroke_width, 6.0), "Normal card prism outline should match the shared native 1080p front-face stroke.")
+	normal_connector.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	normal_connector.size = Vector2(578.0, 378.0)
 	normal_connector.face_bottom_inset = 18.0
 	var normal_connector_points: PackedVector2Array = normal_connector.call("_connector_points")
@@ -236,6 +240,8 @@ func _run() -> void:
 			pin_zone.free()
 		if collapse_zone != null:
 			collapse_zone.free()
+	rail.free()
+	depth.free()
 	main_node.free()
 	_finish()
 func _near(a: float, b: float, epsilon := 0.01) -> bool:
@@ -258,7 +264,7 @@ func _finish() -> void:
         exit $LASTEXITCODE
     }
     Assert-True (($output -join "`n") -match "activity-card-geometry-ok") "Activity card geometry test did not report success."
-    Assert-NoUnexpectedGodotErrors $output "activity card geometry validation"
+    Assert-NoUnexpectedGodotErrors $output "activity card geometry validation" -RequireCleanShutdown
     $newHeadless = @()
     for ($attempt = 1; $attempt -le 30; $attempt++) {
         $newHeadless = @(Get-HeadlessGodotProcesses | Where-Object { -not $baselineHeadlessProcessIds.ContainsKey([int]$_.ProcessId) })

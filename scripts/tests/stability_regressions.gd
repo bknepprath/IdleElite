@@ -23,6 +23,29 @@ func check(condition: bool, message: String) -> void:
 	if not condition:
 		failures.append(message)
 
+func check_fish_restore(game) -> void:
+	var saved: Dictionary = game._save_runtime()._save_payload(game._unix_now())
+	var buttons := get_nodes_in_group("auto_eat_fish_toggle")
+	check(not buttons.is_empty(), "The production skill UI must have its Auto Eat controls mounted.")
+	game._restore_fishing_state_from_save({"fish_currency":0, "fish_currency_ever_earned":false})
+	for button in buttons:
+		check(not button.visible and button.disabled, "New players do not have Auto Eat before unlocking it.")
+	game._restore_fishing_state_from_save({"fish_currency":27.5, "fish_currency_ever_earned":true, "auto_eat_fish_enabled_by_skill":{"build":true}})
+	for button in buttons:
+		check(button.visible and not button.disabled and button.mouse_filter == Control.MOUSE_FILTER_STOP, "Deferred fish restore re-enables already mounted toggles.")
+		button.hide()
+		button.disabled = true
+	await game._app_lifecycle_runtime()._repair_after_app_resume()
+	for button in buttons:
+		check(button.visible and not button.disabled, "Resume repairs stale fish controls without changing pages.")
+	check(game.fishing_runtime.fish_currency == 27.5, "Repair cannot consume fish.")
+	check(game.fishing_runtime.auto_eat_fish_enabled_for_skill(game, "build") and not game.fishing_runtime.auto_eat_fish_enabled_for_skill(game, "thieving"), "Auto Eat remains skill-specific.")
+	game._restore_fishing_state_from_save({"fish_currency":0, "auto_eat_fish_enabled_by_skill":{"build":true}})
+	check(game.fishing_runtime.fish_currency_ever_earned, "A legacy Auto Eat user keeps the control after using the last fish.")
+	game._restore_fishing_state_from_save({"fish_currency":0.25, "fish_currency_ever_earned":false})
+	check(game.fishing_runtime.fish_currency_ever_earned, "A fractional catch unlocks Auto Eat even with a stale flag.")
+	game._restore_fishing_state_from_save(saved)
+
 func run() -> void:
 	var ad := RewardProbe.new(AdHost.new())
 	ad.press_shop_ad()
@@ -57,6 +80,7 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	check(not game.app_resume_repair_pending, "Resume repair must yield frames while navigation is busy, then complete.")
+	await check_fish_restore(game)
 	for cycle in range(5):
 		var offer := Control.new()
 		game.add_child(offer)
@@ -85,7 +109,10 @@ func run() -> void:
 	var disk := SaveRuntime.load_dictionary(SaveRuntime.SAVE_PATH)
 	check(int(disk.get("saved_at", 0)) >= game._unix_now() - 1, "Disabled offline progression must persist the consumed interval.")
 	game.offline_progress_enabled = true
+	lifecycle._save_for_focus_loss()
+	var focus_revision: int = save.save_revision
 	lifecycle._save_for_app_suspend()
+	check(save.save_revision > focus_revision, "Desktop focus loss cannot stand in for a later suspension.")
 	var revision: int = save.save_revision
 	lifecycle.last_lifecycle_save_monotonic_msec = -10000
 	lifecycle._save_for_app_suspend()
@@ -127,6 +154,8 @@ func run() -> void:
 		push_error(failure)
 	if failures.is_empty():
 		print("stability-regressions: PASS")
-	game._app_lifecycle_runtime()._prepare_for_shutdown()
+	await game._app_lifecycle_runtime().shutdown()
+	game.queue_free()
+	await process_frame
 	print("stability-regressions: shutdown returned")
 	quit(0 if failures.is_empty() else 1)

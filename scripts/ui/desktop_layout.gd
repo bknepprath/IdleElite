@@ -1,5 +1,6 @@
 extends RefCounted
 
+const UiLayout = preload("res://scripts/ui/ui_layout.gd")
 # Views only. Simulation, identity, saves and network scheduling remain on main.
 var host
 var ready := false
@@ -60,7 +61,7 @@ var intro_feature_key := ""
 var intro_feature_elapsed := INTRO_UI_FADE_SECONDS
 var intro_feature_check_elapsed := 0.0
 const INTRO_FEATURE_INTERVAL := 30.0
-const INTRO_FEATURE_KEYS := ["pinned", "queue", "hub", "shop", "home", "scores", "chat"]
+const INTRO_FEATURE_KEYS := ["pinned", "queue", "hub", "home", "scores", "chat"]
 var pending_social: Variant = null
 # The tab a transition in flight is heading for.
 var social_target := ""
@@ -260,8 +261,7 @@ func enabled() -> bool:
 	return ready and available() and host._current_canvas_size().x > host._current_canvas_size().y * 1.25
 
 func configure_window() -> void:
-	if not available():
-		return
+	if not available(): return
 	var window: Window = host.get_window()
 	# Desktop renders at the actual window resolution; Android retains viewport stretch.
 	window.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
@@ -276,8 +276,7 @@ func configure_window() -> void:
 func start() -> void:
 	if ready: return
 	ready = true
-	if not enabled():
-		return
+	if not enabled(): return
 	if host._onboarding_runtime().tutorial_active: reset_intro()
 	if not skill_slots.is_empty(): host.selected_skill_id = skill_slots[mini(focused_index, skill_slots.size() - 1)]
 	build_toolbar()
@@ -350,7 +349,6 @@ func intro_feature_eligible(key: String) -> bool:
 		"pinned": return not host.module_ui_runtime.pinned_order.is_empty()
 		"queue": return intro_stage >= 2
 		"hub": return nav._hub_unlocked()
-		"shop": return nav._shop_unlocked()
 		"home", "scores": return nav._hero_unlocked()
 		"chat": return preload("res://scripts/progression/skill_state.gd").global_level(host.skills) >= 30
 	return false
@@ -418,7 +416,7 @@ func apply_intro_ribbon() -> void:
 		button.focus_mode = Control.FOCUS_ALL
 
 func ribbon_feature_available(key: String) -> bool:
-	return key in ["skill", "settings"] or not intro_guided or key in intro_features
+	return key in ["skill", "inventory", "settings"] or not intro_guided or key in intro_features
 
 func ribbon_requirement(key: String) -> String:
 	if intro_feature_eligible(key):
@@ -431,7 +429,6 @@ func ribbon_requirement(key: String) -> String:
 		"pinned": return "Pin an activity using its upper-left corner."
 		"queue": return "Complete two activities to reveal more skills."
 		"hub": return "Reach Building level %d." % host._navigation_shell().HUB_UNLOCK_BUILD_LEVEL
-		"shop": return "Earn %d Bronze medals." % host._navigation_shell().SHOP_UNLOCK_BRONZE_MEDALS
 		"home", "scores": return "Reach total level %d." % host._navigation_shell().HERO_UNLOCK_TOTAL_LEVEL
 		"chat": return "Reach total level 30."
 	return "Complete your first activity."
@@ -469,10 +466,7 @@ func build_toolbar() -> void:
 	paper.bg_color = host.COLOR_NAV
 	paper.border_color = Color("#282b34")
 	paper.border_width_top = 4
-	paper.content_margin_left = 44
-	paper.content_margin_right = 44
-	paper.content_margin_top = 12
-	paper.content_margin_bottom = 12
+	UiLayout.content_margins(paper, 44, 12, 44, 12)
 	toolbar.add_theme_stylebox_override("panel", paper)
 	host.add_child(toolbar)
 	var row := HBoxContainer.new()
@@ -483,7 +477,7 @@ func build_toolbar() -> void:
 	var left_space := Control.new()
 	left_space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(left_space)
-	for entry in [["home", "Progress", host.PROGRESS_STAR_ICON_TEXTURE], ["hub", "Hub", "res://assets/content/hub/hub-nav-barn.png"], ["skill", "Skills", host.TOTAL_LEVEL_BARGRAPH_TEXTURE], ["shop", "Shop", host.SHOP_ICON_TEXTURE], ["settings", "Settings", host.SETTINGS_GEAR_ICON_TEXTURE]]:
+	for entry in [["home", "Progress", host.PROGRESS_STAR_ICON_TEXTURE], ["hub", "Hub", "res://assets/content/hub/hub-nav-barn.png"], ["skill", "Skills", host.TOTAL_LEVEL_BARGRAPH_TEXTURE], ["inventory", "Inventory", host._navigation_shell().INVENTORY_ICON], ["settings", "Settings", host.SETTINGS_GEAR_ICON_TEXTURE]]:
 		add_ribbon_button(row, entry[0], entry[1], entry[2], 134)
 	var right_space := Control.new()
 	right_space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -513,7 +507,7 @@ func update_ribbon() -> void:
 	ribbon_state = state
 	for key in ribbon_buttons:
 		var button: Button = ribbon_buttons[key]
-		var active: bool = (social_tab == key) if key in ["chat", "scores"] else host.current_screen == key
+		var active: bool = (social_tab == key) if key in ["chat", "scores"] else host.current_screen == key or (key == "settings" and host.current_screen == "shop")
 		var normal := StyleBoxFlat.new()
 		normal.bg_color = Color("#656d80") if active else Color.TRANSPARENT
 		normal.set_corner_radius_all(20)
@@ -799,7 +793,7 @@ func navigate(screen: String) -> void:
 		"home": host._navigation_shell()._show_home()
 		"hub": host._navigation_shell()._show_hub()
 		"settings": host._settings_surface()._show_settings()
-		"shop": host._navigation_shell()._show_shop(ribbon_buttons.get("shop"))
+		"inventory": host._navigation_shell()._show_inventory()
 		_:
 			host.current_screen = screen
 			host._navigation_shell()._render_screen()
@@ -810,8 +804,7 @@ func navigate(screen: String) -> void:
 	page_transition = false
 
 func sync_shell() -> void:
-	if not enabled():
-		return
+	if not enabled(): return
 	build_toolbar()
 	var nav = host._navigation_shell()
 	toolbar.visible = nav._intro_bottom_controls_unlocked() and intro_stage >= 1
@@ -846,7 +839,7 @@ func remember_scrolls() -> void:
 	if not columns.is_empty() and not rendering:
 		remembered_focus = str(columns[clampi(focused_index, 0, columns.size() - 1)].skill_id)
 		var detail = host._skill_detail_surface()
-		detail_bookmarks = {"stat_key": detail.expanded_activity_stat_key, "stat_kind": detail.expanded_activity_stat_kind, "tier": detail.expanded_tier_banner_key}
+		detail_bookmarks = {"stat_key": detail.expanded_activity_stat_key, "stat_kind": detail.expanded_activity_stat_kind}
 	for column in all_columns:
 		var scroll = column.context.get("detail_actions_scroll")
 		if is_instance_valid(scroll): scroll_positions[column.skill_id] = scroll.scroll_vertical
@@ -890,7 +883,6 @@ func render_skills() -> void:
 	if not detail_bookmarks.is_empty():
 		detail_state.expanded_activity_stat_key = detail_bookmarks.get("stat_key", "")
 		detail_state.expanded_activity_stat_kind = detail_bookmarks.get("stat_kind", "")
-		detail_state.expanded_tier_banner_key = detail_bookmarks.get("tier", "")
 	if not reflow_anchor.is_empty():
 		chosen = reflow_anchor
 		var ids := skill_ids()
@@ -1043,6 +1035,8 @@ func queue_column_refresh(skill_id: String) -> void:
 func refresh_next_column() -> void:
 	if pending_column_refreshes.is_empty() or carousel_dragging or carousel_settling: return
 	if host._activity_unlock_ceremony_surface().ceremony_count > 0: return
+	# Keep the fully cracked barrier in place for the final hit.
+	if host._project_runtime().pending_barrier_refreshes.has(pending_column_refreshes.front()): return
 	var target: String = pending_column_refreshes.pop_front()
 	var keep := focused_index
 	var adjacent = host._skill_swipe_activity_surface()._adjacent_pages()
@@ -1053,6 +1047,9 @@ func refresh_next_column() -> void:
 		host.selected_skill_id = target
 		adjacent.apply_context(column.context)
 		var detail = host._skill_detail_surface()
+		# The activity and its fragments must appear on the same frame, even
+		# when a different column or a carousel movement delayed this refresh.
+		host._project_runtime().barrier_opening.emit(target)
 		var refreshed: bool = detail._try_refresh_detail_module_order_in_place()
 		detail._sync_detail_actions_scroll_limit()
 		column.context = adjacent.capture_context()
@@ -1288,18 +1285,12 @@ func set_social(tab: String) -> void:
 func layout_social() -> void:
 	if not is_instance_valid(social_panel): return
 	social_panel.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
-	social_panel.offset_left = -SOCIAL_WIDTH
-	social_panel.offset_right = -EDGE
-	social_panel.offset_top = TOP + 28
-	social_panel.offset_bottom = -RIBBON_HEIGHT - 28
+	UiLayout.offsets(social_panel, -SOCIAL_WIDTH, TOP + 28, -EDGE, -RIBBON_HEIGHT - 28)
 	var overlay = host._profile_chat_overlay_surface().chat_overlay
 	if social_tab == "chat" and is_instance_valid(overlay):
 		overlay.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
 		overlay.color = Color.TRANSPARENT
-		overlay.offset_left = -SOCIAL_WIDTH + 24
-		overlay.offset_right = -EDGE - 24
-		overlay.offset_top = TOP + 148
-		overlay.offset_bottom = -RIBBON_HEIGHT - 52
+		UiLayout.offsets(overlay, -SOCIAL_WIDTH + 24, TOP + 148, -EDGE - 24, -RIBBON_HEIGHT - 52)
 
 func refresh_scores() -> void:
 	if social_tab != "scores" or not is_instance_valid(scores_content): return
@@ -1341,6 +1332,14 @@ func style_info_button(button: Button) -> void:
 	var growth := INFO_BUTTON_SIZE - button.custom_minimum_size
 	button.custom_minimum_size = INFO_BUTTON_SIZE
 	button.size = INFO_BUTTON_SIZE
+	# At 1280x720 the fully rounded antialiased border can draw vertical
+	# spikes down the column. Keep its corners inside the 56px hit target.
+	for state in ["normal", "hover", "pressed"]:
+		if not button.has_theme_stylebox_override(state): continue
+		var style := button.get_theme_stylebox(state) as StyleBoxFlat
+		if style != null:
+			style.set_corner_radius_all(25)
+			style.anti_aliasing = false
 	# One placed by hand keeps its centre; a container places the others.
 	button.position -= growth * 0.5
 	button.add_theme_font_size_override("font_size", 36)

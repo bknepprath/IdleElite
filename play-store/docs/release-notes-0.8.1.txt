@@ -1,0 +1,9 @@
+v0.8.1
+added combat equipment
+added the Waterwheel
+redesigned berry harvesting
+redesigned activity blockers
+redesigned the stamina ring animation
+updated UI
+buffed Rat King speed
+fixed Firepit appearing on other skills

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const UiLayout = preload("res://scripts/ui/ui_layout.gd")
 const ActivityCardStyles = preload("res://scripts/ui/activity_card_styles.gd")
 const PassiveModulesRuntime = preload("res://scripts/gameplay/passive_modules_runtime.gd")
 const TUTORIAL_ARROW_TEXTURE = preload("res://assets/content/ui/tutorial-arrow-curved.png")
@@ -38,8 +39,7 @@ func _init(host_ref) -> void:
 	host = host_ref
 
 func ensure_built() -> void:
-	if host._app_lifecycle_runtime().lazy_overlay_built("tutorial"):
-		return
+	if host._app_lifecycle_runtime().lazy_overlay_built("tutorial"): return
 	host._app_lifecycle_runtime().mark_lazy_overlay_built("tutorial")
 	build()
 
@@ -72,7 +72,7 @@ func build() -> void:
 	host.tutorial_target_label = tutorial_target_label
 	tutorial_overlay.add_child(tutorial_target_label)
 
-	tutorial_instruction_label = host._label("Tap Push-Ups to start training.", TUTORIAL_COPY_FONT_SIZE, host.COLOR_INK, HORIZONTAL_ALIGNMENT_CENTER)
+	tutorial_instruction_label = host._label("", TUTORIAL_COPY_FONT_SIZE, host.COLOR_INK, HORIZONTAL_ALIGNMENT_CENTER)
 	tutorial_instruction_label.add_theme_constant_override("outline_size", 0)
 	tutorial_instruction_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tutorial_instruction_label.z_index = 19
@@ -97,10 +97,7 @@ func build() -> void:
 	panel.anchor_right = 0.5
 	panel.anchor_top = 0.5
 	panel.anchor_bottom = 0.5
-	panel.offset_left = -450
-	panel.offset_right = 450
-	panel.offset_top = -165
-	panel.offset_bottom = -60
+	UiLayout.offsets(panel, -450, -165, 450, -60)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.add_theme_stylebox_override("panel", host._surface_style(host.COLOR_PANEL, 26, 23, true))
 	panel.z_index = 20
@@ -141,19 +138,16 @@ func build() -> void:
 
 func _route_tutorial_panel_input(event: InputEvent) -> bool:
 	# Chat sits above the tutorial; its composer and Back button own these clicks.
-	if host._profile_chat_overlay_surface().chat_overlay_visible():
-		return false
+	if host._profile_chat_overlay_surface().chat_overlay_visible(): return false
 	if blocking_tip_pointer_capture_active and not blocking_tip_active:
 		_clear_blocking_tip_pointer_capture()
-	if not host._onboarding_runtime().tutorial_active and not blocking_tip_active:
-		return false
+	if not host._onboarding_runtime().tutorial_active and not blocking_tip_active: return false
 	var event_position := Vector2.ZERO
 	var is_press := false
 	var is_release := false
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
-		if mouse_event.button_index != MOUSE_BUTTON_LEFT:
-			return false
+		if mouse_event.button_index != MOUSE_BUTTON_LEFT: return false
 		event_position = mouse_event.global_position
 		is_press = mouse_event.pressed
 		is_release = not mouse_event.pressed
@@ -164,15 +158,12 @@ func _route_tutorial_panel_input(event: InputEvent) -> bool:
 		is_release = not touch_event.pressed
 	else:
 		return false
-	if host._settings_surface()._route_onboarding_settings_nav_input(event):
-		return true
+	if host._settings_surface()._route_onboarding_settings_nav_input(event): return true
 	# The release that ends a skill swipe always belongs to the swipe, even if a tip
 	# appeared mid-drag; eating it left the page parked halfway and then snapped back.
-	if is_release and host._skill_swipe_activity_surface().skill_swipe_tracking:
-		return false
+	if is_release and host._skill_swipe_activity_surface().skill_swipe_tracking: return false
 	if blocking_tip_active:
-		if _route_blocking_tip_input(event, event_position):
-			return true
+		if _route_blocking_tip_input(event, event_position): return true
 		if is_press:
 			_dismiss_blocking_tip()
 		return is_press or is_release
@@ -188,23 +179,20 @@ func _on_tutorial_overlay_gui_input(event: InputEvent) -> void:
 
 
 func _tutorial_target_press_advances(event_position: Vector2) -> bool:
-	if not host._onboarding_runtime().tutorial_step in [1, 2]:
-		return false
+	if not host._onboarding_runtime().tutorial_step in [1, 2]: return false
 	var target := _tutorial_target_control()
-	if target == null or not is_instance_valid(target) or not target.is_visible_in_tree():
-		return false
+	if not is_instance_valid(target) or not target.is_visible_in_tree(): return false
 	return target.get_global_rect().grow(18.0).has_point(event_position)
 
 
 func _update_tutorial_overlay() -> void:
-	if tutorial_overlay == null:
-		return
+	if tutorial_overlay == null: return
 	var overlay_active: bool = host._onboarding_runtime().tutorial_active or blocking_tip_active
 	var starter_inline_tutorial: bool = host._onboarding_runtime()._tutorial_starter_only_detail_active(host.selected_skill_id)
 	host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(tutorial_overlay, overlay_active)
-	if tutorial_panel != null and is_instance_valid(tutorial_panel):
+	if is_instance_valid(tutorial_panel):
 		var inline_blocking_tip := ["lock_click_tip_notes", "silver_opportunity_tip_notes", "passive_module_tip_notes"].has(blocking_tip_group)
-		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(tutorial_panel, blocking_tip_active and not inline_blocking_tip or (host._onboarding_runtime().tutorial_active and not starter_inline_tutorial and not host._onboarding_runtime().tutorial_target_activity_started))
+		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(tutorial_panel, blocking_tip_active and not inline_blocking_tip or (host._onboarding_runtime().tutorial_active and not starter_inline_tutorial))
 	if not overlay_active:
 		_hide_tutorial_target_indicator()
 		return
@@ -216,8 +204,7 @@ func _update_tutorial_overlay() -> void:
 
 
 func _sync_tutorial_target_indicator() -> void:
-	if tutorial_arrow_exit_tween != null and tutorial_arrow_exit_tween.is_valid():
-		return
+	if tutorial_arrow_exit_tween != null and tutorial_arrow_exit_tween.is_valid(): return
 	if tutorial_target_ring != null:
 		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(tutorial_target_ring, false)
 	if tutorial_target_label != null:
@@ -226,19 +213,17 @@ func _sync_tutorial_target_indicator() -> void:
 
 
 func _update_tutorial_modal_copy() -> void:
-	if tutorial_step_label != null and is_instance_valid(tutorial_step_label):
+	if is_instance_valid(tutorial_step_label):
 		tutorial_step_label.text = ""
-	if tutorial_title_label != null and is_instance_valid(tutorial_title_label):
+	if is_instance_valid(tutorial_title_label):
 		tutorial_title_label.text = blocking_tip_text if blocking_tip_active else "Click an activity to start training."
-	if tutorial_body_label != null and is_instance_valid(tutorial_body_label):
+	if is_instance_valid(tutorial_body_label):
 		tutorial_body_label.text = ""
 
 
 func _sync_tutorial_arrow() -> void:
-	if tutorial_arrow == null or not is_instance_valid(tutorial_arrow):
-		return
-	if tutorial_arrow_exit_tween != null and tutorial_arrow_exit_tween.is_valid():
-		return
+	if not is_instance_valid(tutorial_arrow): return
+	if tutorial_arrow_exit_tween != null and tutorial_arrow_exit_tween.is_valid(): return
 	if blocking_tip_group == "passive_module_tip_notes":
 		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(tutorial_arrow, false)
 		_sync_tutorial_instruction_label(null)
@@ -251,7 +236,7 @@ func _sync_tutorial_arrow() -> void:
 		_stop_tutorial_arrow_float()
 		_sync_tutorial_instruction_label(target)
 		return
-	if target == null or not is_instance_valid(target) or not target.is_visible_in_tree():
+	if not is_instance_valid(target) or not target.is_visible_in_tree():
 		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(tutorial_arrow, false)
 		_sync_tutorial_instruction_label(null)
 		_stop_tutorial_arrow_float()
@@ -299,47 +284,44 @@ func _sync_tutorial_arrow() -> void:
 
 
 func _sync_tutorial_instruction_label(target: Control) -> void:
-	if tutorial_instruction_label == null or not is_instance_valid(tutorial_instruction_label):
-		return
+	if not is_instance_valid(tutorial_instruction_label): return
 	var show_label: bool = (
 		target != null
 		and is_instance_valid(target)
 		and target.is_visible_in_tree()
 		and host._onboarding_runtime().tutorial_active
-		and not host._onboarding_runtime().tutorial_target_activity_started
 		and blocking_tip_group.is_empty()
 	)
 	host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(tutorial_instruction_label, show_label)
 	if not show_label:
 		tutorial_instruction_label.text = ""
 		return
-	tutorial_instruction_label.text = "Tap Push-Ups to start training."
+	var desktop: bool = host.desktop_layout.enabled()
+	var verb := "Click" if desktop else "Tap"
+	var starter: bool = host.selected_skill_id == host.TUTORIAL_STARTER_SKILL_ID
+	tutorial_instruction_label.text = verb + (" Push-Ups to start training." if starter else " the activity to start.")
 	tutorial_instruction_label.add_theme_color_override("font_color", host.COLOR_INK)
 	tutorial_instruction_label.add_theme_constant_override("outline_size", 0)
 	tutorial_instruction_label.add_theme_font_size_override("font_size", TUTORIAL_COPY_FONT_SIZE)
 	tutorial_instruction_label.size = Vector2(1000, 75)
 	var target_rect := _blocking_tip_target_rect(target)
 	var viewport_size: Vector2 = host.get_viewport().get_visible_rect().size
-	if host.desktop_layout.enabled():
-		tutorial_instruction_label.text = "Click Push-Ups to start training."
+	if desktop:
 		tutorial_instruction_label.size.x = target_rect.size.x
 		tutorial_instruction_label.position = Vector2(target_rect.position.x, target_rect.end.y + 36.0)
 		return
 	var label_y := 92.0
 	if blocking_tip_group.is_empty() and target_rect.position.y < viewport_size.y * 0.34:
 		label_y = clampf(target_rect.end.y + 52.0, 92.0, viewport_size.y - tutorial_instruction_label.size.y - 92.0)
-	tutorial_instruction_label.position = Vector2(80.0, label_y)
+	tutorial_instruction_label.position = Vector2((viewport_size.x - tutorial_instruction_label.size.x) * 0.5, label_y)
 
 
 func _blocking_tip_target_rect(target: Control) -> Rect2:
-	if blocking_tip_group != "silver_opportunity_tip_notes":
-		return target.get_global_rect()
+	if blocking_tip_group != "silver_opportunity_tip_notes": return target.get_global_rect()
 	var windows_value = target.get("opportunity_windows")
-	if typeof(windows_value) != TYPE_ARRAY:
-		return target.get_global_rect()
+	if typeof(windows_value) != TYPE_ARRAY: return target.get_global_rect()
 	var windows := windows_value as Array
-	if windows.is_empty():
-		return target.get_global_rect()
+	if windows.is_empty(): return target.get_global_rect()
 	var window := windows[0] as Vector2
 	var rect := target.get_global_rect()
 	var start_x := rect.position.x + rect.size.x * clampf(window.x, 0.0, 1.0)
@@ -348,20 +330,16 @@ func _blocking_tip_target_rect(target: Control) -> Rect2:
 
 
 func _blocking_tip_padlock(target: Control) -> Control:
-	if target == null or not is_instance_valid(target):
-		return null
+	if not is_instance_valid(target): return null
 	var parent := target.get_parent()
-	if parent != null and parent.get("padlock") == target:
-		return target
+	if parent != null and parent.get("padlock") == target: return target
 	var active_rig = target.get("active_rig")
 	if active_rig != null:
 		var active_padlock := active_rig.get("padlock") as Control
-		if active_padlock != null:
-			return active_padlock
+		if active_padlock != null: return active_padlock
 	for child in target.get_children():
 		var padlock := child.get("padlock") as Control
-		if padlock != null:
-			return padlock
+		if padlock != null: return padlock
 	return null
 
 
@@ -370,14 +348,12 @@ func _route_blocking_tip_input(event: InputEvent, event_position: Vector2) -> bo
 	var is_release := (event is InputEventMouseButton and not (event as InputEventMouseButton).pressed) or (event is InputEventScreenTouch and not (event as InputEventScreenTouch).pressed)
 	var target := _tutorial_target_control()
 	if blocking_tip_pointer_capture_active:
-		if not _blocking_tip_pointer_capture_matches(event):
-			return false
+		if not _blocking_tip_pointer_capture_matches(event): return false
 		target = blocking_tip_pointer_capture_target
-		if target == null or not is_instance_valid(target) or not target.is_visible_in_tree():
+		if not is_instance_valid(target) or not target.is_visible_in_tree():
 			_clear_blocking_tip_pointer_capture()
 			return true
-		if not is_release:
-			return true
+		if not is_release: return true
 		if blocking_tip_pointer_capture_group == "lock_click_tip_notes":
 			var padlock := _blocking_tip_padlock(target)
 			var inside_lock := padlock != null and padlock.get_global_rect().grow(24.0).has_point(event_position)
@@ -404,11 +380,9 @@ func _route_blocking_tip_input(event: InputEvent, event_position: Vector2) -> bo
 			return true
 		_clear_blocking_tip_pointer_capture()
 		return true
-	if target == null or not is_instance_valid(target) or not target.is_visible_in_tree():
-		return false
+	if not is_instance_valid(target) or not target.is_visible_in_tree(): return false
 	if blocking_tip_group == "lock_click_tip_notes":
-		if not is_press:
-			return false
+		if not is_press: return false
 		var padlock := _blocking_tip_padlock(target)
 		if padlock == null or not padlock.get_global_rect().grow(24.0).has_point(event_position):
 			return false
@@ -426,11 +400,9 @@ func _route_blocking_tip_input(event: InputEvent, event_position: Vector2) -> bo
 				host._action_runtime()._try_action_opportunity_click(action_key.substr(0, separator), action_key.substr(separator + 1), event_position)
 		return true
 	if blocking_tip_group == "passive_module_tip_notes":
-		if not target.get_global_rect().grow(24.0).has_point(event_position):
-			return false
+		if not target.get_global_rect().grow(24.0).has_point(event_position): return false
 		var module_id := PassiveModulesRuntime.WOODCUTTING_FIREPIT_MODULE_ID
-		if not is_press:
-			return false
+		if not is_press: return false
 		host._passive_firepit_surface()._on_firepit_button_down(module_id, target as Button)
 		_begin_blocking_tip_pointer_capture(event, target, "passive_module_tip_notes")
 		return true
@@ -464,8 +436,7 @@ func _clear_blocking_tip_pointer_capture(call_firepit_button_up := true) -> void
 
 
 func _start_tutorial_arrow_float(base_position: Vector2) -> void:
-	if tutorial_arrow == null or not is_instance_valid(tutorial_arrow):
-		return
+	if not is_instance_valid(tutorial_arrow): return
 	_stop_tutorial_arrow_float()
 	tutorial_arrow_float_base_position = base_position
 	tutorial_arrow_float_tween = host.create_tween()
@@ -511,59 +482,52 @@ func _clear_silver_opportunity_tip_overlay() -> void:
 		blocking_tip_group = ""
 		blocking_tip_target = null
 	_hide_tutorial_target_indicator()
-	if tutorial_arrow != null and is_instance_valid(tutorial_arrow):
+	if is_instance_valid(tutorial_arrow):
 		tutorial_arrow.modulate.a = 0.0
 		tutorial_arrow.position = Vector2(-5000, -5000)
 		tutorial_arrow.visible = false
-	if tutorial_instruction_label != null and is_instance_valid(tutorial_instruction_label):
+	if is_instance_valid(tutorial_instruction_label):
 		tutorial_instruction_label.visible = false
-	if tutorial_overlay != null and is_instance_valid(tutorial_overlay) and not host._onboarding_runtime().tutorial_active and not blocking_tip_active:
+	if is_instance_valid(tutorial_overlay) and not host._onboarding_runtime().tutorial_active and not blocking_tip_active:
 		tutorial_overlay.visible = false
 
 
 func _tutorial_target_control() -> Control:
 	if blocking_tip_active:
-		if blocking_tip_target != null and is_instance_valid(blocking_tip_target) and blocking_tip_target.is_visible_in_tree():
+		if is_instance_valid(blocking_tip_target) and blocking_tip_target.is_visible_in_tree():
 			return blocking_tip_target
 		return _blocking_tip_default_target()
 	match host._onboarding_runtime().tutorial_step:
 		0:
-			if host.current_screen != "menu":
-				return host.skills_tab
+			if host.current_screen != "menu": return host.skills_tab
 			var skill_id := _tutorial_target_skill_id()
 			var card := host.skill_cards.get(skill_id, {}) as Dictionary
 			return host._app_lifecycle_runtime().valid_control_ref(card.get("button"))
 		1:
-			if host.current_screen != "skill":
-				return null
+			if host.current_screen != "skill": return null
 			var action_id := _tutorial_target_action_id()
 			var key: String = host._action_key(host.selected_skill_id, action_id)
 			if host.action_cards.has(key):
 				var card := host.action_cards[key] as Dictionary
 				var pop: Control = host._app_lifecycle_runtime().valid_control_ref(card.get("pop"))
-				if pop != null:
-					return pop
+				if pop != null: return pop
 				return host._app_lifecycle_runtime().valid_control_ref(card.get("button"))
 		2:
-			if host.current_screen != "skill":
-				return null
+			if host.current_screen != "skill": return null
 			var key: String = host._action_key(host.running_skill_id, host.running_action_id)
 			if host.action_cards.has(key):
 				var card := host.action_cards[key] as Dictionary
 				var mastery_bar: Control = host._app_lifecycle_runtime().valid_control_ref(card.get("mastery"))
-				if mastery_bar != null:
-					return mastery_bar
+				if mastery_bar != null: return mastery_bar
 			for action in host._activity_unlock_runtime()._visible_actions_for_skill(host.selected_skill_id):
 				var action_dict := action as Dictionary
 				if not host._activity_unlock_runtime()._is_action_unlocked(host.selected_skill_id, action_dict):
 					continue
 				key = host._action_key(host.selected_skill_id, str(action_dict.get("id", "")))
-				if not host.action_cards.has(key):
-					continue
+				if not host.action_cards.has(key): continue
 				var card := host.action_cards[key] as Dictionary
 				var mastery_bar: Control = host._app_lifecycle_runtime().valid_control_ref(card.get("mastery"))
-				if mastery_bar != null:
-					return mastery_bar
+				if mastery_bar != null: return mastery_bar
 	return null
 
 
@@ -608,32 +572,26 @@ func _blocking_tip_default_target() -> Control:
 		var action_key: String = host._onboarding_runtime().silver_opportunity_tip_action_key
 		var card := host.action_cards.get(action_key, {}) as Dictionary
 		var progress: Control = host._app_lifecycle_runtime().valid_control_ref(card.get("progress"))
-		if progress != null:
-			return progress
+		if progress != null: return progress
 	if blocking_tip_group == "passive_module_tip_notes":
 		var firepit_key: String = host._action_key("woodcutting", PassiveModulesRuntime.WOODCUTTING_FIREPIT_MODULE_ID)
 		var firepit_card := host.action_cards.get(firepit_key, {}) as Dictionary
 		var firepit_toggle: Control = host._app_lifecycle_runtime().valid_control_ref(firepit_card.get("toggle"))
-		if firepit_toggle != null:
-			return firepit_toggle
+		if firepit_toggle != null: return firepit_toggle
 	if not host.running_skill_id.is_empty() and not host.running_action_id.is_empty():
 		var running_key: String = host._action_key(host.running_skill_id, host.running_action_id)
 		if host.action_cards.has(running_key):
 			var running_card := host.action_cards[running_key] as Dictionary
 			var running_pop: Control = host._app_lifecycle_runtime().valid_control_ref(running_card.get("pop"))
-			if running_pop != null:
-				return running_pop
+			if running_pop != null: return running_pop
 	for raw_key in host.action_card_keys:
 		var key := str(raw_key)
-		if not host.action_cards.has(key):
-			continue
+		if not host.action_cards.has(key): continue
 		var card := host.action_cards[key] as Dictionary
 		var pop: Control = host._app_lifecycle_runtime().valid_control_ref(card.get("pop"))
-		if pop != null and pop.is_visible_in_tree():
-			return pop
+		if pop != null and pop.is_visible_in_tree(): return pop
 		var button: Control = host._app_lifecycle_runtime().valid_control_ref(card.get("button"))
-		if button != null and button.is_visible_in_tree():
-			return button
+		if button != null and button.is_visible_in_tree(): return button
 	return null
 
 
@@ -642,8 +600,7 @@ func _tutorial_target_skill_id() -> String:
 		return host.TUTORIAL_STARTER_SKILL_ID
 	for def in host.skill_defs:
 		var skill_id := str((def as Dictionary).get("id", ""))
-		if host.skill_cards.has(skill_id):
-			return skill_id
+		if host.skill_cards.has(skill_id): return skill_id
 	return ""
 
 
@@ -666,13 +623,11 @@ func reset_onboarding_tip_state() -> void:
 
 func restore_onboarding_tip_flags(data: Dictionary) -> void:
 	onboarding_medal_tip_shown = bool(data.get("onboarding_medal_tip_shown", false))
-	if onboarding_medal_tip_shown:
-		onboarding_mastery_tip_dismissed = true
+	onboarding_mastery_tip_dismissed = onboarding_medal_tip_shown
 
 
 func _fade_in_skill_swipe_tip_note(note: Control):
-	if note == null or not is_instance_valid(note):
-		return
+	if not is_instance_valid(note): return
 	note.modulate.a = 0.0
 	var tween: Tween = host.create_tween()
 	tween.tween_property(note, "modulate:a", 1.0, host.ONBOARDING_BOTTOM_TIP_FADE_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -698,16 +653,12 @@ func _bottom_tutorial_tip_note(content_width: float, text: String, group_name: S
 func _show_blocking_tip_for_note(note: Control, text: String, group_name: String, target: Control = null) -> void:
 	var seen_property := group_name.trim_suffix("_notes") + "_seen"
 	if group_name in ["activity_start_tip_notes", "lock_click_tip_notes", "silver_opportunity_tip_notes", "passive_module_tip_notes"]:
-		if bool(host._onboarding_runtime().get(seen_property)):
-			return
-	if note == null or not is_instance_valid(note) or not note.is_inside_tree():
-		return
-	if host.current_screen != "skill":
-		return
+		if bool(host._onboarding_runtime().get(seen_property)): return
+	if not is_instance_valid(note) or not note.is_inside_tree(): return
+	if host.current_screen != "skill": return
 	var node: Node = note
 	while node != null:
-		if node is Control and (node as Control).has_meta("adjacent_skill_page"):
-			return
+		if node is Control and (node as Control).has_meta("adjacent_skill_page"): return
 		node = node.get_parent()
 	if host.desktop_layout.enabled() and str(note.get_meta("tip_skill_id", "")) != host.selected_skill_id:
 		return
@@ -715,8 +666,7 @@ func _show_blocking_tip_for_note(note: Control, text: String, group_name: String
 
 
 func _fade_tip_control(control: Control, preserve_layout := false, collapse_layout := false) -> void:
-	if control == null or not is_instance_valid(control):
-		return
+	if not is_instance_valid(control): return
 	control.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if not preserve_layout:
 		control.queue_free()
@@ -762,8 +712,7 @@ func _apply_tutorial_starter_intro_header_visibility() -> void:
 		host._skill_detail_surface().detail_xp_label.visible = not intro_active
 	if host._skill_detail_surface().detail_xp_bar != null and is_instance_valid(host._skill_detail_surface().detail_xp_bar):
 		host._skill_detail_surface().detail_xp_bar.visible = not intro_active
-	if not intro_active:
-		return
+	if not intro_active: return
 	var regen_fade_target := _detail_regen_circle_fade_target()
 	if regen_fade_target != null:
 		regen_fade_target.modulate = Color(1, 1, 1, 0.0)
@@ -790,8 +739,7 @@ func _valid_card_control(card: Dictionary, key: String) -> Control:
 func _apply_onboarding_fight_action_card_stats_visibility(card: Dictionary, skill_id: String = "") -> void:
 	if skill_id.is_empty():
 		skill_id = str(card.get("skill_id", ""))
-	if skill_id != host.TUTORIAL_STARTER_SKILL_ID:
-		return
+	if skill_id != host.TUTORIAL_STARTER_SKILL_ID: return
 	var stat_row := _valid_card_control(card, "stat_row")
 	if stat_row != null:
 		stat_row.modulate = Color.WHITE
@@ -804,11 +752,9 @@ func _apply_onboarding_fight_action_card_stats_visibility(card: Dictionary, skil
 func _apply_onboarding_fight_action_stats_visibility_all() -> void:
 	for raw_key in host.action_card_keys:
 		var key := str(raw_key)
-		if not host.action_cards.has(key):
-			continue
+		if not host.action_cards.has(key): continue
 		var card: Dictionary = host.action_cards[key]
-		if str(card.get("skill_id", "")) != host.TUTORIAL_STARTER_SKILL_ID:
-			continue
+		if str(card.get("skill_id", "")) != host.TUTORIAL_STARTER_SKILL_ID: continue
 		var stat_row := _valid_card_control(card, "stat_row")
 		if stat_row != null:
 			stat_row.modulate = Color.WHITE

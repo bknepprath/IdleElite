@@ -1,5 +1,6 @@
 extends RefCounted
 
+const UiLayout = preload("res://scripts/ui/ui_layout.gd")
 var skill_menu_total_label: Label
 
 const MobileScrollContainer = preload("res://scripts/ui/mobile_scroll_container.gd")
@@ -41,16 +42,18 @@ const BOTTOM_NAV_HEIGHT := 210
 const BOTTOM_NAV_SAFE_PAD := 48
 const NAV_OPEN_CLOSE_ICON_TEXTURE := "res://assets/content/ui/navigation-controls/nav-open-close.png"
 const PINNED_ACTIVITIES_EMPTY_DECOR_PIN_COUNT := 7
-const SKILL_MENU_COPY_WIDTH := 420
-const SKILL_MENU_SHELF_HEIGHT := 184
-const SKILL_MENU_TOP_SCROLL_PAD := 27
+const SKILL_MENU_COPY_WIDTH := 456
+const SKILL_MENU_SHELF_HEIGHT := 171
+const SKILL_MENU_TOP_SCROLL_PAD := 4
 const SKILL_MENU_BOTTOM_SCROLL_CLEARANCE := 90
-const SKILL_MENU_HEADER_HEIGHT := 305
+const SKILL_MENU_HEADER_HEIGHT := 228
+# Keep the column width but inset both circular gauges on the raised face.
+const SKILL_MENU_GAUGE_SIZE := Vector2(188, 172)
 const SKILL_MENU_ACTIVE_DRAWER_TOP_PAD := 9
 const SKILL_MENU_ACTIVE_DRAWER_BOTTOM_PAD := 22
-const SKILL_MENU_LIGHT_PASTEL_MIX := 0.68
-const SKILL_MENU_DARK_THEME_DARKEN := 0.18
-const SKILL_MENU_DARK_PANEL_MIX := 0.10
+const SKILL_MENU_LIGHT_PASTEL_MIX := 0.64
+const SKILL_MENU_DARK_THEME_DARKEN := 0.32
+const SKILL_MENU_DARK_PANEL_MIX := 0.25
 const PAGE_SWITCH_MODULE_HEIGHT := 170
 const PAGE_SWITCH_SKILL_ICON_STAGE_SIZE := Vector2(215, 215)
 const PAGE_SWITCH_SKILL_ICON_SYMBOL_BASE_SIZE := Vector2(223, 223)
@@ -102,14 +105,13 @@ class _ModuleSortMenuBuilder:
 		}
 
 	static func sync_buttons(low_level_button: Button, combo_button: Button, collection_button: Button, high_level_first: bool, combo_first: bool, collection_first: bool, ink: Color) -> void:
-		if low_level_button != null and is_instance_valid(low_level_button):
+		if is_instance_valid(low_level_button):
 			_sync_button(low_level_button, "Level: High" if high_level_first else "Level: Low", false, ink)
 		_sync_priority_button(combo_button, combo_first, ink)
 		_sync_priority_button(collection_button, collection_first, ink)
 
 	static func _sync_priority_button(button: Button, active: bool, ink: Color) -> void:
-		if button == null or not is_instance_valid(button):
-			return
+		if not is_instance_valid(button): return
 		_sync_button(button, str(button.get_meta("module_sort_label", "Combo")), active, ink)
 
 	static func _button(label_text: String, callback: Callable, depress: Callable, app_font: Font, bold_font: Font, ink: Color) -> Button:
@@ -155,10 +157,7 @@ class _ModuleSortMenuBuilder:
 		style.border_color = ink
 		style.set_border_width_all(5)
 		style.set_corner_radius_all(999)
-		style.content_margin_left = 22
-		style.content_margin_right = 22
-		style.content_margin_top = 10
-		style.content_margin_bottom = 10
+		UiLayout.content_margins(style, 22, 10, 22, 10)
 		style.shadow_size = 0
 		style.shadow_color = Color.TRANSPARENT
 		return style
@@ -179,8 +178,7 @@ class _UtilityCollapseArrow:
 		queue_redraw()
 
 	func _draw() -> void:
-		if size.x <= 1.0 or size.y <= 1.0:
-			return
+		if size.x <= 1.0 or size.y <= 1.0: return
 		var center := size * 0.5
 		var width := size.x * 0.34
 		var height := size.y * 0.42
@@ -257,14 +255,8 @@ class _ModuleUtilityRowBuilder:
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		icon.anchor_left = 0.0
-		icon.anchor_right = 1.0
-		icon.anchor_top = 0.0
-		icon.anchor_bottom = 1.0
-		icon.offset_left = 12
-		icon.offset_right = -12
-		icon.offset_top = 9
-		icon.offset_bottom = -17
+		icon.set_anchors_preset(Control.PRESET_FULL_RECT, true)
+		UiLayout.offsets(icon, 12, 9, -12, -17)
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		icon.z_index = 210
 		pop.add_child(icon)
@@ -289,10 +281,7 @@ class _ModuleUtilityRowBuilder:
 		var arrow := _UtilityCollapseArrow.new()
 		arrow.name = "ActivityButtonArrow"
 		arrow.set_anchors_preset(Control.PRESET_FULL_RECT)
-		arrow.offset_left = 14
-		arrow.offset_right = -14
-		arrow.offset_top = 14
-		arrow.offset_bottom = -14
+		UiLayout.offsets(arrow, 14, 14, -14, -14)
 		arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		arrow.z_index = 210
 		button.add_child(arrow)
@@ -305,10 +294,7 @@ class _ModuleUtilityRowBuilder:
 		style.border_color = Color.BLACK
 		style.set_border_width_all(5)
 		style.set_corner_radius_all(999)
-		style.content_margin_left = 0
-		style.content_margin_right = 0
-		style.content_margin_top = 0
-		style.content_margin_bottom = 0
+		UiLayout.content_margins(style, 0, 0, 0, 0)
 		return style
 
 class PageSwitchChevronIcon:
@@ -330,11 +316,9 @@ class PageSwitchChevronIcon:
 		queue_redraw()
 
 	func _draw() -> void:
-		if size.x <= 1.0 or size.y <= 1.0:
-			return
+		if size.x <= 1.0 or size.y <= 1.0: return
 		var points := _chevron_points()
-		if points.size() != 3:
-			return
+		if points.size() != 3: return
 		var shadow_points := PackedVector2Array()
 		for point in points:
 			shadow_points.append(point + Vector2(3.5, 4.0))
@@ -358,8 +342,7 @@ class PageSwitchChevronIcon:
 		return points
 
 	func _draw_round_chevron(points: PackedVector2Array, color: Color, width: float) -> void:
-		if points.size() != 3:
-			return
+		if points.size() != 3: return
 		# One continuous contour prevents translucent caps and joins from being
 		# painted repeatedly, which otherwise produces dark dots while fading.
 		var contours := Geometry2D.offset_polyline(points, width * 0.5, Geometry2D.JOIN_ROUND, Geometry2D.END_ROUND)
@@ -369,62 +352,26 @@ class PageSwitchChevronIcon:
 class SkillMenuPanelChrome:
 	extends Control
 
-	var radius := 64.0
-	var border_width := 9.0
-	var shadow_height := 24.0
-	var border_color := Color("#171615")
-	var shadow_color := Color(0.05, 0.04, 0.03, 0.18)
+	const INK := Color("#171615")
+	const DEPTH := 13
+	const FACE_TOP := 17
+	const FACE_BOTTOM := DEPTH + 8
+	var base: StyleBoxFlat
+	var face: StyleBoxFlat
+	var highlight: StyleBoxFlat
 
-	func _notification(what: int) -> void:
-		if what == NOTIFICATION_RESIZED:
-			queue_redraw()
+	func _init(fill: Color, accent: Color) -> void:
+		mouse_filter = MOUSE_FILTER_IGNORE
+		base = UiLayout.panel_style(accent.darkened(0.27), INK, 8, 41)
+		highlight = UiLayout.panel_style(fill.lightened(0.48), INK, 8, 41)
+		face = UiLayout.panel_style(fill, Color.TRANSPARENT, 0, 33)
 
 	func _draw() -> void:
-		if size.x <= 1.0 or size.y <= 1.0:
-			return
-		if radius <= 0.0:
-			return
-		_draw_bottom_shadow()
-		_draw_border()
+		if size.x <= 1 or size.y <= DEPTH + 26: return
+		draw_style_box(base, Rect2(Vector2.ZERO, size))
+		draw_style_box(highlight, Rect2(Vector2.ZERO, size - Vector2(0, DEPTH)))
+		draw_style_box(face, Rect2(Vector2(8, FACE_TOP), size - Vector2(16, FACE_TOP + FACE_BOTTOM)))
 
-	func _draw_bottom_shadow() -> void:
-		var bottom := maxf(0.0, size.y - border_width * 1.35)
-		var top := maxf(0.0, bottom - shadow_height)
-		var r := minf(radius, minf(size.x, size.y) * 0.5)
-		var curve_top := size.y - r
-		var lines := maxi(1, int(minf(8.0, shadow_height)))
-		var step_y := shadow_height / float(lines)
-		for i in range(lines):
-			var y := top + float(i) * step_y
-			var depth := float(i) / maxf(1.0, float(lines - 1))
-			var alpha := shadow_color.a * depth * depth
-			var line_left := border_width
-			var line_right := size.x - border_width
-			if y > curve_top:
-				var dy := y - curve_top
-				var chord := sqrt(maxf(0.0, r * r - dy * dy))
-				var corner_inset := r - chord
-				var shadow_corner_guard := border_width + 10.0
-				line_left = maxf(line_left, corner_inset + shadow_corner_guard)
-				line_right = minf(line_right, size.x - corner_inset - shadow_corner_guard)
-			if line_right > line_left:
-				draw_line(Vector2(line_left, y), Vector2(line_right, y), Color(shadow_color.r, shadow_color.g, shadow_color.b, alpha), step_y + 1.0, false)
-
-	func _draw_border() -> void:
-		var half := border_width * 0.5
-		var left := half
-		var right := maxf(half, size.x - half)
-		var top := half
-		var bottom := maxf(half, size.y - half)
-		var r := minf(radius, minf(size.x, size.y) * 0.5 - half)
-		draw_line(Vector2(left + r, top), Vector2(right - r, top), border_color, border_width, true)
-		draw_line(Vector2(left + r, bottom), Vector2(right - r, bottom), border_color, border_width, true)
-		draw_line(Vector2(left, top + r), Vector2(left, bottom - r), border_color, border_width, true)
-		draw_line(Vector2(right, top + r), Vector2(right, bottom - r), border_color, border_width, true)
-		draw_arc(Vector2(left + r, top + r), r, PI, PI * 1.5, 8, border_color, border_width, true)
-		draw_arc(Vector2(right - r, top + r), r, PI * 1.5, PI * 2.0, 8, border_color, border_width, true)
-		draw_arc(Vector2(right - r, bottom - r), r, 0.0, PI * 0.5, 8, border_color, border_width, true)
-		draw_arc(Vector2(left + r, bottom - r), r, PI * 0.5, PI, 8, border_color, border_width, true)
 
 var host
 var screen_render_in_progress := false
@@ -492,7 +439,9 @@ var hero_tab: Button
 var hub_tab: Button
 var chat_home_tab: Button
 var chat_hub_tab: Button
-var chat_shop_tab: Button
+const INVENTORY_ICON := "res://assets/content/ui/inventory-backpack.png"
+var inventory_tab: Button
+var chat_settings_tab: Button
 var shop_tab: Button
 var bottom_nav_open_close_return_to_skill_active := false
 var post_onboarding_bottom_chrome_fade_tween: Tween
@@ -528,8 +477,7 @@ func cancel_post_onboarding_bottom_chrome_fade() -> void:
 
 
 func _fade_in_post_onboarding_bottom_chrome() -> void:
-	if not host._onboarding_runtime().onboarding_tutorial_complete:
-		return
+	if not host._onboarding_runtime().onboarding_tutorial_complete: return
 	module_utility_collapsed = true
 	host._profile_chat_overlay_surface()._ensure_chat_strip()
 	host._profile_chat_overlay_surface()._update_chat_strip(true)
@@ -538,12 +486,10 @@ func _fade_in_post_onboarding_bottom_chrome() -> void:
 	var fade_targets := []
 	for raw_control in [host._profile_chat_overlay_surface().chat_strip_control(), module_utility_row]:
 		var control := raw_control as Control
-		if control == null or not is_instance_valid(control) or not control.visible:
-			continue
+		if not is_instance_valid(control) or not control.visible: continue
 		control.modulate.a = 0.0
 		fade_targets.append(control)
-	if fade_targets.is_empty():
-		return
+	if fade_targets.is_empty(): return
 	post_onboarding_bottom_chrome_fade_tween = host.create_tween()
 	var first := fade_targets[0] as Control
 	post_onboarding_bottom_chrome_fade_tween.tween_property(first, "modulate:a", 1.0, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -566,7 +512,7 @@ func play_post_onboarding_reveal_veil() -> void:
 	var card_rect := Rect2(Vector2(0.0, canvas_size.y * 0.1), Vector2(canvas_size.x, 0.0))
 	var starter_card := host.action_cards.get(host._action_key(host.TUTORIAL_STARTER_SKILL_ID, host.TUTORIAL_STARTER_ACTION_ID), {}) as Dictionary
 	var card_root := starter_card.get("root") as Control
-	if card_root != null and is_instance_valid(card_root) and card_root.is_visible_in_tree():
+	if is_instance_valid(card_root) and card_root.is_visible_in_tree():
 		card_rect = card_root.get_global_rect().grow(POST_ONBOARDING_REVEAL_CARD_PAD)
 	var layer := CanvasLayer.new()
 	layer.name = "PostOnboardingRevealVeil"
@@ -611,8 +557,7 @@ func _hub_unlocked() -> bool:
 
 func _shop_unlocked() -> bool:
 	var tiers := AchievementState.all_medal_tier_counts(host)
-	if tiers.is_empty():
-		return false
+	if tiers.is_empty(): return false
 	return int(tiers[0]) >= SHOP_UNLOCK_BRONZE_MEDALS
 
 
@@ -621,8 +566,7 @@ func _event_points_inside_bottom_nav(event: InputEvent, source: Control = null) 
 
 
 func _position_inside_bottom_nav(event_position: Vector2) -> bool:
-	if nav_bar == null or not is_instance_valid(nav_bar) or not nav_bar.is_visible_in_tree():
-		return false
+	if not is_instance_valid(nav_bar) or not nav_bar.is_visible_in_tree(): return false
 	var nav_rect: Rect2 = nav_bar.get_global_rect().grow(4.0)
 	return nav_rect.has_point(event_position)
 
@@ -658,8 +602,8 @@ func _update_page_visibility() -> void:
 	_apply_nav_style(hero_tab, host.current_screen == "home" or host.current_screen == "achievements")
 	_apply_nav_style(hub_tab, host.current_screen == "hub")
 	_apply_nav_style(host.skills_tab, host.current_screen == "menu" or host.current_screen == "skill" or host.current_screen == "pinned")
-	_apply_nav_style(shop_tab, host.current_screen == "shop")
-	_apply_nav_style(host.settings_tab, host.current_screen == "settings")
+	_apply_nav_style(inventory_tab, host.current_screen == "inventory")
+	_apply_nav_style(host.settings_tab, host.current_screen in ["settings", "shop"])
 	host._profile_chat_overlay_surface()._update_chat_strip()
 	host._onboarding_runtime()._tutorial_check_progress()
 	host._tutorial_overlay_surface()._sync_tutorial_target_indicator()
@@ -704,29 +648,25 @@ func _build_nav_bar() -> void:
 	host.skills_tab.pressed.connect(_show_skills_module)
 	host.skills_tab.gui_input.connect(Callable(self, "_on_bottom_nav_button_gui_input").bind("skill", host.skills_tab))
 	row.add_child(host.skills_tab)
+	inventory_tab = _nav_button(INVENTORY_ICON, true)
+	inventory_tab.set_meta("nav_open_icon_disabled", true)
+	inventory_tab.set_meta("bottom_nav_builtin_pressed_route", true)
+	inventory_tab.pressed.connect(_activate_bottom_nav_target.bind("inventory", inventory_tab))
+	inventory_tab.gui_input.connect(_on_bottom_nav_button_gui_input.bind("inventory", inventory_tab))
+	row.add_child(inventory_tab)
 	host.settings_tab = _nav_button(host.SETTINGS_GEAR_ICON_TEXTURE, true)
 	host.settings_tab.set_meta("bottom_nav_builtin_pressed_route", true)
 	host.settings_tab.pressed.connect(_activate_bottom_nav_target.bind("settings", host.settings_tab))
 	host.settings_tab.gui_input.connect(Callable(self, "_on_bottom_nav_button_gui_input").bind("settings", host.settings_tab))
 	row.add_child(host.settings_tab)
-	shop_tab = _nav_button(host.SHOP_ICON_TEXTURE, true)
-	_register_nav_new_symbol_dot(shop_tab, "shop")
-	shop_tab.set_meta("bottom_nav_builtin_pressed_route", true)
-	shop_tab.pressed.connect(_activate_bottom_nav_target.bind("shop", shop_tab))
-	shop_tab.gui_input.connect(Callable(self, "_on_bottom_nav_button_gui_input").bind("shop", shop_tab))
-	row.add_child(shop_tab)
-	shop_nav_unlocked = false
-	shop_tab.modulate = HUB_NAV_LOCKED_MODULATE
 	_sync_bottom_nav_visibility()
 
 
 func _ensure_nav_bar_icons() -> void:
-	for button in [hero_tab, hub_tab, host.skills_tab, host.settings_tab, shop_tab]:
-		if button == null or not is_instance_valid(button):
-			continue
+	for button in [hero_tab, hub_tab, host.skills_tab, inventory_tab, host.settings_tab]:
+		if not is_instance_valid(button): continue
 		var path := str(button.get_meta("deferred_icon_path", ""))
-		if path.is_empty():
-			continue
+		if path.is_empty(): continue
 		button.remove_meta("deferred_icon_path")
 		button.icon = host.visual_texture_cache._texture_or_visual_fallback(path)
 		button.set_meta("nav_current_icon_path", path)
@@ -756,19 +696,16 @@ func _nav_button(path: String, defer_icon := false) -> Button:
 
 
 func _set_nav_button_icon(button: Button, path: String) -> void:
-	if button == null or not is_instance_valid(button):
-		return
+	if not is_instance_valid(button): return
 	button.icon = host.visual_texture_cache._texture_or_visual_fallback(path)
 	button.set_meta("nav_current_icon_path", path)
 	_ensure_nav_icon_stroke(button)
 
 
 func _sync_nav_button_open_icon(button: Button, active: bool) -> void:
-	if button == null or not is_instance_valid(button):
-		return
+	if not is_instance_valid(button): return
 	var default_path := str(button.get_meta("nav_default_icon_path", ""))
-	if default_path.is_empty():
-		return
+	if default_path.is_empty(): return
 	var target_path := default_path
 	if active and not bool(button.get_meta("nav_open_icon_disabled", false)):
 		target_path = NAV_OPEN_CLOSE_ICON_TEXTURE
@@ -776,8 +713,7 @@ func _sync_nav_button_open_icon(button: Button, active: bool) -> void:
 		button.remove_meta("deferred_icon_path")
 		_set_nav_button_icon(button, target_path)
 		return
-	if str(button.get_meta("nav_current_icon_path", "")) == target_path:
-		return
+	if str(button.get_meta("nav_current_icon_path", "")) == target_path: return
 	_set_nav_button_icon(button, target_path)
 
 
@@ -786,16 +722,12 @@ func _nav_style() -> StyleBoxFlat:
 	style.bg_color = host.COLOR_NAV
 	style.border_color = host.COLOR_INK
 	style.border_width_top = 7.5
-	style.content_margin_left = 48
-	style.content_margin_right = 48
-	style.content_margin_top = 18
-	style.content_margin_bottom = BOTTOM_NAV_SAFE_PAD
+	UiLayout.content_margins(style, 48, 18, 48, BOTTOM_NAV_SAFE_PAD)
 	return style
 
 
 func _apply_nav_style(button: Button, _active: bool) -> void:
-	if button == null:
-		return
+	if button == null: return
 	if not bool(button.get_meta("nav_empty_style_applied", false)):
 		button.add_theme_stylebox_override("normal", host.empty_style_cache)
 		button.add_theme_stylebox_override("hover", host.empty_style_cache)
@@ -807,12 +739,11 @@ func _apply_nav_style(button: Button, _active: bool) -> void:
 
 
 func _ensure_nav_icon_stroke(button: Button) -> void:
-	if button == null or not is_instance_valid(button):
-		return
+	if not is_instance_valid(button): return
 	var stroke: TextureRect = null
 	if button.has_meta("nav_icon_stroke"):
 		stroke = button.get_meta("nav_icon_stroke") as TextureRect
-	if stroke == null or not is_instance_valid(stroke):
+	if not is_instance_valid(stroke):
 		stroke = TextureRect.new()
 		stroke.name = "NavIconStroke"
 		stroke.anchor_left = 0.5
@@ -835,10 +766,7 @@ func _ensure_nav_icon_stroke(button: Button) -> void:
 	else:
 		stroke.modulate = host.COLOR_INK
 	var outer_size := Vector2(icon_size + stroke_width, icon_size + stroke_width)
-	stroke.offset_left = -outer_size.x * 0.5
-	stroke.offset_right = outer_size.x * 0.5
-	stroke.offset_top = -outer_size.y * 0.5
-	stroke.offset_bottom = outer_size.y * 0.5
+	UiLayout.offsets(stroke, -outer_size.x * 0.5, -outer_size.y * 0.5, outer_size.x * 0.5, outer_size.y * 0.5)
 	stroke.texture = button.icon
 
 
@@ -846,19 +774,18 @@ func _sync_bottom_nav_visibility() -> void:
 	if host.desktop_layout.enabled():
 		host.desktop_layout.sync_shell()
 		return
-	if nav_bar == null or not is_instance_valid(nav_bar):
-		return
+	if not is_instance_valid(nav_bar): return
 	var controls_unlocked: bool = _intro_bottom_controls_unlocked()
 	nav_bar.visible = true
-	if bottom_nav_buttons_row != null and is_instance_valid(bottom_nav_buttons_row):
+	if is_instance_valid(bottom_nav_buttons_row):
 		bottom_nav_buttons_row.visible = true
 	if controls_unlocked:
-		if hero_tab != null and is_instance_valid(hero_tab):
+		if is_instance_valid(hero_tab):
 			hero_tab.visible = true
 			hero_tab.disabled = false
 			hero_tab.mouse_filter = Control.MOUSE_FILTER_STOP
 			hero_tab.self_modulate = Color.WHITE
-		if hub_tab != null and is_instance_valid(hub_tab):
+		if is_instance_valid(hub_tab):
 			hub_tab.visible = true
 			hub_tab.disabled = false
 			hub_tab.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -875,19 +802,19 @@ func _sync_bottom_nav_visibility() -> void:
 			host.settings_tab.mouse_filter = Control.MOUSE_FILTER_STOP
 			host.settings_tab.self_modulate = Color.WHITE
 			host.settings_tab.modulate = Color.WHITE
-		if shop_tab != null and is_instance_valid(shop_tab):
-			shop_tab.visible = true
-			shop_tab.disabled = false
-			shop_tab.mouse_filter = Control.MOUSE_FILTER_STOP
-			shop_tab.self_modulate = Color.WHITE
+		if is_instance_valid(inventory_tab):
+			inventory_tab.visible = true
+			inventory_tab.disabled = false
+			inventory_tab.mouse_filter = Control.MOUSE_FILTER_STOP
+			inventory_tab.self_modulate = Color.WHITE
+			inventory_tab.modulate = Color.WHITE
 		_sync_hero_nav_button(true)
 		_sync_hub_nav_button(true)
 		_sync_shop_nav_button(true)
 		return
-	for raw_button in [hero_tab, hub_tab, host.skills_tab, host.settings_tab, shop_tab]:
+	for raw_button in [hero_tab, hub_tab, host.skills_tab, inventory_tab, host.settings_tab]:
 		var button := raw_button as Button
-		if button == null or not is_instance_valid(button):
-			continue
+		if not is_instance_valid(button): continue
 		var settings_button: bool = button == host.settings_tab
 		var skills_button: bool = button == host.skills_tab
 		button.visible = true
@@ -901,10 +828,8 @@ func _sync_bottom_nav_visibility() -> void:
 
 
 func _on_bottom_nav_button_gui_input(event: InputEvent, target_screen: String, button: Button) -> void:
-	if button == null or not is_instance_valid(button) or button.disabled:
-		return
-	if _bottom_nav_transition_input_locked(button):
-		return
+	if not is_instance_valid(button) or button.disabled: return
+	if _bottom_nav_transition_input_locked(button): return
 	var event_position: Vector2 = host._input_routing_shell()._passive_button_event_position(event, button)
 	var event_kind := ButtonPressState.event_kind(event)
 	if event_kind == "press":
@@ -912,11 +837,9 @@ func _on_bottom_nav_button_gui_input(event: InputEvent, target_screen: String, b
 		return
 	if event_kind == "drag":
 		ButtonPressState.update_drag(button, "bottom_nav", event_position, host.PASSIVE_BUTTON_TAP_RELEASE_SLOP)
-		if _handoff_bottom_nav_drag_to_skill_swipe(button, event, event_position):
-			return
+		if _handoff_bottom_nav_drag_to_skill_swipe(button, event, event_position): return
 		return
-	if event_kind != "release":
-		return
+	if event_kind != "release": return
 	if not ButtonPressState.finish(button, "bottom_nav", event_position, host.PASSIVE_BUTTON_TAP_RELEASE_SLOP, 24.0):
 		return
 	_arm_bottom_nav_clean_activation(button, target_screen)
@@ -924,13 +847,10 @@ func _on_bottom_nav_button_gui_input(event: InputEvent, target_screen: String, b
 
 
 func _handoff_bottom_nav_drag_to_skill_swipe(button: Button, event: InputEvent, event_position: Vector2) -> bool:
-	if host.current_screen != "skill":
-		return false
-	if not ButtonPressState.active(button, "bottom_nav"):
-		return false
+	if host.current_screen != "skill": return false
+	if not ButtonPressState.active(button, "bottom_nav"): return false
 	var press_position = button.get_meta("bottom_nav_press_position", event_position)
-	if not (press_position is Vector2):
-		return false
+	if not (press_position is Vector2): return false
 	if event_position.distance_to(press_position) <= host.PASSIVE_BUTTON_TAP_RELEASE_SLOP:
 		return false
 	ButtonPressState.clear(button, "bottom_nav")
@@ -943,10 +863,8 @@ func _handoff_bottom_nav_drag_to_skill_swipe(button: Button, event: InputEvent, 
 
 
 func _route_bottom_nav_button_global_input(event: InputEvent) -> bool:
-	if nav_bar == null or not is_instance_valid(nav_bar):
-		return false
-	if not nav_bar.is_inside_tree() or not nav_bar.is_visible_in_tree():
-		return false
+	if not is_instance_valid(nav_bar): return false
+	if not nav_bar.is_inside_tree() or not nav_bar.is_visible_in_tree(): return false
 	if not (
 		event is InputEventMouseButton
 		or event is InputEventMouseMotion
@@ -961,11 +879,9 @@ func _route_bottom_nav_button_global_input(event: InputEvent) -> bool:
 	if is_press and host._profile_chat_overlay_surface()._position_inside_chat_strip_interactive_ui(event_position):
 		return false
 	var button := _bottom_nav_button_at_position(event_position) if is_press else _active_bottom_nav_button()
-	if button == null:
-		return false
+	if button == null: return false
 	var target_screen := _bottom_nav_target_for_button(button)
-	if target_screen.is_empty():
-		return false
+	if target_screen.is_empty(): return false
 	_on_bottom_nav_button_gui_input(event, target_screen, button)
 	if not host._skill_swipe_activity_surface().skill_swipe_tracking:
 		host._skill_swipe_activity_surface()._cancel_skill_swipe_feedback(false)
@@ -974,25 +890,20 @@ func _route_bottom_nav_button_global_input(event: InputEvent) -> bool:
 
 
 func _bottom_nav_button_at_position(event_position: Vector2) -> Button:
-	for raw_button in [hero_tab, hub_tab, host.skills_tab, host.settings_tab, shop_tab]:
+	for raw_button in [hero_tab, hub_tab, host.skills_tab, inventory_tab, host.settings_tab]:
 		var button := raw_button as Button
-		if button == null or not is_instance_valid(button) or button.disabled:
-			continue
-		if not button.is_inside_tree() or not button.is_visible_in_tree():
-			continue
-		if button.mouse_filter == Control.MOUSE_FILTER_IGNORE:
-			continue
+		if not is_instance_valid(button) or button.disabled: continue
+		if not button.is_inside_tree() or not button.is_visible_in_tree(): continue
+		if button.mouse_filter == Control.MOUSE_FILTER_IGNORE: continue
 		var button_rect := button.get_global_rect().grow(24.0)
-		if button_rect.has_point(event_position):
-			return button
+		if button_rect.has_point(event_position): return button
 	return null
 
 
 func _active_bottom_nav_button() -> Button:
-	for raw_button in [hero_tab, hub_tab, host.skills_tab, host.settings_tab, shop_tab]:
+	for raw_button in [hero_tab, hub_tab, host.skills_tab, inventory_tab, host.settings_tab]:
 		var button := raw_button as Button
-		if ButtonPressState.active(button, "bottom_nav"):
-			return button
+		if ButtonPressState.active(button, "bottom_nav"): return button
 	return null
 
 
@@ -1005,8 +916,8 @@ func _bottom_nav_target_for_button(button: Button) -> String:
 		return "skill"
 	if button == host.settings_tab:
 		return "settings"
-	if button == shop_tab:
-		return "shop"
+	if button == inventory_tab:
+		return "inventory"
 	return ""
 
 
@@ -1032,8 +943,7 @@ func _show_bottom_nav_locked_message(target_screen: String, source_button: Contr
 
 
 func _register_nav_new_symbol_dot(button: Button, nav_id: String) -> void:
-	if button == null or nav_id.is_empty():
-		return
+	if button == null or nav_id.is_empty(): return
 	button.set_meta("nav_symbol_id", nav_id)
 	button.set_meta("nav_new_symbol_dot", _nav_new_symbol_dot(button))
 	_sync_nav_new_symbol_dot(nav_id)
@@ -1043,14 +953,8 @@ func _nav_new_symbol_dot(button: Button) -> PanelContainer:
 	var dot := PanelContainer.new()
 	var diameter: float = ProfileChatOverlaySurface.CHAT_UNREAD_DOT_DIAMETER
 	var inset := 28.0
-	dot.anchor_left = 1.0
-	dot.anchor_right = 1.0
-	dot.anchor_top = 0.0
-	dot.anchor_bottom = 0.0
-	dot.offset_left = -diameter - inset
-	dot.offset_right = -inset
-	dot.offset_top = inset
-	dot.offset_bottom = inset + diameter
+	dot.set_anchors_preset(Control.PRESET_TOP_RIGHT, true)
+	UiLayout.offsets(dot, -diameter - inset, inset, -inset, inset + diameter)
 	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dot.visible = false
 	dot.z_index = 20
@@ -1075,8 +979,7 @@ func _nav_symbol_has_been_seen(nav_id: String) -> bool:
 
 
 func _mark_nav_symbol_seen(nav_id: String) -> void:
-	if nav_id.is_empty() or _nav_symbol_has_been_seen(nav_id):
-		return
+	if nav_id.is_empty() or _nav_symbol_has_been_seen(nav_id): return
 	nav_symbol_seen_ids[nav_id] = true
 	_sync_nav_new_symbol_dot(nav_id)
 	host.save_game()
@@ -1093,8 +996,7 @@ func _nav_symbol_seen_ids_for_save() -> Dictionary:
 
 func _restore_nav_symbol_seen_ids(raw_seen: Variant) -> void:
 	nav_symbol_seen_ids.clear()
-	if typeof(raw_seen) != TYPE_DICTIONARY:
-		return
+	if typeof(raw_seen) != TYPE_DICTIONARY: return
 	for raw_id in (raw_seen as Dictionary).keys():
 		var nav_id := str(raw_id)
 		if not nav_id.is_empty() and bool((raw_seen as Dictionary).get(raw_id, false)):
@@ -1107,10 +1009,9 @@ func _sync_nav_new_symbol_dot(nav_id: String = "") -> void:
 		var id := str(raw_id)
 		var should_show: bool = _nav_symbol_unlocked(id) and not _nav_symbol_has_been_seen(id)
 		for button in _nav_symbol_buttons(id):
-			if button == null or not is_instance_valid(button):
-				continue
-			var dot := button.get_meta("nav_new_symbol_dot", null) as CanvasItem
-			if dot != null and is_instance_valid(dot):
+			if not is_instance_valid(button) or not button.has_meta("nav_new_symbol_dot"): continue
+			var dot := button.get_meta("nav_new_symbol_dot") as CanvasItem
+			if is_instance_valid(dot):
 				host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(dot, should_show)
 
 
@@ -1121,31 +1022,30 @@ func _nav_symbol_buttons(nav_id: String) -> Array:
 		"hub":
 			return [hub_tab, chat_hub_tab]
 		"shop":
-			return [shop_tab, chat_shop_tab]
+			return [shop_tab]
 	return []
 
 
 func _sync_hero_nav_button(instant := false) -> void:
-	if hero_tab == null or not is_instance_valid(hero_tab):
-		return
+	if not is_instance_valid(hero_tab): return
 	var unlocked: bool = _hero_unlocked()
 	var target_modulate: Color = Color.WHITE if unlocked else HUB_NAV_LOCKED_MODULATE
 	hero_nav_unlocked = unlocked
 	hero_tab.tooltip_text = ""
-	if chat_home_tab != null and is_instance_valid(chat_home_tab):
+	if is_instance_valid(chat_home_tab):
 		chat_home_tab.tooltip_text = ""
 	if hero_nav_fade_tween != null and hero_nav_fade_tween.is_valid():
 		hero_nav_fade_tween.kill()
 		hero_nav_fade_tween = null
 	if instant:
 		hero_tab.modulate = target_modulate
-		if chat_home_tab != null and is_instance_valid(chat_home_tab):
+		if is_instance_valid(chat_home_tab):
 			chat_home_tab.modulate = target_modulate
 		_sync_nav_new_symbol_dot("hero")
 		return
 	hero_nav_fade_tween = host.create_tween()
 	hero_nav_fade_tween.tween_property(hero_tab, "modulate", target_modulate, HUB_NAV_UNLOCK_FADE_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	if chat_home_tab != null and is_instance_valid(chat_home_tab):
+	if is_instance_valid(chat_home_tab):
 		hero_nav_fade_tween.parallel().tween_property(chat_home_tab, "modulate", target_modulate, HUB_NAV_UNLOCK_FADE_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_sync_nav_new_symbol_dot("hero")
 	hero_nav_fade_tween.finished.connect(_finish_hero_nav_fade_tween)
@@ -1156,45 +1056,36 @@ func _finish_hero_nav_fade_tween() -> void:
 
 
 func _refresh_hero_nav_unlock_state() -> void:
-	if hero_tab == null or not is_instance_valid(hero_tab):
-		return
+	if not is_instance_valid(hero_tab): return
 	var unlocked: bool = _hero_unlocked()
-	if unlocked == hero_nav_unlocked:
-		return
+	if unlocked == hero_nav_unlocked: return
 	_sync_hero_nav_button(not unlocked)
 
 
 func _show_hero_locked_message(source_button: Control = null) -> void:
 	host._reward_feedback_surface()._set_result(HERO_LOCKED_MESSAGE, false)
 	var anchor: Control = source_button
-	if anchor == null or not is_instance_valid(anchor) or not anchor.is_visible_in_tree():
+	if not is_instance_valid(anchor) or not anchor.is_visible_in_tree():
 		anchor = hero_tab
-	if anchor != null and is_instance_valid(anchor) and anchor.is_visible_in_tree():
+	if is_instance_valid(anchor) and anchor.is_visible_in_tree():
 		_float_nav_locked_message(anchor, HERO_LOCKED_MESSAGE)
 
 
 func _sync_shop_nav_button(instant := false) -> void:
-	if shop_tab == null or not is_instance_valid(shop_tab):
-		return
+	if not is_instance_valid(shop_tab): return
 	var unlocked: bool = _shop_unlocked()
 	var target_modulate: Color = Color.WHITE if unlocked else HUB_NAV_LOCKED_MODULATE
 	shop_nav_unlocked = unlocked
 	shop_tab.tooltip_text = ""
-	if chat_shop_tab != null and is_instance_valid(chat_shop_tab):
-		chat_shop_tab.tooltip_text = ""
 	if shop_nav_fade_tween != null and shop_nav_fade_tween.is_valid():
 		shop_nav_fade_tween.kill()
 		shop_nav_fade_tween = null
 	if instant:
 		shop_tab.modulate = target_modulate
-		if chat_shop_tab != null and is_instance_valid(chat_shop_tab):
-			chat_shop_tab.modulate = target_modulate
 		_sync_nav_new_symbol_dot("shop")
 		return
 	shop_nav_fade_tween = host.create_tween()
 	shop_nav_fade_tween.tween_property(shop_tab, "modulate", target_modulate, HUB_NAV_UNLOCK_FADE_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	if chat_shop_tab != null and is_instance_valid(chat_shop_tab):
-		shop_nav_fade_tween.parallel().tween_property(chat_shop_tab, "modulate", target_modulate, HUB_NAV_UNLOCK_FADE_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_sync_nav_new_symbol_dot("shop")
 	shop_nav_fade_tween.finished.connect(_finish_shop_nav_fade_tween)
 
@@ -1204,44 +1095,41 @@ func _finish_shop_nav_fade_tween() -> void:
 
 
 func _refresh_shop_nav_unlock_state() -> void:
-	if shop_tab == null or not is_instance_valid(shop_tab):
-		return
+	if not is_instance_valid(shop_tab): return
 	var unlocked: bool = _shop_unlocked()
-	if unlocked == shop_nav_unlocked:
-		return
+	if unlocked == shop_nav_unlocked: return
 	_sync_shop_nav_button(not unlocked)
 
 
 func _show_shop_locked_message(source_button: Control = null) -> void:
 	host._reward_feedback_surface()._set_result(SHOP_LOCKED_MESSAGE, false)
 	var anchor: Control = source_button
-	if anchor == null or not is_instance_valid(anchor) or not anchor.is_visible_in_tree():
+	if not is_instance_valid(anchor) or not anchor.is_visible_in_tree():
 		anchor = shop_tab
-	if anchor != null and is_instance_valid(anchor) and anchor.is_visible_in_tree():
+	if is_instance_valid(anchor) and anchor.is_visible_in_tree():
 		_float_nav_locked_message(anchor, SHOP_LOCKED_MESSAGE)
 
 
 func _sync_hub_nav_button(instant := false) -> void:
-	if hub_tab == null or not is_instance_valid(hub_tab):
-		return
+	if not is_instance_valid(hub_tab): return
 	var unlocked: bool = _hub_unlocked()
 	var target_modulate: Color = Color.WHITE if unlocked else HUB_NAV_LOCKED_MODULATE
 	hub_nav_unlocked = unlocked
 	hub_tab.tooltip_text = ""
-	if chat_hub_tab != null and is_instance_valid(chat_hub_tab):
+	if is_instance_valid(chat_hub_tab):
 		chat_hub_tab.tooltip_text = ""
 	if hub_nav_fade_tween != null and hub_nav_fade_tween.is_valid():
 		hub_nav_fade_tween.kill()
 		hub_nav_fade_tween = null
 	if instant:
 		hub_tab.modulate = target_modulate
-		if chat_hub_tab != null and is_instance_valid(chat_hub_tab):
+		if is_instance_valid(chat_hub_tab):
 			chat_hub_tab.modulate = target_modulate
 		_sync_nav_new_symbol_dot("hub")
 		return
 	hub_nav_fade_tween = host.create_tween()
 	hub_nav_fade_tween.tween_property(hub_tab, "modulate", target_modulate, HUB_NAV_UNLOCK_FADE_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	if chat_hub_tab != null and is_instance_valid(chat_hub_tab):
+	if is_instance_valid(chat_hub_tab):
 		hub_nav_fade_tween.parallel().tween_property(chat_hub_tab, "modulate", target_modulate, HUB_NAV_UNLOCK_FADE_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_sync_nav_new_symbol_dot("hub")
 	hub_nav_fade_tween.finished.connect(_finish_hub_nav_fade_tween)
@@ -1252,20 +1140,18 @@ func _finish_hub_nav_fade_tween() -> void:
 
 
 func _refresh_hub_nav_unlock_state() -> void:
-	if hub_tab == null or not is_instance_valid(hub_tab):
-		return
+	if not is_instance_valid(hub_tab): return
 	var unlocked: bool = _hub_unlocked()
-	if unlocked == hub_nav_unlocked:
-		return
+	if unlocked == hub_nav_unlocked: return
 	_sync_hub_nav_button(not unlocked)
 
 
 func _show_hub_locked_message(source_button: Control = null) -> void:
 	host._reward_feedback_surface()._set_result(HUB_LOCKED_MESSAGE, false)
 	var anchor: Control = source_button
-	if anchor == null or not is_instance_valid(anchor) or not anchor.is_visible_in_tree():
+	if not is_instance_valid(anchor) or not anchor.is_visible_in_tree():
 		anchor = hub_tab
-	if anchor != null and is_instance_valid(anchor) and anchor.is_visible_in_tree():
+	if is_instance_valid(anchor) and anchor.is_visible_in_tree():
 		_float_nav_locked_message(anchor, HUB_LOCKED_MESSAGE)
 
 
@@ -1318,7 +1204,7 @@ func _float_nav_locked_message(anchor: Control, text: String) -> void:
 	if is_instance_valid(host.desktop_layout.skill_navigation):
 		obstacles.append(host.desktop_layout.skill_navigation.hint)
 	for obstacle in obstacles:
-		if obstacle != null and is_instance_valid(obstacle) and obstacle.is_visible_in_tree():
+		if is_instance_valid(obstacle) and obstacle.is_visible_in_tree():
 			desired_position.y = minf(desired_position.y, obstacle.global_position.y - host.global_position.y - holder_size.y - 24.0)
 	var canvas_size: Vector2 = host._current_canvas_size()
 	var margin := 14.0
@@ -1335,19 +1221,17 @@ func _float_nav_locked_message(anchor: Control, text: String) -> void:
 
 
 func _is_bottom_nav_button(button: Control) -> bool:
-	if button == null or not is_instance_valid(button):
-		return false
-	return button == hero_tab or button == hub_tab or button == host.skills_tab or button == host.settings_tab or button == shop_tab
+	if not is_instance_valid(button): return false
+	return button == hero_tab or button == hub_tab or button == host.skills_tab or button == host.settings_tab or button == inventory_tab
 
 
 func _bottom_nav_transition_input_locked(button: Button = null) -> bool:
 	var button_press_runtime: ButtonPressState = host.button_press_runtime
-	if not button_press_runtime.bottom_nav_transition_active():
-		return false
+	if not button_press_runtime.bottom_nav_transition_active(): return false
 	if not _bottom_nav_transition_visual_active():
 		button_press_runtime.release_bottom_nav_transition_button()
 		return false
-	if button != null and is_instance_valid(button):
+	if is_instance_valid(button):
 		button_press_runtime.force_button_unpressed(button)
 	return true
 
@@ -1357,21 +1241,19 @@ func _bottom_nav_transition_visual_active() -> bool:
 		return true
 	if host._skill_swipe_activity_surface()._skill_swipe_handoff_cover_is_cream_transition() or _page_switch_scroll_cover_active():
 		return true
-	if pin_transition_blocker != null and is_instance_valid(pin_transition_blocker) and pin_transition_blocker.visible:
+	if is_instance_valid(pin_transition_blocker) and pin_transition_blocker.visible:
 		return true
 	return screen_render_in_progress or not pending_screen_render_request.is_empty()
 
 
 func _arm_bottom_nav_clean_activation(button: Button, target_screen: String) -> void:
-	if button == null or not is_instance_valid(button):
-		return
+	if not is_instance_valid(button): return
 	button.set_meta("bottom_nav_clean_activation_target", target_screen)
 	button.set_meta("bottom_nav_clean_activation_until_frame", Engine.get_process_frames() + 2)
 
 
 func _consume_bottom_nav_clean_activation(button: Button, target_screen: String) -> bool:
-	if button == null or not is_instance_valid(button):
-		return false
+	if not is_instance_valid(button): return false
 	var armed_target := str(button.get_meta("bottom_nav_clean_activation_target", ""))
 	var until_frame := int(button.get_meta("bottom_nav_clean_activation_until_frame", -1))
 	if button.has_meta("bottom_nav_clean_activation_target"):
@@ -1385,7 +1267,7 @@ func _activate_bottom_nav_target(target_screen: String, source_button: Control) 
 	var nav_button := source_button as Button
 	var button_press_runtime: ButtonPressState = host.button_press_runtime
 	if button_press_runtime.bottom_nav_transition_visual_active(Callable(self, "_bottom_nav_transition_visual_active")):
-		if nav_button != null and is_instance_valid(nav_button):
+		if is_instance_valid(nav_button):
 			button_press_runtime.force_button_unpressed(nav_button)
 		return
 	if _is_bottom_nav_button(nav_button) and _bottom_nav_target_locked(target_screen):
@@ -1418,13 +1300,12 @@ func _activate_bottom_nav_target(target_screen: String, source_button: Control) 
 			_show_skills_module()
 		"settings":
 			host._settings_surface()._show_settings()
-		"shop":
-			_show_shop(source_button)
+		"inventory":
+			_show_inventory()
 
 
 func _show_home(source_button: Control = null) -> void:
-	if not _top_level_nav_allowed("home"):
-		return
+	if not _top_level_nav_allowed("home"): return
 	if not _hero_unlocked():
 		_show_hero_locked_message(source_button)
 		return
@@ -1444,8 +1325,7 @@ func _show_home(source_button: Control = null) -> void:
 
 
 func _finish_show_home() -> void:
-	if host.current_screen != "home":
-		return
+	if host.current_screen != "home": return
 	host._achievement_overlay_surface().ensure_home_page(host.home_page)
 	_update_page_visibility()
 	host._achievement_overlay_surface().scroll_home_to_top()
@@ -1453,10 +1333,8 @@ func _finish_show_home() -> void:
 
 
 func _show_skills(use_page_cover := false) -> void:
-	if host.current_screen == "menu":
-		return
-	if not _top_level_nav_allowed("menu"):
-		return
+	if host.current_screen == "menu": return
+	if not _top_level_nav_allowed("menu"): return
 	if host.current_screen == "settings":
 		host._settings_surface()._disarm_reset_data_confirmation()
 	if host.current_screen == "skill":
@@ -1503,19 +1381,17 @@ func _select_launch_skill_page() -> void:
 
 
 func _select_skill(skill_id: String) -> void:
-	if host._consume_skill_menu_gauge_parent_suppression(skill_id):
-		return
+	if host._consume_skill_menu_gauge_parent_suppression(skill_id): return
 	_select_skill_with_initial_scroll(skill_id, true, -1)
 
 
 func _select_skill_from_page_switch(skill_id: String, source_button: Button = null) -> void:
-	if _page_switch_transition_active():
-		return
-	if source_button != null and is_instance_valid(source_button) and page_switch_transition_button_id == 0:
+	if _page_switch_transition_active(): return
+	if is_instance_valid(source_button) and page_switch_transition_button_id == 0:
 		_hold_page_switch_transition_button(source_button, skill_id)
 	_begin_page_switch_scroll_cover()
 	var cover: Control = host._skill_swipe_activity_surface().skill_swipe_handoff_cover
-	if cover == null or not is_instance_valid(cover):
+	if not is_instance_valid(cover):
 		_release_page_switch_transition_button()
 		_select_skill_with_initial_scroll(skill_id, false, host.DETAIL_RESTORE_SCROLL_BOTTOM, false)
 		return
@@ -1555,10 +1431,8 @@ func _select_skill_with_initial_scroll(skill_id: String, scroll_latest_activity:
 
 
 func _show_skills_module() -> void:
-	if host.current_screen == "skill":
-		return
-	if not _top_level_nav_allowed("skill"):
-		return
+	if host.current_screen == "skill": return
+	if not _top_level_nav_allowed("skill"): return
 	var previous_screen: String = host.current_screen
 	var can_reveal_current_skill_page: bool = previous_screen == "home" or previous_screen == "achievements"
 	if host.current_screen == "settings":
@@ -1580,8 +1454,7 @@ func _show_skills_module() -> void:
 
 
 func _show_hub(source_button: Control = null) -> void:
-	if not _top_level_nav_allowed("hub"):
-		return
+	if not _top_level_nav_allowed("hub"): return
 	if not _hub_unlocked():
 		_show_hub_locked_message(source_button)
 		return
@@ -1593,9 +1466,16 @@ func _show_hub(source_button: Control = null) -> void:
 	_render_screen()
 
 
+func _show_inventory() -> void:
+	if not _top_level_nav_allowed("inventory"): return
+	if host.current_screen == "settings":
+		host._settings_surface()._disarm_reset_data_confirmation()
+	host.current_screen = "inventory"
+	_render_screen()
+
+
 func _show_shop(source_button: Control = null) -> void:
-	if not _top_level_nav_allowed("shop"):
-		return
+	if not _top_level_nav_allowed("shop"): return
 	if source_button != null and not _shop_unlocked():
 		_show_shop_locked_message(source_button)
 		return
@@ -1613,12 +1493,9 @@ func _clear_top_level_nav_lock() -> void:
 
 func _top_level_nav_allowed(target_screen: String) -> bool:
 	var now := Time.get_ticks_msec()
-	if screen_render_in_progress or host._skill_swipe_loading_transition_active():
-		return false
-	if now < top_level_nav_locked_until_msec:
-		return false
-	if host.current_screen == target_screen:
-		return false
+	if screen_render_in_progress or host._skill_swipe_loading_transition_active(): return false
+	if now < top_level_nav_locked_until_msec: return false
+	if host.current_screen == target_screen: return false
 	top_level_nav_locked_until_msec = now + TOP_LEVEL_NAV_DEBOUNCE_MSEC
 	return true
 
@@ -1627,10 +1504,8 @@ func _bottom_nav_open_close_returns_to_skill(target_screen: String, source_butto
 	if target_screen == "skill" or source_button == null or not is_instance_valid(source_button):
 		return false
 	var nav_button := source_button as Button
-	if nav_button == null or not _is_bottom_nav_button(nav_button):
-		return false
-	if _bottom_nav_target_for_button(nav_button) != target_screen:
-		return false
+	if nav_button == null or not _is_bottom_nav_button(nav_button): return false
+	if _bottom_nav_target_for_button(nav_button) != target_screen: return false
 	match target_screen:
 		"home":
 			return host.current_screen == "home" or host.current_screen == "achievements"
@@ -1638,8 +1513,8 @@ func _bottom_nav_open_close_returns_to_skill(target_screen: String, source_butto
 			return host.current_screen == "hub"
 		"settings":
 			return host.current_screen == "settings"
-		"shop":
-			return host.current_screen == "shop"
+		"inventory":
+			return host.current_screen == "inventory"
 	return false
 
 
@@ -1647,7 +1522,7 @@ func _reset_page_control_refs() -> void:
 	host.skill_cards.clear()
 	skill_menu_active_drawers.clear()
 	host._skill_detail_surface()._clear_detail_lazy_cache_bin()
-	host._skill_swipe_activity_surface()._clear_action_pop_tweens()
+	host.activity_card_feedback._clear_action_pop_tweens()
 	host._reward_feedback_surface()._clear_action_crit_tweens()
 	host._reward_feedback_surface()._clear_stamina_gauge_pop_tween()
 	host._activity_unlock_ceremony_surface().clear_visual_scroll_tween()
@@ -1690,7 +1565,6 @@ func _reset_page_control_refs() -> void:
 	host._skill_detail_surface().onboarding_first_module_spacer_tween = null
 	host._skill_detail_surface().detail_unlock_scroll_spacer = null
 	host._skill_detail_surface().detail_shelf_shadow_overlay = null
-	host._skill_detail_surface()._clear_detail_back_arrow_state()
 	host._skill_detail_surface()._clear_detail_jump_arrow_state()
 	host._audio_director().chain_audio_scroll_direction = 0
 	host._audio_director().chain_audio_scroll_focus_seconds = 0.0
@@ -1752,10 +1626,8 @@ func _install_skill_menu_swap_refs(refs: Dictionary) -> void:
 
 
 func _ensure_skill_menu_cache_overlay() -> bool:
-	if skill_menu_cache_overlay != null and is_instance_valid(skill_menu_cache_overlay):
-		return true
-	if host.skills_page == null or not is_instance_valid(host.skills_page):
-		return false
+	if is_instance_valid(skill_menu_cache_overlay): return true
+	if host.skills_page == null or not is_instance_valid(host.skills_page): return false
 	skill_menu_cache_overlay = Control.new()
 	skill_menu_cache_overlay.name = "SkillMenuCacheOverlay"
 	skill_menu_cache_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1774,15 +1646,13 @@ func _ensure_skill_menu_cache_overlay() -> bool:
 
 
 func _prebuild_skill_menu_page_cache(force_rebuild := false) -> bool:
-	if not skill_menu_return_state.is_empty():
-		return true
+	if not skill_menu_return_state.is_empty(): return true
 	if force_rebuild and skill_menu_cache_overlay != null and is_instance_valid(skill_menu_cache_overlay):
 		skill_menu_cache_overlay.visible = false
 		skill_menu_cache_overlay.queue_free()
 		skill_menu_cache_overlay = null
 		skill_menu_page_cache = {}
-	if not _ensure_skill_menu_cache_overlay():
-		return false
+	if not _ensure_skill_menu_cache_overlay(): return false
 	if (
 		not skill_menu_page_cache.is_empty()
 		and skill_menu_cache_overlay.get_child_count() > 0
@@ -1830,7 +1700,7 @@ func _activate_skill_menu_page_cache() -> bool:
 	host._reward_feedback_surface()._clear_skill_reward_floats()
 	host._activity_unlock_ceremony_surface().cancel_transients_for_navigation()
 	_flush_skill_swipe_handoff_for_navigation()
-	if previous_content != null and is_instance_valid(previous_content):
+	if is_instance_valid(previous_content):
 		previous_content.visible = false
 		previous_content.process_mode = Node.PROCESS_MODE_DISABLED
 	host.skills_content = skill_menu_cache_overlay
@@ -1844,12 +1714,11 @@ func _activate_skill_menu_page_cache() -> bool:
 
 
 func _deactivate_skill_menu_page_cache() -> bool:
-	if skill_menu_return_state.is_empty():
-		return false
+	if skill_menu_return_state.is_empty(): return false
 	skill_menu_page_cache = _capture_skill_menu_swap_refs()
 	var return_state := skill_menu_return_state
 	skill_menu_return_state = {}
-	if skill_menu_cache_overlay != null and is_instance_valid(skill_menu_cache_overlay):
+	if is_instance_valid(skill_menu_cache_overlay):
 		skill_menu_cache_overlay.visible = false
 		skill_menu_cache_overlay.process_mode = Node.PROCESS_MODE_DISABLED
 	host.skills_content = return_state.get("skills_content") as Control
@@ -1874,25 +1743,21 @@ func reset_navigation_render_state() -> void:
 
 
 func _try_reveal_current_skill_page(target_key: String, scroll_latest_activity: bool) -> bool:
-	if target_key.is_empty() or not target_key.begins_with("skill:"):
-		return false
-	if last_rendered_screen_key != target_key:
-		return false
+	if target_key.is_empty() or not target_key.begins_with("skill:"): return false
+	if last_rendered_screen_key != target_key: return false
 	if host.skills_content == null or not is_instance_valid(host.skills_content) or host.skills_content.get_child_count() == 0:
 		return false
 	if host._skill_swipe_activity_surface().skill_swipe_frame == null or not is_instance_valid(host._skill_swipe_activity_surface().skill_swipe_frame):
 		return false
 	var stack: Control = host._skill_detail_surface()._detail_actions_stack()
-	if stack == null or not is_instance_valid(stack) or not host._skill_swipe_activity_surface()._skill_detail_stack_has_visible_modules(stack):
+	if not is_instance_valid(stack) or not host._skill_swipe_activity_surface()._skill_detail_stack_has_visible_modules(stack):
 		return false
-	if not _detail_render_signature_current(host.selected_skill_id):
-		return false
+	if not _detail_render_signature_current(host.selected_skill_id): return false
 	host._clear_page_transient_input_state()
 	host._skill_swipe_activity_surface().skill_swipe_animating = false
 	host._skill_swipe_activity_surface().skill_swipe_animation_mode = ""
 	host._skill_swipe_activity_surface()._kill_skill_swipe_tween()
 	_apply_skills_content_layout_for_screen()
-	host._skill_detail_surface()._sync_skill_detail_back_arrow_visibility()
 	if host._skill_detail_surface().detail_actions_scroll != null and is_instance_valid(host._skill_detail_surface().detail_actions_scroll):
 		Callable(host._skill_detail_surface(), "_sync_detail_actions_scroll_limit_deferred").call_deferred()
 		if scroll_latest_activity:
@@ -1994,13 +1859,15 @@ func _render_screen(scroll_latest_activity := false, restore_detail_scroll := -1
 	elif host.current_screen == "pinned":
 		_render_pinned_activities_page()
 	elif host.current_screen == "queue":
-		host._skill_swipe_activity_surface()._render_activity_queue_page()
+		host.activity_queue_surface._render_activity_queue_page()
 	elif host.current_screen == "leaderboard":
 		host.leaderboard_presentation._render_leaderboard_page()
 	elif host.current_screen == "hub":
 		host._hub_surface()._render_hub_page()
 	elif host.current_screen == "settings":
 		host._settings_surface().render_page()
+	elif host.current_screen == "inventory":
+		host._material_collection_surface().render_inventory()
 	elif host.current_screen == "shop":
 		host._shop_surface().render_page()
 	elif host.current_screen == "achievements":
@@ -2016,8 +1883,7 @@ func _render_screen(scroll_latest_activity := false, restore_detail_scroll := -1
 
 
 func _clear_skills_content_orphans() -> void:
-	if host.skills_content == null or host.skills_content.get_child_count() == 0:
-		return
+	if host.skills_content == null or host.skills_content.get_child_count() == 0: return
 	host._clear(host.skills_content)
 
 
@@ -2071,7 +1937,7 @@ func _apply_skills_content_layout_for_screen() -> void:
 	host.skills_content.offset_left = 0.0
 	host.skills_content.offset_right = 0.0
 	host.skills_content.offset_bottom = 0.0
-	if host.current_screen == "hub" or host.current_screen == "menu" or host.current_screen == "pinned" or host.current_screen == "queue" or host.current_screen == "shop":
+	if host.current_screen == "hub" or host.current_screen == "menu" or host.current_screen == "pinned" or host.current_screen == "queue" or host.current_screen in ["shop", "inventory"]:
 		host.skills_content.offset_top = 0.0
 	else:
 		host.skills_content.offset_top = host.SKILLS_PAGE_TOP_PAD
@@ -2105,8 +1971,7 @@ func _prepare_skills_page_transition(target_key: String) -> void:
 				host._clear(host.skills_content)
 				_reset_page_control_refs()
 		return
-	if previous_key.is_empty():
-		return
+	if previous_key.is_empty(): return
 	if previous_key.begins_with("skill:"):
 		if host.skills_content.get_child_count() > 0:
 			host._skill_swipe_activity_surface()._clear_skill_swipe_preview()
@@ -2162,14 +2027,12 @@ func _finish_screen_render_request() -> void:
 
 
 func _defer_pending_skill_detail_refresh_request() -> void:
-	if pending_skill_detail_refresh_request.is_empty():
-		return
+	if pending_skill_detail_refresh_request.is_empty(): return
 	call_deferred("_run_pending_skill_detail_refresh_request")
 
 
 func _run_pending_skill_detail_refresh_request() -> void:
-	if pending_skill_detail_refresh_request.is_empty() or screen_render_in_progress:
-		return
+	if pending_skill_detail_refresh_request.is_empty() or screen_render_in_progress: return
 	var request := pending_skill_detail_refresh_request
 	pending_skill_detail_refresh_request = {}
 	host._skill_detail_surface()._refresh_visible_skill_detail_action_list(
@@ -2202,23 +2065,17 @@ func _clear_page_switch_render_cover_transition_state() -> void:
 
 
 func _recover_stale_page_switch_transition() -> void:
-	if page_switch_pending_transition.is_empty():
-		return
+	if page_switch_pending_transition.is_empty(): return
 	var cover_id := int(page_switch_pending_transition.get("cover_id", 0))
-	if _page_switch_cover_id_active(cover_id):
-		return
+	if _page_switch_cover_id_active(cover_id): return
 	_clear_page_switch_render_cover_transition_state()
 	_release_page_switch_transition_button()
 
 
 func _apply_skill_page_cover_bounds(cover: Control, include_bottom_interactive_ui := false) -> void:
-	if cover == null or not is_instance_valid(cover):
-		return
+	if not is_instance_valid(cover): return
 	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
-	cover.offset_left = 0.0
-	cover.offset_top = 0.0
-	cover.offset_right = 0.0
-	cover.offset_bottom = _skill_page_cover_bottom_offset(include_bottom_interactive_ui)
+	UiLayout.offsets(cover, 0.0, 0.0, 0.0, _skill_page_cover_bottom_offset(include_bottom_interactive_ui))
 
 
 func _skill_page_cover_bottom_offset(include_bottom_interactive_ui := false) -> float:
@@ -2230,11 +2087,9 @@ func _skill_page_cover_bottom_offset(include_bottom_interactive_ui := false) -> 
 	var cover_bottom_y: float = page_rect.end.y - _skills_content_bottom_inset_for_screen()
 	for raw_control in [host._profile_chat_overlay_surface().chat_strip_control(), nav_bar]:
 		var control := raw_control as Control
-		if control == null or not is_instance_valid(control) or not control.visible:
-			continue
+		if not is_instance_valid(control) or not control.visible: continue
 		var rect: Rect2 = control.get_global_rect()
-		if rect.size.y <= 1.0:
-			continue
+		if rect.size.y <= 1.0: continue
 		cover_bottom_y = minf(cover_bottom_y, rect.position.y)
 	return minf(0.0, cover_bottom_y - page_rect.end.y)
 
@@ -2244,11 +2099,9 @@ func _global_chat_nav_cover_bottom_offset() -> float:
 	var cover_bottom_y: float = viewport_bottom
 	for raw_control in [host._profile_chat_overlay_surface().chat_strip_control(), nav_bar]:
 		var control := raw_control as Control
-		if control == null or not is_instance_valid(control) or not control.visible:
-			continue
+		if not is_instance_valid(control) or not control.visible: continue
 		var rect: Rect2 = control.get_global_rect()
-		if rect.size.y <= 1.0:
-			continue
+		if rect.size.y <= 1.0: continue
 		cover_bottom_y = minf(cover_bottom_y, rect.position.y)
 	if cover_bottom_y >= viewport_bottom - 1.0:
 		cover_bottom_y = maxf(0.0, viewport_bottom - float(BOTTOM_NAV_HEIGHT))
@@ -2256,8 +2109,7 @@ func _global_chat_nav_cover_bottom_offset() -> float:
 
 
 func _begin_page_switch_scroll_cover(include_bottom_interactive_ui := false) -> void:
-	if _page_switch_scroll_cover_active():
-		return
+	if _page_switch_scroll_cover_active(): return
 	host._skill_swipe_activity_surface()._clear_skill_swipe_handoff_cover_immediate()
 	var cover := Control.new()
 	_apply_skill_page_cover_bounds(cover, include_bottom_interactive_ui)
@@ -2286,8 +2138,7 @@ func _begin_page_switch_scroll_cover(include_bottom_interactive_ui := false) -> 
 
 
 func _start_page_switch_scroll_cover_fade_in(cover: Control) -> void:
-	if cover == null or not is_instance_valid(cover):
-		return
+	if not is_instance_valid(cover): return
 	host._skill_swipe_activity_surface()._kill_skill_swipe_cover_fade_tween()
 	host._skill_swipe_activity_surface().skill_swipe_cover_fade_tween = host.create_tween()
 	host._skill_swipe_activity_surface().skill_swipe_cover_fade_tween.tween_property(
@@ -2302,10 +2153,8 @@ func _start_page_switch_scroll_cover_fade_in(cover: Control) -> void:
 func _begin_page_switch_scroll_cover_timed(include_bottom_interactive_ui := false) -> int:
 	_begin_page_switch_scroll_cover(include_bottom_interactive_ui)
 	var cover: Control = host._skill_swipe_activity_surface().skill_swipe_handoff_cover
-	if cover == null or not is_instance_valid(cover):
-		return 0
-	if not bool(cover.get_meta("page_switch_scroll_cover", false)):
-		return 0
+	if not is_instance_valid(cover): return 0
+	if not bool(cover.get_meta("page_switch_scroll_cover", false)): return 0
 	var cover_id := cover.get_instance_id()
 	host.get_tree().create_timer(host.PAGE_SWITCH_SCROLL_COVER_FADE_IN_SECONDS, true, false, true).timeout.connect(
 		_force_page_switch_scroll_cover_opaque.bind(cover_id)
@@ -2321,21 +2170,19 @@ func _active_page_switch_cover_ref(cover_id: int) -> Control:
 	var cover: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(cover_id))
 	if cover == null or cover != host._skill_swipe_activity_surface().skill_swipe_handoff_cover:
 		return null
-	if not bool(cover.get_meta("page_switch_scroll_cover", false)):
-		return null
+	if not bool(cover.get_meta("page_switch_scroll_cover", false)): return null
 	return cover
 
 
 func _force_page_switch_scroll_cover_opaque(cover_id: int) -> void:
 	var cover := _active_page_switch_cover_ref(cover_id)
-	if cover == null:
-		return
+	if cover == null: return
 	host._app_lifecycle_runtime().set_canvas_item_modulate_if_changed(cover, Color.WHITE)
 
 
 func _fade_clear_page_switch_scroll_cover() -> void:
 	var cover: Control = host._skill_swipe_activity_surface().skill_swipe_handoff_cover
-	if cover == null or not is_instance_valid(cover) or not bool(cover.get_meta("page_switch_scroll_cover", false)):
+	if not is_instance_valid(cover) or not bool(cover.get_meta("page_switch_scroll_cover", false)):
 		if not _page_switch_render_cover_transition_waiting():
 			_release_page_switch_transition_button()
 		return
@@ -2343,8 +2190,7 @@ func _fade_clear_page_switch_scroll_cover() -> void:
 	var elapsed_seconds := float(maxi(0, Time.get_ticks_msec() - started_msec)) / 1000.0
 	var remaining_seconds: float = host.PAGE_SWITCH_SCROLL_COVER_HOLD_SECONDS - elapsed_seconds
 	if bool(cover.get_meta("page_switch_scroll_cover_release_pending", false)):
-		if remaining_seconds > 0.0:
-			return
+		if remaining_seconds > 0.0: return
 		cover.remove_meta("page_switch_scroll_cover_release_pending")
 	if remaining_seconds > 0.0:
 		cover.set_meta("page_switch_scroll_cover_release_pending", true)
@@ -2356,7 +2202,7 @@ func _fade_clear_page_switch_scroll_cover() -> void:
 func _fade_clear_page_switch_scroll_cover_after_delay(delay_seconds: float) -> void:
 	await host.get_tree().create_timer(maxf(0.01, delay_seconds), true, false, true).timeout
 	var cover: Control = host._skill_swipe_activity_surface().skill_swipe_handoff_cover
-	if cover == null or not is_instance_valid(cover) or not bool(cover.get_meta("page_switch_scroll_cover", false)):
+	if not is_instance_valid(cover) or not bool(cover.get_meta("page_switch_scroll_cover", false)):
 		return
 	cover.remove_meta("page_switch_scroll_cover_release_pending")
 	_fade_clear_page_switch_scroll_cover()
@@ -2374,8 +2220,7 @@ func _build_page_switch_module(skill_id: String, content_width: float) -> Contro
 	var neighbors: Dictionary = host._skill_swipe_activity_surface()._skill_page_neighbor_ids(skill_id)
 	var previous_skill := str(neighbors.get("previous", ""))
 	var next_skill := str(neighbors.get("next", ""))
-	if previous_skill.is_empty() or next_skill.is_empty():
-		return null
+	if previous_skill.is_empty() or next_skill.is_empty(): return null
 	var module := Control.new()
 	module.name = "PageSwitchModule"
 	module.custom_minimum_size = Vector2(content_width, PAGE_SWITCH_MODULE_HEIGHT)
@@ -2383,10 +2228,7 @@ func _build_page_switch_module(skill_id: String, content_width: float) -> Contro
 	module.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 59)
-	margin.add_theme_constant_override("margin_right", 59)
-	margin.add_theme_constant_override("margin_top", 5)
-	margin.add_theme_constant_override("margin_bottom", 9)
+	UiLayout.padding(margin, 59, 5, 59, 9)
 	module.add_child(margin)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -2403,23 +2245,20 @@ func _build_page_switch_module(skill_id: String, content_width: float) -> Contro
 
 
 func _render_page_switch_module(stack: VBoxContainer, skill_id: String, content_width: float, actions_width: float) -> void:
-	if host.desktop_layout.enabled():
-		return
+	if host.desktop_layout.enabled(): return
 	if host._onboarding_runtime().tutorial_active:
 		_remove_page_switch_modules(stack)
 		return
 	var entry: Control = null
 	for child in stack.get_children():
 		var control := child as Control
-		if control == null:
-			continue
+		if control == null: continue
 		if control.name == "PageSwitchModule" or bool(control.get_meta("page_switch_module_entry", false)):
 			entry = control
 			break
 	if entry == null:
 		var module := _build_page_switch_module(skill_id, content_width)
-		if module == null:
-			return
+		if module == null: return
 		entry = host._skill_detail_surface()._detail_stack_entry(module, content_width, actions_width)
 		if entry != module:
 			entry.name = "PageSwitchModuleEntry"
@@ -2435,12 +2274,10 @@ func _render_page_switch_module(stack: VBoxContainer, skill_id: String, content_
 
 
 func _remove_page_switch_modules(root_node: Node) -> void:
-	if root_node == null or not is_instance_valid(root_node):
-		return
+	if not is_instance_valid(root_node): return
 	for raw_child in root_node.get_children():
 		var child := raw_child as Node
-		if child == null:
-			continue
+		if child == null: continue
 		if child.name == "PageSwitchModule" or bool(child.get_meta("page_switch_module_entry", false)):
 			child.queue_free()
 			continue
@@ -2455,31 +2292,22 @@ func _skill_swipe_page_switch_module_should_start_hidden() -> bool:
 	)
 
 
-func _collect_page_switch_modules(root_node: Node, modules: Array) -> void:
-	if root_node == null or not is_instance_valid(root_node):
-		return
-	if root_node is Control and (
-		root_node.name == "PageSwitchModule"
-		or bool(root_node.get_meta("page_switch_module_entry", false))
-	):
-		modules.append(root_node)
-		return
-	for raw_child in root_node.get_children():
-		_collect_page_switch_modules(raw_child as Node, modules)
-
-
 func _current_page_switch_modules() -> Array:
+	var page = host._skill_swipe_activity_surface().skill_swipe_page
+	var root_node: Node = page if is_instance_valid(page) else host.skills_content
 	var modules := []
-	var root_node: Node = host._skill_swipe_activity_surface().skill_swipe_page if host._skill_swipe_activity_surface().skill_swipe_page != null and is_instance_valid(host._skill_swipe_activity_surface().skill_swipe_page) else host.skills_content
-	_collect_page_switch_modules(root_node, modules)
+	if not is_instance_valid(root_node): return modules
+	# Each module is either a direct child or the only child of a width wrapper.
+	for module in root_node.find_children("PageSwitchModule", "Control", true, false):
+		var parent := module.get_parent()
+		modules.append(parent if parent.get_meta("page_switch_module_entry", false) else module)
 	return modules
 
 
 func _fade_skill_page_switch_modules(visible: bool, seconds: float) -> void:
 	for raw_module in _current_page_switch_modules():
 		var module := raw_module as Control
-		if module == null or not is_instance_valid(module):
-			continue
+		if not is_instance_valid(module): continue
 		host._app_lifecycle_runtime()._kill_meta_tween(module, "skill_swipe_page_switch_fade_tween")
 		var target_alpha := 1.0 if visible else 0.0
 		if seconds <= 0.001:
@@ -2516,8 +2344,7 @@ func _set_skill_page_switch_module_alpha(module_or_alpha, maybe_alpha = null) ->
 		else:
 			module = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(int(module_or_alpha)))
 		alpha = float(maybe_alpha)
-	if module == null:
-		return
+	if module == null: return
 	var next_alpha := clampf(alpha, 0.0, 1.0)
 	var next_modulate := module.modulate
 	next_modulate.a = next_alpha
@@ -2534,8 +2361,7 @@ func _set_skill_page_switch_module_alpha(module_or_alpha, maybe_alpha = null) ->
 func _set_skill_page_switch_modules_alpha(alpha: float) -> void:
 	for raw_module in _current_page_switch_modules():
 		var module := raw_module as Control
-		if module == null or not is_instance_valid(module):
-			continue
+		if not is_instance_valid(module): continue
 		host._app_lifecycle_runtime()._kill_meta_tween(module, "skill_swipe_page_switch_fade_tween")
 		_set_skill_page_switch_module_alpha(module, alpha)
 
@@ -2553,26 +2379,22 @@ func _build_pinned_activities_module(module_key: String, content_width: float) -
 
 
 func _prepare_page_activity_module_copy_card(card: Dictionary, suppress_collection_modules := false) -> Dictionary:
-	if card.is_empty():
-		return card
+	if card.is_empty(): return card
 	if suppress_collection_modules and not (card.get("mat_collection", {}) as Dictionary).is_empty():
 		card["page_copy_suppresses_collection_modules"] = true
 	return card
 
 
 func _build_page_activity_module_copy(module_key: String, content_width: float, page_card_key: String) -> Control:
-	if page_card_key.is_empty():
-		return null
+	if page_card_key.is_empty(): return null
 	if module_key.begins_with("action:"):
 		var action_key := module_key.substr("action:".length())
 		var parts := action_key.split(":", false, 2)
-		if parts.size() < 2:
-			return null
+		if parts.size() < 2: return null
 		var skill_id := str(parts[0])
 		var action_id := str(parts[1])
 		var action: Dictionary = host._action_data(skill_id, action_id)
-		if action.is_empty():
-			return null
+		if action.is_empty(): return null
 		if host._passive_modules_runtime().is_passive_action(action):
 			var passive_card: Dictionary = host._passive_firepit_surface()._build_passive_module_card(skill_id, action, content_width, true)
 			var passive_root := passive_card.get("root") as Control
@@ -2587,7 +2409,7 @@ func _build_page_activity_module_copy(module_key: String, content_width: float, 
 		var card_root := built.get("card_root") as Control
 		var card := _prepare_page_activity_module_copy_card(built.get("card", {}) as Dictionary, page_card_key.begins_with("pinned_page:"))
 		var pop_card := card.get("pop") as Control
-		if pop_card != null and is_instance_valid(pop_card):
+		if is_instance_valid(pop_card):
 			host._skill_swipe_activity_surface()._attach_swipe_preview_activity_button(card, skill_id, action_id, pop_card)
 		var page_entry: Control = card_root
 		if page_card_key.begins_with("queue_page:"):
@@ -2598,16 +2420,15 @@ func _build_page_activity_module_copy(module_key: String, content_width: float, 
 		return page_entry
 	if module_key.begins_with("thieving_heist:"):
 		var heist_id := module_key.substr("thieving_heist:".length())
+		if host.thieving_state.trophy_stolen(heist_id): return null
 		var heist: Dictionary = host.thieving_state.heist_def(heist_id)
-		if heist.is_empty():
-			return null
+		if heist.is_empty(): return null
 		return host._thieving_surface()._build_thieving_heist_card(heist, content_width, false, page_card_key)
 	if module_key.begins_with("fishing_area:"):
 		var area_key := module_key.substr("fishing_area:".length())
 		for raw_area_def in host._fishing_ui_surface().render_area_modules("fishing"):
 			var area_def := raw_area_def as Dictionary
-			if host.fishing_runtime.area_module_key("fishing", area_def) != area_key:
-				continue
+			if host.fishing_runtime.area_module_key("fishing", area_def) != area_key: continue
 			var built: Dictionary = host._fishing_ui_surface()._build_fishing_area_module("fishing", area_def, content_width)
 			var area_card := built.get("area_card", {}) as Dictionary
 			if not area_card.is_empty():
@@ -2619,8 +2440,7 @@ func _build_page_activity_module_copy(module_key: String, content_width: float, 
 
 
 func _page_activity_module_copy_entry(module_root: Control, content_width: float) -> Control:
-	if module_root == null:
-		return null
+	if module_root == null: return null
 	var entry := Control.new()
 	entry.set_meta("detail_stack_entry_wrapper", true)
 	entry.set_meta("page_activity_module_copy_entry", true)
@@ -2630,14 +2450,8 @@ func _page_activity_module_copy_entry(module_root: Control, content_width: float
 	entry.custom_minimum_size = Vector2(content_width, module_height)
 	entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	entry.clip_contents = false
-	module_root.anchor_left = 0.0
-	module_root.anchor_right = 1.0
-	module_root.anchor_top = 0.0
-	module_root.anchor_bottom = 0.0
-	module_root.offset_left = 0.0
-	module_root.offset_right = 0.0
-	module_root.offset_top = 0.0
-	module_root.offset_bottom = module_height
+	module_root.set_anchors_preset(Control.PRESET_TOP_WIDE, true)
+	UiLayout.offsets(module_root, 0.0, 0.0, 0.0, module_height)
 	module_root.custom_minimum_size = Vector2(content_width, module_height)
 	module_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	entry.add_child(module_root)
@@ -2646,32 +2460,14 @@ func _page_activity_module_copy_entry(module_root: Control, content_width: float
 
 func _pinned_page_card_key(module_key: String) -> String:
 	var normalized_key := ModuleUiRuntime.normalize(module_key)
-	if normalized_key.is_empty():
-		return ""
+	if normalized_key.is_empty(): return ""
 	return "pinned_page:%s" % normalized_key
 
 
 func _queue_page_card_key(module_key: String) -> String:
 	var normalized_key := ModuleUiRuntime.normalize(module_key)
-	if normalized_key.is_empty():
-		return ""
+	if normalized_key.is_empty(): return ""
 	return "queue_page:%s" % normalized_key
-
-
-func _remove_registered_card_collapse_zone(card_key: String) -> void:
-	if card_key.is_empty() or not host.action_cards.has(card_key):
-		return
-	var card := host.action_cards.get(card_key, {}) as Dictionary
-	if card.is_empty():
-		return
-	var zones := card.get("module_action_zones", {}) as Dictionary
-	if zones.is_empty():
-		return
-	zones.erase("collapse")
-	if zones.is_empty():
-		card.erase("module_action_zones")
-	else:
-		card["module_action_zones"] = zones
 
 
 func _page_switch_button(skill_id: String, diagonal_side := "", carousel_callback := Callable()) -> Button:
@@ -2692,7 +2488,7 @@ func _page_switch_button(skill_id: String, diagonal_side := "", carousel_callbac
 		button.gui_input.connect(Callable(self, "_on_page_switch_button_gui_input").bind(skill_id, button))
 		button.pressed.connect(Callable(self, "_on_page_switch_button_pressed").bind(skill_id, button))
 	var theme: Color = ThemeStyles.skill_theme_color(skill_id, host.COLOR_BLUE)
-	var activity_surface = host._skill_swipe_activity_surface()
+	var activity_surface = host.activity_card_feedback
 	var pop: Control = activity_surface._install_activity_button_shell(button, theme, host.ACTION_CARD_FACE_RADIUS, host.ACTION_CARD_POP_GUTTER, NAV_BUTTON_DEPTH_OFFSET, diagonal_side)
 	if diagonal_side == "right" or diagonal_side == "left":
 		_add_page_switch_skill_icon(pop, skill_id, diagonal_side)
@@ -2743,7 +2539,7 @@ func _clear_page_switch_input_state(clear_transition := false) -> void:
 	if tree != null:
 		for raw_node in tree.get_nodes_in_group("page_switch_buttons"):
 			var button := raw_node as Button
-			if button != null and is_instance_valid(button):
+			if is_instance_valid(button):
 				_clear_page_switch_button_press_state(button)
 				host.button_press_runtime.force_button_unpressed(button)
 	if clear_transition:
@@ -2764,8 +2560,7 @@ func _recover_stale_page_switch_input_lock() -> void:
 
 
 func _clear_page_switch_button_press_state(button: Button) -> void:
-	if button == null or not is_instance_valid(button):
-		return
+	if not is_instance_valid(button): return
 	if button.has_meta("page_switch_press_active"):
 		button.remove_meta("page_switch_press_active")
 	if button.has_meta("page_switch_press_position"):
@@ -2779,27 +2574,22 @@ func _clear_page_switch_button_press_state(button: Button) -> void:
 
 
 func _suppress_page_switch_pressed_signal(button: Button) -> void:
-	if button == null or not is_instance_valid(button):
-		return
+	if not is_instance_valid(button): return
 	button.set_meta("page_switch_suppress_pressed_signal_until_frame", Engine.get_process_frames() + 2)
 
 
 func _page_switch_pressed_signal_suppressed(button: Button) -> bool:
-	if button == null or not is_instance_valid(button):
-		return false
-	if not button.has_meta("page_switch_suppress_pressed_signal_until_frame"):
-		return false
+	if not is_instance_valid(button): return false
+	if not button.has_meta("page_switch_suppress_pressed_signal_until_frame"): return false
 	var until_frame := int(button.get_meta("page_switch_suppress_pressed_signal_until_frame", 0))
-	if Engine.get_process_frames() <= until_frame:
-		return true
+	if Engine.get_process_frames() <= until_frame: return true
 	button.remove_meta("page_switch_suppress_pressed_signal_until_frame")
 	return false
 
 
 func _active_page_switch_button() -> Button:
 	var tree: SceneTree = host.get_tree()
-	if tree == null:
-		return null
+	if tree == null: return null
 	for raw_node in tree.get_nodes_in_group("page_switch_buttons"):
 		var button := raw_node as Button
 		if (
@@ -2813,17 +2603,14 @@ func _active_page_switch_button() -> Button:
 
 
 func _page_switch_button_belongs_to_current_page(button: Button) -> bool:
-	if button == null or not is_instance_valid(button):
-		return false
+	if not is_instance_valid(button): return false
 	var owner_skill_id := str(button.get_meta("page_switch_owner_skill_id", ""))
 	return owner_skill_id.is_empty() or owner_skill_id == host.selected_skill_id
 
 
 func _on_page_switch_button_gui_input(event: InputEvent, skill_id: String, button: Button) -> void:
-	if button == null or not is_instance_valid(button) or button.disabled:
-		return
-	if not _page_switch_button_belongs_to_current_page(button):
-		return
+	if not is_instance_valid(button) or button.disabled: return
+	if not _page_switch_button_belongs_to_current_page(button): return
 	var event_position: Vector2 = host._input_routing_shell()._passive_button_event_position(event, button)
 	var is_press := false
 	var is_release := false
@@ -2852,8 +2639,7 @@ func _on_page_switch_button_gui_input(event: InputEvent, skill_id: String, butto
 			if event_position.distance_to(press_position) > host.PASSIVE_BUTTON_TAP_RELEASE_SLOP:
 				button.set_meta("page_switch_press_dragged", true)
 		return
-	if not is_release:
-		return
+	if not is_release: return
 	var was_active := bool(button.get_meta("page_switch_press_active", false))
 	var was_dragged := bool(button.get_meta("page_switch_press_dragged", false))
 	var press_position: Vector2 = host._app_lifecycle_runtime().meta_vector2(button, "page_switch_press_position", event_position)
@@ -2882,14 +2668,10 @@ func _on_page_switch_button_gui_input(event: InputEvent, skill_id: String, butto
 
 
 func _on_page_switch_button_pressed(skill_id: String, button: Button) -> void:
-	if button == null or not is_instance_valid(button) or button.disabled:
-		return
-	if host.current_screen != "skill":
-		return
-	if not _page_switch_button_belongs_to_current_page(button):
-		return
-	if _page_switch_pressed_signal_suppressed(button):
-		return
+	if not is_instance_valid(button) or button.disabled: return
+	if host.current_screen != "skill": return
+	if not _page_switch_button_belongs_to_current_page(button): return
+	if _page_switch_pressed_signal_suppressed(button): return
 	host.button_press_runtime.force_button_unpressed(button)
 
 
@@ -2898,10 +2680,8 @@ func _page_switch_input_locked() -> bool:
 
 
 func _hold_page_switch_transition_button(button: Button, target_skill_id: String) -> void:
-	if button == null or not is_instance_valid(button):
-		return
-	if page_switch_transition_button_id != 0:
-		return
+	if not is_instance_valid(button): return
+	if page_switch_transition_button_id != 0: return
 	page_switch_transition_button_id = button.get_instance_id()
 	page_switch_transition_target_skill_id = target_skill_id
 	button.set_meta("page_switch_transition_hold", true)
@@ -2911,11 +2691,9 @@ func _release_page_switch_transition_button() -> void:
 	var button_id := page_switch_transition_button_id
 	page_switch_transition_button_id = 0
 	page_switch_transition_target_skill_id = ""
-	if button_id == 0:
-		return
+	if button_id == 0: return
 	var button: Button = host._app_lifecycle_runtime().valid_button_ref(instance_from_id(button_id))
-	if button == null:
-		return
+	if button == null: return
 	if button.has_meta("page_switch_transition_hold"):
 		button.remove_meta("page_switch_transition_hold")
 	if button.has_meta("activity_button_hold_nav_press"):
@@ -2924,37 +2702,31 @@ func _release_page_switch_transition_button() -> void:
 		button.remove_meta("activity_button_hold_nav_target_active")
 	_clear_page_switch_button_press_state(button)
 	host.button_press_runtime.force_button_unpressed(button)
-	host._skill_swipe_activity_surface()._release_activity_button_shell_bound(button_id, true)
+	host.activity_card_feedback._release_activity_button_shell_bound(button_id, true)
 
 
 func _press_page_switch_button_shell(button: Button) -> void:
-	if button == null or not is_instance_valid(button):
-		return
+	if not is_instance_valid(button): return
 	var button_id := button.get_instance_id()
-	if host._skill_swipe_activity_surface().has_depressed_activity_shell_button(button_id):
+	if host.activity_card_feedback.has_depressed_activity_shell_button(button_id):
 		return
-	host._skill_swipe_activity_surface()._press_activity_button_shell_bound(button_id)
+	host.activity_card_feedback._press_activity_button_shell_bound(button_id)
 
 
 func _page_switch_button_shell_release_preserved(button: Button) -> bool:
-	if button == null or not is_instance_valid(button):
-		return false
-	if not button.is_in_group("page_switch_buttons"):
-		return false
-	if bool(button.get_meta("page_switch_transition_hold", false)):
-		return true
-	if bool(button.get_meta("page_switch_press_active", false)):
-		return true
+	if not is_instance_valid(button): return false
+	if not button.is_in_group("page_switch_buttons"): return false
+	if bool(button.get_meta("page_switch_transition_hold", false)): return true
+	if bool(button.get_meta("page_switch_press_active", false)): return true
 	return page_switch_transition_button_id == button.get_instance_id()
 
 
 func _release_page_switch_button_shell(button: Button) -> void:
-	if button == null or not is_instance_valid(button):
-		return
+	if not is_instance_valid(button): return
 	var button_id := button.get_instance_id()
-	if not host._skill_swipe_activity_surface().has_depressed_activity_shell_button(button_id):
+	if not host.activity_card_feedback.has_depressed_activity_shell_button(button_id):
 		return
-	host._skill_swipe_activity_surface()._release_activity_button_shell_bound(button_id)
+	host.activity_card_feedback._release_activity_button_shell_bound(button_id)
 
 
 func _add_page_switch_skill_icon(parent: Control, skill_id: String, diagonal_side: String) -> void:
@@ -3052,8 +2824,7 @@ func _page_switch_skill_symbol_focus_offset(skill_id: String, diagonal_side: Str
 
 
 func _queue_page_switch_transition(kind: String, cover_id: int, payload := {}) -> void:
-	if cover_id == 0:
-		return
+	if cover_id == 0: return
 	page_switch_pending_transition = {
 		"kind": kind,
 		"cover_id": cover_id,
@@ -3064,25 +2835,20 @@ func _queue_page_switch_transition(kind: String, cover_id: int, payload := {}) -
 
 func _process_page_switch_pending_transition() -> void:
 	if page_switch_release_when_render_idle:
-		if screen_render_in_progress or not pending_screen_render_request.is_empty():
-			return
+		if screen_render_in_progress or not pending_screen_render_request.is_empty(): return
 		page_switch_release_when_render_idle = false
 		_fade_clear_page_switch_scroll_cover()
 		return
-	if page_switch_pending_transition.is_empty():
-		return
+	if page_switch_pending_transition.is_empty(): return
 	var cover_id := int(page_switch_pending_transition.get("cover_id", 0))
 	if not _page_switch_cover_id_active(cover_id):
 		_clear_page_switch_render_cover_transition_state()
 		_release_page_switch_transition_button()
 		return
 	var cover: Control = _active_page_switch_cover_ref(cover_id)
-	if cover == null or not cover.visible:
-		return
-	if cover.modulate.a < 0.98:
-		return
-	if screen_render_in_progress or not pending_screen_render_request.is_empty():
-		return
+	if cover == null or not cover.visible: return
+	if cover.modulate.a < 0.98: return
+	if screen_render_in_progress or not pending_screen_render_request.is_empty(): return
 	_force_page_switch_scroll_cover_opaque(cover_id)
 	var transition := page_switch_pending_transition
 	page_switch_pending_transition = {}
@@ -3181,7 +2947,7 @@ func _render_skill_menu_page() -> void:
 	var stack := VBoxContainer.new()
 	stack.custom_minimum_size.x = _skill_menu_active_drawer_content_width()
 	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stack.add_theme_constant_override("separation", 26)
+	stack.add_theme_constant_override("separation", 15)
 	host.content_scroll.add_child(stack)
 	_render_skill_menu(stack)
 
@@ -3189,28 +2955,16 @@ func _render_skill_menu_page() -> void:
 func _render_skill_menu_shelf() -> void:
 	var shelf := ColorRect.new()
 	shelf.color = host._theme_paper_color()
-	shelf.anchor_left = 0.0
-	shelf.anchor_right = 1.0
-	shelf.anchor_top = 0.0
-	shelf.anchor_bottom = 0.0
-	shelf.offset_left = 0.0
-	shelf.offset_right = 0.0
-	shelf.offset_top = 0.0
-	shelf.offset_bottom = SKILL_MENU_SHELF_HEIGHT
+	shelf.set_anchors_preset(Control.PRESET_TOP_WIDE, true)
+	UiLayout.offsets(shelf, 0.0, 0.0, 0.0, SKILL_MENU_SHELF_HEIGHT)
 	shelf.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shelf.z_index = 420
 	host.skills_content.add_child(shelf)
 
 	var total_level_header := MarginContainer.new()
-	total_level_header.anchor_left = 0.0
-	total_level_header.anchor_right = 1.0
-	total_level_header.anchor_top = 0.0
-	total_level_header.anchor_bottom = 0.0
-	total_level_header.offset_left = 0.0
-	total_level_header.offset_right = 0.0
-	total_level_header.offset_top = 0.0
-	total_level_header.offset_bottom = SKILL_MENU_SHELF_HEIGHT
-	total_level_header.add_theme_constant_override("margin_top", 75)
+	total_level_header.set_anchors_preset(Control.PRESET_TOP_WIDE, true)
+	UiLayout.offsets(total_level_header, 0.0, 0.0, 0.0, SKILL_MENU_SHELF_HEIGHT)
+	total_level_header.add_theme_constant_override("margin_top", 55)
 	total_level_header.add_theme_constant_override("margin_bottom", 6)
 	total_level_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	total_level_header.z_index = 430
@@ -3242,38 +2996,32 @@ func _render_skill_menu(stack: VBoxContainer) -> void:
 
 		var button := Button.new()
 		button.text = ""
-		button.anchor_left = 0.0
-		button.anchor_right = 1.0
-		button.anchor_top = 0.0
-		button.anchor_bottom = 1.0
-		button.offset_left = 0.0
-		button.offset_right = 0.0
-		button.offset_top = 0.0
-		button.offset_bottom = 0.0
+		button.set_anchors_preset(Control.PRESET_FULL_RECT, true)
+		UiLayout.offsets(button, 40.0, 0.0, -40.0, 0.0)
 		button.focus_mode = Control.FOCUS_NONE
 		button.set_meta("depress_release_no_overshoot", true)
 		button.set_meta("skill_menu_card_skill_id", skill_id)
+		button.accessibility_name = SkillState.skill_name(host.skill_defs, skill_id)
 		var card_fill: Color = ThemeStyles.skill_paper_button_color(skill_id, host.dark_mode_enabled, SKILL_MENU_LIGHT_PASTEL_MIX, SKILL_MENU_DARK_THEME_DARKEN, host.COLOR_DARK_PANEL, SKILL_MENU_DARK_PANEL_MIX, host.COLOR_BLUE)
-		button.add_theme_stylebox_override("normal", _skill_menu_band_style(card_fill))
-		button.add_theme_stylebox_override("hover", _skill_menu_band_style(card_fill))
-		button.add_theme_stylebox_override("pressed", _skill_menu_band_style(card_fill.darkened(0.08), true))
+		for state in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+			button.add_theme_stylebox_override(state, host.empty_style_cache)
 		host.button_press_runtime.attach_button_depress_animation(button, 0.982)
 		button.pressed.connect(_on_skill_menu_card_pressed.bind(skill_id))
 		card_slot.add_child(button)
+		var panel_chrome := SkillMenuPanelChrome.new(card_fill, theme_color)
+		panel_chrome.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		button.add_child(panel_chrome)
 		
 		var margin := MarginContainer.new()
 		margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-		margin.add_theme_constant_override("margin_left", 36)
-		margin.add_theme_constant_override("margin_right", 36)
-		margin.add_theme_constant_override("margin_top", 17)
-		margin.add_theme_constant_override("margin_bottom", 36)
+		UiLayout.padding(margin, 28, SkillMenuPanelChrome.FACE_TOP, 28, SkillMenuPanelChrome.FACE_BOTTOM)
 		margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		margin.z_index = 20
 		button.add_child(margin)
 		
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_theme_constant_override("separation", 8)
+		row.add_theme_constant_override("separation", 31)
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		margin.add_child(row)
 		row.add_child(SkillIconBadge.menu_icon_badge(host, skill_id, theme_color))
@@ -3281,28 +3029,21 @@ func _render_skill_menu(stack: VBoxContainer) -> void:
 		copy.custom_minimum_size.x = SKILL_MENU_COPY_WIDTH
 		copy.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		copy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		copy.add_theme_constant_override("separation", 15)
+		copy.add_theme_constant_override("separation", 4)
 		copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(copy)
-		var title: Label = host._label("", 66, host.COLOR_INK, HORIZONTAL_ALIGNMENT_LEFT)
+		var title: Label = host._label("", 64, host.COLOR_INK, HORIZONTAL_ALIGNMENT_LEFT)
 		copy.add_child(title)
 		var meta: Label = host._label("", 48, host.COLOR_INK, HORIZONTAL_ALIGNMENT_LEFT)
 		copy.add_child(meta)
 		var xp_bar: Control = ThemeStyles.progress_bar(theme_color, 31)
 		ThemeStyles.apply_xp_progress_bar_theme(xp_bar, theme_color, host.COLOR_INK)
-		xp_bar.custom_minimum_size.x = 380
+		xp_bar.border_width = 5.0
+		xp_bar.custom_minimum_size.x = SKILL_MENU_COPY_WIDTH
 		xp_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		copy.add_child(xp_bar)
 		var side_gauge: Control = _build_skill_menu_side_gauge(skill_id, theme_color)
 		row.add_child(side_gauge)
-		var panel_chrome := SkillMenuPanelChrome.new()
-		panel_chrome.set_anchors_preset(Control.PRESET_FULL_RECT)
-		panel_chrome.radius = 0.0
-		panel_chrome.z_index = 30
-		panel_chrome.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		button.add_child(panel_chrome)
-		button.add_child(_skill_menu_band_edge_feather(true))
-		button.add_child(_skill_menu_band_edge_feather(false))
 		host.skill_cards[skill_id] = {
 			"button": button,
 			"title": title,
@@ -3341,12 +3082,12 @@ func _on_skill_menu_card_pressed(skill_id: String) -> void:
 func _build_skill_menu_side_gauge(skill_id: String, theme_color: Color) -> Control:
 	if host._fishing_rework_active_for_skill(skill_id):
 		var fish_gauge := FishCircle.new()
-		fish_gauge.custom_minimum_size = Vector2(270, 270)
+		fish_gauge.custom_minimum_size = SKILL_MENU_GAUGE_SIZE
 		fish_gauge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		fish_gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		return fish_gauge
 	var stamina_gauge := RegenCircle.new()
-	stamina_gauge.custom_minimum_size = Vector2(270, 270)
+	stamina_gauge.custom_minimum_size = SKILL_MENU_GAUGE_SIZE
 	stamina_gauge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	stamina_gauge.mouse_filter = Control.MOUSE_FILTER_STOP
 	stamina_gauge.set_dark_mode(host.dark_mode_enabled)
@@ -3357,10 +3098,8 @@ func _build_skill_menu_side_gauge(skill_id: String, theme_color: Color) -> Contr
 
 func _normalize_skill_menu_card_button(card: Dictionary) -> void:
 	var button := card.get("button") as BaseButton
-	if button == null or not is_instance_valid(button):
-		return
-	if button.scale.x <= 1.0001 and button.scale.y <= 1.0001:
-		return
+	if not is_instance_valid(button): return
+	if button.scale.x <= 1.0001 and button.scale.y <= 1.0001: return
 	host.button_press_runtime.kill_button_depress_tween(button)
 	button.scale = Vector2.ONE
 	button.pivot_offset = button.size * 0.5
@@ -3370,7 +3109,7 @@ func _sync_skill_menu_page(delta: float, instant: bool, static_refresh: bool) ->
 	if is_instance_valid(skill_menu_total_label):
 		host._app_lifecycle_runtime().set_label_text_if_changed(skill_menu_total_label, "Total Lv %s" % SkillState.global_level(host.skills))
 		var total_header := skill_menu_total_label.get_parent().get_parent() as MarginContainer
-		total_header.add_theme_constant_override("margin_top", 110 if host.queue_selection_mode else 75)
+		total_header.add_theme_constant_override("margin_top", 95 if host.queue_selection_mode else 55)
 	host._skill_detail_surface()._update_skill_detail_shadow(delta, instant)
 	for skill_id in host.skill_cards.keys():
 		var skill_id_text := str(skill_id)
@@ -3388,12 +3127,12 @@ func _sync_skill_menu_page(delta: float, instant: bool, static_refresh: bool) ->
 
 func _update_skill_menu_card(card: Dictionary, skill_id: String, delta: float, instant: bool) -> void:
 	var button := card.get("button") as Button
-	if button != null and is_instance_valid(button):
+	if is_instance_valid(button):
 		host._app_lifecycle_runtime().set_base_button_disabled_if_changed(button, false)
 		host._app_lifecycle_runtime().set_canvas_item_modulate_if_changed(button, Color.WHITE)
 	var activity_running := false
 	var activity_progress := card.get("activity") as ActivityProgressRail
-	if activity_progress != null and is_instance_valid(activity_progress):
+	if is_instance_valid(activity_progress):
 		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(activity_progress, activity_running)
 	if host._fishing_rework_active_for_skill(skill_id):
 		var fish_gauge := card.get("fish") as FishCircle
@@ -3410,14 +3149,12 @@ func _skill_menu_bottom_scroll_pad() -> float:
 
 
 func _skill_menu_active_drawer_card_key(skill_id: String, action_id: String) -> String:
-	if skill_id.is_empty() or action_id.is_empty():
-		return ""
+	if skill_id.is_empty() or action_id.is_empty(): return ""
 	return "skill_menu_active:%s:%s" % [skill_id, action_id]
 
 
 func _skill_menu_active_drawer_module_key(skill_id: String, action_id: String, fishing_area_def: Dictionary) -> String:
-	if skill_id.is_empty() or action_id.is_empty():
-		return ""
+	if skill_id.is_empty() or action_id.is_empty(): return ""
 	if not fishing_area_def.is_empty():
 		return ModuleUiRuntime.fishing_area(host.fishing_runtime.area_module_key(skill_id, fishing_area_def))
 	return ModuleUiRuntime.action_for_record(skill_id, host._action_data(skill_id, action_id), host.FISHING_ACTION_ID_ALIASES)
@@ -3446,7 +3183,7 @@ func _clear_skill_menu_active_drawer(drawer: Dictionary) -> void:
 	if not card_key.is_empty():
 		host._skill_detail_surface()._discard_action_card_key(card_key)
 	var slot := drawer.get("slot") as Control
-	if slot != null and is_instance_valid(slot):
+	if is_instance_valid(slot):
 		for child in slot.get_children():
 			child.queue_free()
 		slot.custom_minimum_size = Vector2(0, 0)
@@ -3454,18 +3191,15 @@ func _clear_skill_menu_active_drawer(drawer: Dictionary) -> void:
 	drawer["module_key"] = ""
 	drawer["card_key"] = ""
 	drawer["card_keys"] = []
-	drawer["collapsed"] = false
 	drawer["action_id"] = ""
 	drawer["fishing_plan_stamp"] = 0
 
 
 func _sync_skill_menu_active_drawer(skill_id: String, instant := false) -> void:
-	if skill_id.is_empty() or not skill_menu_active_drawers.has(skill_id):
-		return
+	if skill_id.is_empty() or not skill_menu_active_drawers.has(skill_id): return
 	var drawer := skill_menu_active_drawers.get(skill_id, {}) as Dictionary
 	var slot := drawer.get("slot", null) as Control
-	if slot == null or not is_instance_valid(slot):
-		return
+	if not is_instance_valid(slot): return
 	var action_id: String = host.running_action_id if host.running_skill_id == skill_id else ""
 	if action_id.is_empty():
 		_clear_skill_menu_active_drawer(drawer)
@@ -3482,7 +3216,6 @@ func _sync_skill_menu_active_drawer(skill_id: String, instant := false) -> void:
 		and not shown_module_key.is_empty()
 		and str(drawer.get("action_id", "")) == action_id
 		and int(drawer.get("fishing_plan_stamp", 0)) == fishing_plan_stamp
-		and bool(drawer.get("collapsed", false)) == host._skill_detail_surface()._module_ui_is_collapsed(shown_module_key)
 		and slot.get_child_count() > 0
 	):
 		return
@@ -3490,14 +3223,12 @@ func _sync_skill_menu_active_drawer(skill_id: String, instant := false) -> void:
 	if fishing_rework:
 		active_fishing_area_def = host._fishing_ui_surface().render_area_module_for_action(skill_id, action_id)
 	var module_key := _skill_menu_active_drawer_module_key(skill_id, action_id, active_fishing_area_def)
-	var collapsed: bool = host._skill_detail_surface()._module_ui_is_collapsed(module_key)
 	var card_key := _skill_menu_active_drawer_card_key(skill_id, action_id)
 	if not active_fishing_area_def.is_empty():
 		card_key = host.fishing_runtime.area_module_key(skill_id, active_fishing_area_def)
 	if (
 		shown_module_key == module_key
 		and str(drawer.get("card_key", "")) == card_key
-		and bool(drawer.get("collapsed", false)) == collapsed
 		and slot.get_child_count() > 0
 	):
 		drawer["action_id"] = action_id
@@ -3551,17 +3282,13 @@ func _sync_skill_menu_active_drawer(skill_id: String, instant := false) -> void:
 		host._skill_detail_surface()._detail_lazy_finalize_action_card(card, skill_id, action, action_id)
 		registered_card_key = card_key
 		registered_card_keys.append(card_key)
-	if module_root == null:
-		return
-	module_root = host._skill_detail_surface()._apply_collapsed_module_squeeze(module_root, module_key, collapsed)
+	if module_root == null: return
+	host._skill_detail_surface()._prepare_module_root(module_root, module_key)
 	var module_height := maxf(1.0, module_root.custom_minimum_size.y)
 	slot.custom_minimum_size = Vector2(slot_width, module_height + SKILL_MENU_ACTIVE_DRAWER_TOP_PAD + SKILL_MENU_ACTIVE_DRAWER_BOTTOM_PAD)
 	slot.visible = true
 	var module_left := maxf(0.0, (slot_width - content_width) * 0.5)
-	module_root.anchor_left = 0.0
-	module_root.anchor_right = 0.0
-	module_root.anchor_top = 0.0
-	module_root.anchor_bottom = 0.0
+	module_root.set_anchors_preset(Control.PRESET_TOP_LEFT, true)
 	module_root.offset_left = module_left
 	module_root.offset_right = module_left + content_width
 	module_root.offset_top = SKILL_MENU_ACTIVE_DRAWER_TOP_PAD
@@ -3571,7 +3298,6 @@ func _sync_skill_menu_active_drawer(skill_id: String, instant := false) -> void:
 	drawer["module_key"] = module_key
 	drawer["card_key"] = registered_card_key
 	drawer["card_keys"] = registered_card_keys
-	drawer["collapsed"] = collapsed
 	drawer["action_id"] = action_id
 	drawer["fishing_plan_stamp"] = fishing_plan_stamp
 
@@ -3587,6 +3313,7 @@ func _render_pinned_activities_page() -> void:
 	var page := VBoxContainer.new()
 	page.name = "PinnedActivitiesPage"
 	page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	page.offset_bottom = -_skills_content_bottom_inset_for_screen()
 	page.custom_minimum_size.x = content_width
 	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	page.add_theme_constant_override("separation", 0)
@@ -3608,15 +3335,8 @@ func _render_pinned_activities_page() -> void:
 	actions_clip.clip_contents = true
 	page.add_child(actions_clip)
 
-	host.content_scroll = MobileScrollContainer.new()
+	host.content_scroll = host._input_routing_shell().activity_scroll()
 	host.content_scroll.name = "PinnedActivitiesActionsScroll"
-	host.content_scroll.clip_contents = true
-	host.content_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	host.content_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host.content_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	host.content_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	host.content_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	host.content_scroll.set_pull_resistance_enabled(true)
 	host.content_scroll.gui_input.connect(_on_pinned_activities_action_scroll_input)
 	actions_clip.add_child(host.content_scroll)
 
@@ -3628,10 +3348,14 @@ func _render_pinned_activities_page() -> void:
 
 	var shelf_clearance := Control.new()
 	shelf_clearance.name = "PinnedActivitiesShelfClearance"
-	shelf_clearance.custom_minimum_size = Vector2(content_width, host.SKILL_DETAIL_ACTIONS_TOP_SPACER_HEIGHT)
+	# Reserve the part of the first pin that sits above its card.
+	var pin_top := ModuleUiRuntime.MODULE_PIN_BADGE_CLIP_ORIGIN.y + ModuleUiRuntime.MODULE_PIN_BADGE_SETTLED_POSITION.y
+	shelf_clearance.custom_minimum_size = Vector2(content_width, host.SKILL_DETAIL_ACTIONS_TOP_SPACER_HEIGHT - pin_top)
 	shelf_clearance.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_child(shelf_clearance)
-	stack.add_child(_build_pinned_activities_shelf_content(content_width))
+	var shelf_content := _build_pinned_activities_shelf_content(content_width)
+	shelf_clearance.visible = shelf_content.name == "PinnedActivitiesShelf"
+	stack.add_child(shelf_content)
 	var bottom_spacer := Control.new()
 	bottom_spacer.custom_minimum_size = Vector2(0, _skills_content_bottom_inset_for_screen() + 52.0)
 	bottom_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3645,23 +3369,19 @@ func _refresh_pinned_activities_shelf_after_pin_change() -> void:
 	var existing_shelf: Control = host._skill_detail_surface()._find_named_control_descendant(host.content_scroll, "PinnedActivitiesShelf")
 	var existing_empty: Control = host._skill_detail_surface()._find_named_control_descendant(host.content_scroll, "PinnedActivitiesEmptyState")
 	var anchor: Control = existing_shelf if existing_shelf != null else existing_empty
-	if anchor == null:
-		return
+	if anchor == null: return
 	var stack := anchor.get_parent() as VBoxContainer
-	if stack == null or not is_instance_valid(stack):
-		return
+	if not is_instance_valid(stack): return
 	var insert_index: int = anchor.get_index()
 	var previous_scroll := int(round(host.content_scroll.scroll_vertical))
 	var old_keys: Array[String] = []
 	for child in stack.get_children():
 		var child_control := child as Control
-		if child_control == null:
-			continue
+		if child_control == null: continue
 		if child_control.name == "PinnedActivitiesShelf":
 			for raw_module in child_control.get_children():
 				var module_control := raw_module as Control
-				if module_control == null:
-					continue
+				if module_control == null: continue
 				var module_key := ModuleUiRuntime.normalize(module_control.get_meta("module_ui_key", ""))
 				if not module_key.is_empty():
 					old_keys.append(module_key)
@@ -3671,9 +3391,11 @@ func _refresh_pinned_activities_shelf_after_pin_change() -> void:
 			stack.remove_child(child_control)
 			child_control.queue_free()
 	for old_key in old_keys:
-		host.action_cards.erase(_pinned_page_card_key(old_key))
+		host._skill_detail_surface()._discard_action_card_key(_pinned_page_card_key(old_key))
 	var content_width: float = host._skill_content_width()
 	var replacement := _build_pinned_activities_shelf_content(content_width)
+	var clearance := stack.get_node_or_null("PinnedActivitiesShelfClearance") as Control
+	if clearance != null: clearance.visible = replacement.name == "PinnedActivitiesShelf"
 	stack.add_child(replacement)
 	stack.move_child(replacement, clampi(insert_index, 0, maxi(0, stack.get_child_count() - 1)))
 	host.content_scroll.scroll_vertical = previous_scroll
@@ -3690,16 +3412,11 @@ func _build_pinned_activities_shelf_content(content_width: float) -> Control:
 	shelf.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for raw_key in host.module_ui_runtime.pinned_order:
 		var module_key := ModuleUiRuntime.normalize(raw_key)
-		if module_key.is_empty():
-			continue
+		if module_key.is_empty(): continue
 		var module_root := _build_pinned_activities_module(module_key, content_width)
-		if module_root == null:
-			continue
+		if module_root == null: continue
 		module_root.set_meta("module_ui_pinned_page_copy", true)
-		module_root.set_meta("module_ui_force_expanded", true)
 		module_root.set_meta("module_ui_key", module_key)
-		host._skill_detail_surface()._remove_module_collapse_zones(module_root)
-		_remove_registered_card_collapse_zone(_pinned_page_card_key(module_key))
 		shelf.add_child(module_root)
 	if shelf.get_child_count() <= 0:
 		shelf.queue_free()
@@ -3708,11 +3425,9 @@ func _build_pinned_activities_shelf_content(content_width: float) -> Control:
 
 
 func _on_pinned_activities_action_scroll_input(event: InputEvent) -> void:
-	if host.current_screen != "pinned" and host.current_screen != "queue":
-		return
+	if host.current_screen != "pinned" and host.current_screen != "queue": return
 	var routed_event := _pinned_activities_globalized_scroll_event(event)
-	if routed_event == null:
-		return
+	if routed_event == null: return
 	if host._input_routing_shell()._event_points_inside_bottom_interactive_ui(routed_event):
 		return
 	if host._input_routing_shell()._route_action_card_release(routed_event):
@@ -3736,8 +3451,7 @@ func _on_pinned_activities_action_scroll_input(event: InputEvent) -> void:
 
 
 func _pinned_activities_globalized_scroll_event(event: InputEvent) -> InputEvent:
-	if host.content_scroll == null or not is_instance_valid(host.content_scroll):
-		return null
+	if host.content_scroll == null or not is_instance_valid(host.content_scroll): return null
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
 		var global_position: Vector2 = host._input_routing_shell()._global_event_position(mouse_event.position, mouse_event.global_position, host.content_scroll)
@@ -3793,10 +3507,7 @@ func _pinned_activities_empty_state(content_width: float) -> Control:
 	)
 	label.name = "PinnedActivitiesEmptyStateLabel"
 	label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	label.offset_left = 24
-	label.offset_right = -24
-	label.offset_top = 0
-	label.offset_bottom = 0
+	UiLayout.offsets(label, 24, 0, -24, 0)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_color_override("font_outline_color", Color.WHITE)
@@ -3808,8 +3519,7 @@ func _pinned_activities_empty_state(content_width: float) -> Control:
 
 
 func _add_pinned_activities_empty_decor_pins(empty: Control, content_width: float) -> void:
-	if empty == null or not is_instance_valid(empty):
-		return
+	if not is_instance_valid(empty): return
 	var empty_height := maxf(1.0, empty.custom_minimum_size.y)
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
@@ -3837,10 +3547,7 @@ func _add_pinned_activities_empty_decor_pins(empty: Control, content_width: floa
 		occupied_rects.append(Rect2(badge_position, Vector2(ModuleUiRuntime.MODULE_PIN_BADGE_SIZE.x, badge_visible_height)).grow(9.0))
 		var decor_host := Control.new()
 		decor_host.name = "PinnedActivitiesEmptyDecorPin_%s" % index
-		decor_host.anchor_left = 0.0
-		decor_host.anchor_right = 0.0
-		decor_host.anchor_top = 0.0
-		decor_host.anchor_bottom = 0.0
+		decor_host.set_anchors_preset(Control.PRESET_TOP_LEFT, true)
 		decor_host.position = Vector2(badge_left, badge_top) - badge_top_left_offset
 		decor_host.size = ModuleUiRuntime.MODULE_PIN_BADGE_CLIP_SIZE
 		decor_host.custom_minimum_size = ModuleUiRuntime.MODULE_PIN_BADGE_CLIP_SIZE
@@ -3849,14 +3556,10 @@ func _add_pinned_activities_empty_decor_pins(empty: Control, content_width: floa
 		decor_host.z_index = 4 + index
 		empty.add_child(decor_host)
 		var badge := _create_pinned_activities_empty_decor_pin_badge(decor_host, index)
-		if badge == null:
-			continue
+		if badge == null: continue
 		var hit_zone := Control.new()
 		hit_zone.name = "PinnedActivitiesEmptyDecorPinHit_%s" % index
-		hit_zone.anchor_left = 0.0
-		hit_zone.anchor_right = 0.0
-		hit_zone.anchor_top = 0.0
-		hit_zone.anchor_bottom = 0.0
+		hit_zone.set_anchors_preset(Control.PRESET_TOP_LEFT, true)
 		hit_zone.position = decor_host.position + badge_top_left_offset + ModuleUiRuntime.MODULE_PIN_BADGE_HIT_MIN
 		hit_zone.size = hit_zone_size
 		hit_zone.custom_minimum_size = hit_zone_size
@@ -3896,15 +3599,13 @@ func _pinned_activities_empty_decor_pin_position(
 			rng.randf_range(band_min_y, band_max_y)
 		)
 		var candidate_rect := Rect2(candidate, Vector2(pin_width, pin_height))
-		if candidate_rect.intersects(label_clear_rect):
-			continue
+		if candidate_rect.intersects(label_clear_rect): continue
 		var overlaps := false
 		for occupied_rect in occupied_rects:
 			if candidate_rect.intersects(occupied_rect):
 				overlaps = true
 				break
-		if not overlaps:
-			return candidate
+		if not overlaps: return candidate
 	return Vector2(
 		rng.randf_range(min_x, max_x),
 		rng.randf_range(min_y, max_y)
@@ -3912,11 +3613,9 @@ func _pinned_activities_empty_decor_pin_position(
 
 
 func _create_pinned_activities_empty_decor_pin_badge(decor_host: Control, index: int) -> TextureButton:
-	if decor_host == null or not is_instance_valid(decor_host):
-		return null
+	if not is_instance_valid(decor_host): return null
 	var badge: TextureButton = host._skill_detail_surface()._ensure_module_pin_badge(decor_host, "")
-	if badge == null:
-		return null
+	if badge == null: return null
 	badge.name = "PinnedActivitiesEmptyDecorPinBadge_%s" % index
 	if badge.is_in_group("module_pin_badges"):
 		badge.remove_from_group("module_pin_badges")
@@ -3944,20 +3643,17 @@ func _create_pinned_activities_empty_decor_pin_badge(decor_host: Control, index:
 func _on_pinned_activities_empty_decor_pin_gui_input(event: InputEvent, decor_host_id: int, badge_id: int, hit_zone_id: int) -> void:
 	var mouse_event := event as InputEventMouseButton
 	if mouse_event != null:
-		if mouse_event.button_index != MOUSE_BUTTON_LEFT or not mouse_event.pressed:
-			return
+		if mouse_event.button_index != MOUSE_BUTTON_LEFT or not mouse_event.pressed: return
 	else:
 		var touch_event := event as InputEventScreenTouch
-		if touch_event == null or not touch_event.pressed:
-			return
+		if touch_event == null or not touch_event.pressed: return
 	var hit_zone: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(hit_zone_id))
 	if hit_zone != null:
 		hit_zone.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hit_zone.accept_event()
 	var decor_host: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(decor_host_id))
 	var badge: TextureButton = host._app_lifecycle_runtime().valid_texture_button_ref(instance_from_id(badge_id))
-	if decor_host == null or badge == null:
-		return
+	if decor_host == null or badge == null: return
 	_play_pinned_activities_empty_decor_pin_exit_animation(badge, decor_host, hit_zone_id)
 
 
@@ -4043,16 +3739,10 @@ func _activity_queue_active_shelf(content_width: float) -> Control:
 	return header
 
 func _activity_queue_static_title() -> Label:
-	var title: Label = host._label_on_light_panel("Activity Queue", 60, host.COLOR_INK, HORIZONTAL_ALIGNMENT_CENTER)
+	var title: Label = host._label("Activity Queue", 60, host.COLOR_INK, HORIZONTAL_ALIGNMENT_CENTER)
 	title.name = "ActivityQueueTitle"
-	title.anchor_left = 0.0
-	title.anchor_right = 1.0
-	title.anchor_top = 0.0
-	title.anchor_bottom = 0.0
-	title.offset_left = 0.0
-	title.offset_right = 0.0
-	title.offset_top = 10.0
-	title.offset_bottom = 90.0
+	title.set_anchors_preset(Control.PRESET_TOP_WIDE, true)
+	UiLayout.offsets(title, 0.0, 10.0, 0.0, 90.0)
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title.z_index = 50
@@ -4094,13 +3784,12 @@ func _pinned_active_shelf_target_height(skill_id: String) -> float:
 	return _pinned_active_shelf_expanded_height()
 
 func _pinned_active_shelf_shadow_top_y() -> float:
-	if pinned_active_shelf_header != null and is_instance_valid(pinned_active_shelf_header):
+	if is_instance_valid(pinned_active_shelf_header):
 		return maxf(1.0, pinned_active_shelf_header.custom_minimum_size.y + host.SKILL_DETAIL_ACTIONS_DIVIDER_HEIGHT)
 	return _pinned_active_shelf_target_height(_pinned_active_shelf_skill_id()) + host.SKILL_DETAIL_ACTIONS_DIVIDER_HEIGHT
 
 func _add_pinned_active_shelf_shadow_overlay() -> void:
-	if host.skills_content == null:
-		return
+	if host.skills_content == null: return
 	host._skill_detail_surface().detail_shelf_shadow_alpha = host._skill_detail_surface()._skill_detail_shadow_target_alpha()
 	host._skill_detail_surface().detail_shelf_shadow_overlay = host._skill_detail_surface()._add_skill_detail_shadow_overlay_to(host.skills_content, _pinned_active_shelf_shadow_top_y(), host._skill_detail_surface().detail_shelf_shadow_alpha)
 
@@ -4113,14 +3802,8 @@ func _add_pinned_active_shelf_background(parent: Control, skill_id: String, cont
 func _pinned_activities_static_title() -> Label:
 	var title: Label = host._label("Pinned Activities", 60, host.COLOR_INK, HORIZONTAL_ALIGNMENT_CENTER)
 	title.name = "PinnedActivitiesTitle"
-	title.anchor_left = 0.0
-	title.anchor_right = 1.0
-	title.anchor_top = 0.0
-	title.anchor_bottom = 0.0
-	title.offset_left = 0.0
-	title.offset_right = 0.0
-	title.offset_top = 10.0
-	title.offset_bottom = 90.0
+	title.set_anchors_preset(Control.PRESET_TOP_WIDE, true)
+	UiLayout.offsets(title, 0.0, 10.0, 0.0, 90.0)
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title.z_index = 50
@@ -4132,15 +3815,13 @@ func _pinned_active_shelf_skill_id() -> String:
 	return _pinned_active_shelf_jailed_skill_id()
 
 func _pinned_active_shelf_jailed_skill_id() -> String:
-	if host.thieving_state.action_jails.is_empty():
-		return ""
+	if host.thieving_state.action_jails.is_empty(): return ""
 	for raw_action_id in host.thieving_state.action_jails.keys():
 		var action_id := str(raw_action_id)
 		if action_id.is_empty() or host._thieving_surface()._thieving_action_jail_remaining(action_id) <= 0:
 			continue
 		var state := host.thieving_state.action_jails.get(action_id, {}) as Dictionary
-		if not bool(state.get("resume_when_free", false)):
-			continue
+		if not bool(state.get("resume_when_free", false)): continue
 		var module_key: String = ModuleUiRuntime.normalize("action:thieving:%s" % action_id)
 		if host.module_ui_runtime.pinned_order.has(module_key):
 			return "thieving"
@@ -4150,17 +3831,13 @@ func _pinned_active_shelf_has_jailed_action() -> bool:
 	return not _pinned_active_shelf_jailed_skill_id().is_empty()
 
 func _running_action_is_pinned() -> bool:
-	if host.running_skill_id.is_empty() or host.running_action_id.is_empty():
-		return false
+	if host.running_skill_id.is_empty() or host.running_action_id.is_empty(): return false
 	var direct_action_key: String = ModuleUiRuntime.normalize("action:%s:%s" % [host.running_skill_id, host.running_action_id])
-	if host.module_ui_runtime.pinned_order.has(direct_action_key):
-		return true
+	if host.module_ui_runtime.pinned_order.has(direct_action_key): return true
 	for raw_key in host.module_ui_runtime.pinned_order:
 		var module_key: String = ModuleUiRuntime.normalize(raw_key)
-		if module_key.is_empty():
-			continue
-		if module_key == direct_action_key:
-			return true
+		if module_key.is_empty(): continue
+		if module_key == direct_action_key: return true
 		if module_key.begins_with("fishing_area:") and host.running_skill_id == "fishing":
 			var area_key: String = module_key.substr("fishing_area:".length())
 			for raw_area_def in host._fishing_ui_surface().render_area_modules("fishing"):
@@ -4170,8 +3847,7 @@ func _running_action_is_pinned() -> bool:
 	return false
 
 func _rebuild_pinned_active_shelf_content(skill_id: String, instant := false) -> void:
-	if pinned_active_shelf_content == null or not is_instance_valid(pinned_active_shelf_content):
-		return
+	if not is_instance_valid(pinned_active_shelf_content): return
 	if pinned_active_shelf_tween != null and pinned_active_shelf_tween.is_valid():
 		pinned_active_shelf_tween.kill()
 	pinned_active_shelf_tween = null
@@ -4195,7 +3871,7 @@ func _rebuild_pinned_active_shelf_content(skill_id: String, instant := false) ->
 	if not instant:
 		pinned_active_shelf_tween = host.create_tween()
 		pinned_active_shelf_tween.tween_property(pinned_active_shelf_content, "modulate:a", 1.0, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		if pinned_active_shelf_background != null and is_instance_valid(pinned_active_shelf_background):
+		if is_instance_valid(pinned_active_shelf_background):
 			pinned_active_shelf_tween.parallel().tween_property(pinned_active_shelf_background, "modulate:a", 1.0, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func _build_pinned_active_shelf_stamina_strip() -> Control:
@@ -4208,10 +3884,7 @@ func _build_pinned_active_shelf_stamina_strip() -> Control:
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 20)
-	margin.add_theme_constant_override("margin_right", 20)
-	margin.add_theme_constant_override("margin_top", host.SKILLS_PAGE_TOP_PAD + 38)
-	margin.add_theme_constant_override("margin_bottom", 37)
+	UiLayout.padding(margin, 20, host.SKILLS_PAGE_TOP_PAD + 38, 20, 37)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	strip.add_child(margin)
 
@@ -4240,14 +3913,12 @@ func _pinned_activities_stamina_skill_ids() -> Array:
 	for raw_def in host.skill_defs:
 		var skill_def := raw_def as Dictionary
 		var skill_id := str(skill_def.get("id", ""))
-		if skill_id.is_empty() or host._fishing_rework_active_for_skill(skill_id):
-			continue
+		if skill_id.is_empty() or host._fishing_rework_active_for_skill(skill_id): continue
 		ids.append(skill_id)
 	return ids
 
 func _set_pinned_active_shelf_stamina_strip_visible(visible: bool) -> void:
-	if pinned_active_shelf_stamina_strip == null or not is_instance_valid(pinned_active_shelf_stamina_strip):
-		return
+	if not is_instance_valid(pinned_active_shelf_stamina_strip): return
 	host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(pinned_active_shelf_stamina_strip, visible)
 	host._app_lifecycle_runtime().set_canvas_item_alpha_if_changed(pinned_active_shelf_stamina_strip, 1.0 if visible else 0.0)
 
@@ -4256,8 +3927,7 @@ func _sync_pinned_active_shelf_stamina_gauges(_delta: float, instant := false) -
 	for raw_skill_id in pinned_active_shelf_stamina_gauges.keys():
 		var skill_id := str(raw_skill_id)
 		var gauge := pinned_active_shelf_stamina_gauges.get(raw_skill_id, null) as RegenCircle
-		if gauge == null or not is_instance_valid(gauge):
-			continue
+		if not is_instance_valid(gauge): continue
 		live[skill_id] = gauge
 		gauge.sync_for_skill(host, skill_id, instant)
 	pinned_active_shelf_stamina_gauges = live
@@ -4325,33 +3995,32 @@ func _build_pinned_active_shelf_skill_content(parent: Control, skill_id: String)
 		pinned_active_shelf_regen_circle.sync_for_skill(host, skill_id, true)
 
 func _apply_pinned_active_shelf_theme(skill_id: String, instant := false) -> void:
-	if pinned_active_shelf_content == null or not is_instance_valid(pinned_active_shelf_content):
-		return
+	if not is_instance_valid(pinned_active_shelf_content): return
 	var body := pinned_active_shelf_content.get_parent() as Control
-	if body == null:
-		return
+	if body == null: return
 	var header := body.get_parent() as PanelContainer
 	if header != null:
 		header.add_theme_stylebox_override("panel", _pinned_active_shelf_panel_style(skill_id))
 	var background: Control = pinned_active_shelf_background
-	if background == null or not is_instance_valid(background):
+	if not is_instance_valid(background):
 		for child in body.get_children():
 			var panel := child as Control
 			if panel != null and panel.name == "PinnedActivitiesFullBleedShelfBackground":
 				background = panel
 				pinned_active_shelf_background = panel
 				break
-	if background == null:
-		return
+	if background == null: return
 	_apply_pinned_active_shelf_background_colors(background, skill_id)
 	var target_alpha := 1.0
 	host._app_lifecycle_runtime().set_canvas_item_alpha_if_changed(background, target_alpha if instant or skill_id.is_empty() else 0.0)
 
 func _apply_pinned_active_shelf_background_colors(background: Control, skill_id: String) -> void:
-	if not background.has_method("set_colors"):
-		return
+	if not background.has_method("set_colors"): return
 	if skill_id.is_empty():
-		background.call("set_colors", Color("#ececea"), Color("#d4d2cc"))
+		if host.dark_mode_enabled:
+			background.call("set_colors", host.COLOR_DARK_PANEL_ALT, host.COLOR_DARK_PANEL)
+		else:
+			background.call("set_colors", Color("#ececea"), Color("#d4d2cc"))
 		return
 	var theme_skill_id := _pinned_active_shelf_theme_skill_id(skill_id)
 	background.call("set_colors", host._skill_detail_surface()._skill_detail_shelf_color(theme_skill_id), host._skill_detail_surface()._skill_detail_shelf_gradient_bottom_color(theme_skill_id))
@@ -4371,10 +4040,7 @@ func _pinned_active_shelf_style(skill_id: String, draw_bottom_border := true) ->
 	style.bg_color = host.COLOR_PAPER
 	style.border_color = Color(0.09, 0.08, 0.07, 0.12)
 	style.border_width_bottom = 2.5 if draw_bottom_border else 0
-	style.content_margin_left = 0
-	style.content_margin_right = 0
-	style.content_margin_top = 0
-	style.content_margin_bottom = 0
+	UiLayout.content_margins(style, 0, 0, 0, 0)
 	return style
 
 func _sync_pinned_active_shelf(delta: float, instant := false) -> void:
@@ -4387,8 +4053,7 @@ func _sync_pinned_active_shelf(delta: float, instant := false) -> void:
 	if active_skill_id != pinned_active_shelf_skill_id:
 		_transition_pinned_active_shelf_to(active_skill_id, instant)
 		return
-	if active_skill_id.is_empty():
-		return
+	if active_skill_id.is_empty(): return
 	var xp: Dictionary = SkillState.xp_progress(host.skills, active_skill_id, SkillState.host_skill_level(host, active_skill_id))
 	if pinned_active_shelf_xp_label != null:
 		host._app_lifecycle_runtime().set_label_text_if_changed(pinned_active_shelf_xp_label, SkillState.level_xp_text(host.skills, active_skill_id, SkillState.host_skill_level(host, active_skill_id)))
@@ -4401,8 +4066,7 @@ func _sync_pinned_active_shelf(delta: float, instant := false) -> void:
 		pinned_active_shelf_regen_circle.sync_for_skill(host, active_skill_id, instant)
 
 func _transition_pinned_active_shelf_to(skill_id: String, instant := false) -> void:
-	if pinned_active_shelf_content == null or not is_instance_valid(pinned_active_shelf_content):
-		return
+	if not is_instance_valid(pinned_active_shelf_content): return
 	if pinned_active_shelf_tween != null and pinned_active_shelf_tween.is_valid():
 		pinned_active_shelf_tween.kill()
 	pinned_active_shelf_tween = null
@@ -4424,13 +4088,11 @@ func _transition_pinned_active_shelf_to(skill_id: String, instant := false) -> v
 
 func _finish_pinned_active_shelf_fade_out(content_id: int, skill_id: String) -> void:
 	var content: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(content_id))
-	if content == null or content != pinned_active_shelf_content:
-		return
+	if content == null or content != pinned_active_shelf_content: return
 	_rebuild_pinned_active_shelf_content(skill_id, false)
 
 func _animate_pinned_active_shelf_height(skill_id: String, instant := false) -> void:
-	if pinned_active_shelf_header == null or not is_instance_valid(pinned_active_shelf_header):
-		return
+	if not is_instance_valid(pinned_active_shelf_header): return
 	if pinned_active_shelf_height_tween != null and pinned_active_shelf_height_tween.is_valid():
 		pinned_active_shelf_height_tween.kill()
 	pinned_active_shelf_height_tween = null
@@ -4446,8 +4108,7 @@ func _animate_pinned_active_shelf_height(skill_id: String, instant := false) -> 
 	pinned_active_shelf_height_tween.tween_method(Callable(self, "_set_pinned_active_shelf_height"), current_height, target_height, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 
 func _set_pinned_active_shelf_height(height: float) -> void:
-	if pinned_active_shelf_header == null or not is_instance_valid(pinned_active_shelf_header):
-		return
+	if not is_instance_valid(pinned_active_shelf_header): return
 	pinned_active_shelf_header.custom_minimum_size = Vector2(pinned_active_shelf_header.custom_minimum_size.x, maxf(1.0, height))
 	if host._skill_detail_surface().detail_shelf_shadow_overlay != null and is_instance_valid(host._skill_detail_surface().detail_shelf_shadow_overlay):
 		var shadow_top := _pinned_active_shelf_shadow_top_y()
@@ -4455,12 +4116,11 @@ func _set_pinned_active_shelf_height(height: float) -> void:
 		host._skill_detail_surface().detail_shelf_shadow_overlay.offset_bottom = shadow_top + 116.0
 
 func _route_pinned_shelf_action_card_input(event: InputEvent) -> bool:
-	if host.current_screen != "skill":
-		return false
+	if host.current_screen != "skill": return false
 	if host._input_routing_shell()._is_primary_press_event(event) and host._input_routing_shell()._event_points_inside_bottom_interactive_ui(event):
 		return false
 	if host.selected_skill_id == "fishing" and not host._skill_detail_surface().action_card_press_key.begins_with("pinned_shelf:"):
-		var fishing_event_position: Vector2 = host._input_routing_shell()._fishing_detail_event_position(event)
+		var fishing_event_position: Vector2 = ModuleUiRuntime.press_event_position(event)
 		if fishing_event_position != Vector2.INF and host._input_routing_shell()._position_inside_detail_actions_viewport(fishing_event_position):
 			return false
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -4468,11 +4128,9 @@ func _route_pinned_shelf_action_card_input(event: InputEvent) -> bool:
 		var event_position: Vector2 = host._input_routing_shell()._global_event_position(mouse_event.position, mouse_event.global_position)
 		if mouse_event.pressed:
 			var action_hit: Dictionary = host._skill_detail_surface()._module_action_circle_at_position(event_position)
-			if _non_shelf_pin_center_hit(action_hit, event_position):
-				return false
+			if _non_shelf_pin_center_hit(action_hit, event_position): return false
 			var card_hit := _pinned_shelf_action_card_at_position(event_position)
-			if card_hit.is_empty():
-				return false
+			if card_hit.is_empty(): return false
 			var card := card_hit.get("card", {}) as Dictionary
 			host.action_card_press_consumed = false
 			var routed := _begin_pinned_shelf_action_card_press(card, event_position, -1)
@@ -4483,11 +4141,9 @@ func _route_pinned_shelf_action_card_input(event: InputEvent) -> bool:
 		var touch_event := event as InputEventScreenTouch
 		if touch_event.pressed:
 			var action_hit: Dictionary = host._skill_detail_surface()._module_action_circle_at_position(touch_event.position)
-			if _non_shelf_pin_center_hit(action_hit, touch_event.position):
-				return false
+			if _non_shelf_pin_center_hit(action_hit, touch_event.position): return false
 			var card_hit := _pinned_shelf_action_card_at_position(touch_event.position)
-			if card_hit.is_empty():
-				return false
+			if card_hit.is_empty(): return false
 			var card := card_hit.get("card", {}) as Dictionary
 			host.action_card_press_consumed = false
 			var routed := _begin_pinned_shelf_action_card_press(card, touch_event.position, touch_event.index)
@@ -4498,12 +4154,9 @@ func _route_pinned_shelf_action_card_input(event: InputEvent) -> bool:
 
 
 func _non_shelf_pin_center_hit(action_hit: Dictionary, _event_position: Vector2) -> bool:
-	if action_hit.is_empty():
-		return false
-	if str(action_hit.get("kind", "")) != "pin":
-		return false
-	if str(action_hit.get("module_key", "")).begins_with("pinned_shelf:"):
-		return false
+	if action_hit.is_empty(): return false
+	if str(action_hit.get("kind", "")) != "pin": return false
+	if str(action_hit.get("module_key", "")).begins_with("pinned_shelf:"): return false
 	var hit_host: Control = host._app_lifecycle_runtime().valid_control_ref(action_hit.get("host", null))
 	return hit_host != null
 
@@ -4519,18 +4172,14 @@ func _pinned_shelf_action_card_at_position(event_position: Vector2) -> Dictionar
 			keys.push_front(action_key)
 	for raw_key in keys:
 		var key := str(raw_key)
-		if not key.begins_with("pinned_shelf:") or not host.action_cards.has(key):
-			continue
+		if not key.begins_with("pinned_shelf:") or not host.action_cards.has(key): continue
 		var card := host.action_cards[key] as Dictionary
 		var pop: Control = host._app_lifecycle_runtime().valid_control_ref(card.get("pop", null))
-		if pop == null or not pop.is_inside_tree() or not pop.is_visible_in_tree():
-			continue
-		if not pop.get_global_rect().has_point(event_position):
-			continue
+		if pop == null or not pop.is_inside_tree() or not pop.is_visible_in_tree(): continue
+		if not pop.get_global_rect().has_point(event_position): continue
 		var skill_id := str(card.get("skill_id", ""))
 		var action_id := str(card.get("action_id", ""))
-		if skill_id.is_empty() or action_id.is_empty():
-			continue
+		if skill_id.is_empty() or action_id.is_empty(): continue
 		var action: Dictionary = host._action_data(skill_id, action_id)
 		if action.is_empty() or host._passive_modules_runtime().is_passive_action(action):
 			continue
@@ -4556,35 +4205,28 @@ func _begin_pinned_shelf_action_card_press(card: Dictionary, press_position: Vec
 	var stat_kind: String = host._skill_detail_surface()._activity_stat_kind_at_position(card, press_position)
 	if stat_kind.is_empty():
 		var press_positions: Array[Vector2] = [press_position]
-		stat_kind = host._skill_swipe_activity_surface()._action_card_corner_press_kind(card, press_positions)
-	if not stat_kind.is_empty() and not host._skill_swipe_activity_surface()._is_action_card_corner_press_kind(stat_kind):
+		stat_kind = host.activity_card_feedback._action_card_corner_press_kind(card, press_positions)
+	if not stat_kind.is_empty() and not host.activity_card_feedback._is_action_card_corner_press_kind(stat_kind):
 		host._skill_detail_surface()._begin_activity_stat_hold(card, skill_id, action_id, stat_kind, press_position, pointer_id)
 		return true
 	var scroll := host._app_lifecycle_runtime().valid_control_ref(host._skill_detail_surface().detail_actions_scroll) as MobileScrollContainer
 	if scroll != null:
 		scroll.prepare_child_tap()
-	host._skill_detail_surface().action_card_press_key = str(card.get("card_key", host._action_key(skill_id, action_id)))
-	host._skill_detail_surface().action_card_press_position = press_position
-	host._skill_detail_surface().action_card_press_stat_kind = stat_kind
-	host._skill_detail_surface().action_card_press_dragged = false
+	host._skill_detail_surface().begin_card_press(str(card.get("card_key", host._action_key(skill_id, action_id))),
+		press_position, stat_kind, pointer_id)
 	if stat_kind.is_empty():
-		host._skill_swipe_activity_surface()._queue_action_card_3d_press(host._skill_detail_surface().action_card_press_key)
+		host.activity_card_feedback._queue_action_card_3d_press(host._skill_detail_surface().action_card_press_key)
 	return true
 
 
 func _process_pin_transition_blocker() -> void:
-	if pin_transition_blocker == null or not is_instance_valid(pin_transition_blocker):
-		return
-	if not pin_transition_blocker.visible or pin_transition_blocker_release_started:
-		return
+	if not is_instance_valid(pin_transition_blocker): return
+	if not pin_transition_blocker.visible or pin_transition_blocker_release_started: return
 	pin_transition_blocker.offset_bottom = _global_chat_nav_cover_bottom_offset()
-	if not pin_transition_blocker_fade_in_done:
-		return
+	if not pin_transition_blocker_fade_in_done: return
 	var elapsed_seconds := float(maxi(0, Time.get_ticks_msec() - pin_transition_blocker_started_msec)) / 1000.0
-	if elapsed_seconds < host.PIN_TRANSITION_BLOCKER_MIN_SECONDS:
-		return
-	if not _pin_transition_blocker_target_ready():
-		return
+	if elapsed_seconds < host.PIN_TRANSITION_BLOCKER_MIN_SECONDS: return
+	if not _pin_transition_blocker_target_ready(): return
 	pin_transition_blocker_release_started = true
 	if pin_transition_blocker_tween != null and pin_transition_blocker_tween.is_valid():
 		pin_transition_blocker_tween.kill()
@@ -4599,10 +4241,8 @@ func _process_pin_transition_blocker() -> void:
 
 
 func _pin_transition_blocker_target_ready() -> bool:
-	if screen_render_in_progress:
-		return false
-	if not pending_screen_render_request.is_empty():
-		return false
+	if screen_render_in_progress: return false
+	if not pending_screen_render_request.is_empty(): return false
 	if pin_transition_blocker_target_screen == "pinned":
 		return host.current_screen == "pinned" and host._skill_swipe_activity_surface()._pinned_page_ready_to_reveal_under_cover()
 	if pin_transition_blocker_target_screen == "skill":
@@ -4619,7 +4259,7 @@ func _pin_transition_blocker_target_ready() -> bool:
 
 func _finish_pin_transition_blocker_fade() -> void:
 	pin_transition_blocker_tween = null
-	if pin_transition_blocker != null and is_instance_valid(pin_transition_blocker):
+	if is_instance_valid(pin_transition_blocker):
 		pin_transition_blocker.visible = false
 		pin_transition_blocker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pin_transition_blocker_target_screen = ""
@@ -4627,36 +4267,30 @@ func _finish_pin_transition_blocker_fade() -> void:
 	pin_transition_blocker_fade_in_done = false
 
 func _position_inside_module_utility_interactive_ui(event_position: Vector2) -> bool:
-	if _module_sort_button_at_position(event_position) != null:
-		return true
-	if _module_utility_button_at_position(event_position) != null:
-		return true
-	if module_sort_menu != null and is_instance_valid(module_sort_menu) and module_sort_menu.is_visible_in_tree():
-		if module_sort_menu.get_global_rect().grow(4.0).has_point(event_position):
-			return true
-	if module_utility_row != null and is_instance_valid(module_utility_row) and module_utility_row.is_visible_in_tree():
+	if _module_sort_button_at_position(event_position) != null: return true
+	if _module_utility_button_at_position(event_position) != null: return true
+	if is_instance_valid(module_sort_menu) and module_sort_menu.is_visible_in_tree():
+		if module_sort_menu.get_global_rect().grow(4.0).has_point(event_position): return true
+	if is_instance_valid(module_utility_row) and module_utility_row.is_visible_in_tree():
 		if module_utility_row.get_global_rect().grow(4.0).has_point(event_position):
 			return true
 	return false
 
 func _layout_module_utility_row() -> void:
-	if module_utility_row == null or not is_instance_valid(module_utility_row):
-		return
+	if not is_instance_valid(module_utility_row): return
 	module_utility_row.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	module_utility_row.offset_top = -BOTTOM_NAV_HEIGHT - ProfileChatOverlaySurface.CHAT_STRIP_HEIGHT - MODULE_UTILITY_ROW_GAP - MODULE_UTILITY_ROW_HEIGHT
 	module_utility_row.offset_bottom = -BOTTOM_NAV_HEIGHT - ProfileChatOverlaySurface.CHAT_STRIP_HEIGHT - MODULE_UTILITY_ROW_GAP
 
 func _set_skill_swipe_module_utility_alpha(alpha: float) -> void:
-	if module_utility_row == null or not is_instance_valid(module_utility_row):
-		return
+	if not is_instance_valid(module_utility_row): return
 	var next_modulate := module_utility_row.modulate
 	next_modulate.a = clampf(alpha, 0.0, 1.0)
 	host._app_lifecycle_runtime().set_canvas_item_modulate_if_changed(module_utility_row, next_modulate)
 
 
 func _fade_skill_swipe_module_utility_row(visible: bool, seconds: float) -> void:
-	if module_utility_row == null or not is_instance_valid(module_utility_row):
-		return
+	if not is_instance_valid(module_utility_row): return
 	host._app_lifecycle_runtime()._kill_meta_tween(module_utility_row, "skill_swipe_module_utility_fade_tween")
 	var target_alpha := 1.0 if visible else 0.0
 	if seconds <= 0.001:
@@ -4669,7 +4303,7 @@ func _fade_skill_swipe_module_utility_row(visible: bool, seconds: float) -> void
 
 
 func _finish_skill_swipe_module_utility_row_fade() -> void:
-	if module_utility_row != null and is_instance_valid(module_utility_row) and module_utility_row.has_meta("skill_swipe_module_utility_fade_tween"):
+	if is_instance_valid(module_utility_row) and module_utility_row.has_meta("skill_swipe_module_utility_fade_tween"):
 		module_utility_row.remove_meta("skill_swipe_module_utility_fade_tween")
 
 
@@ -4692,8 +4326,8 @@ func _build_module_utility_row() -> void:
 		"collapse_size": MODULE_UTILITY_COLLAPSE_TOGGLE_SIZE,
 		"texture": Callable(host.visual_texture_cache, "_texture_or_visual_fallback"),
 		"res_path": Callable(host.visual_texture_cache, "_res_path"),
-		"install_shell": Callable(host._skill_swipe_activity_surface(), "_install_activity_button_shell"),
-		"attach_press": Callable(host._skill_swipe_activity_surface(), "_attach_activity_button_press_animation"),
+		"install_shell": Callable(host.activity_card_feedback, "_install_activity_button_shell"),
+		"attach_press": Callable(host.activity_card_feedback, "_attach_activity_button_press_animation"),
 		"buttons": [
 			{"id": "pinned", "label": "Pinned", "icon": ModuleUiRuntime.MODULE_PIN_ICON_TEXTURE, "fill": Color.WHITE},
 			{"id": "queue", "label": "Queue", "icon": MODULE_QUEUE_ICON_TEXTURE, "fill": Color.WHITE},
@@ -4703,6 +4337,7 @@ func _build_module_utility_row() -> void:
 	})
 	module_utility_row = built.get("root") as Control
 	module_utility_buttons_row = built.get("row") as HBoxContainer
+	module_utility_buttons_row.draw.connect(_draw_utility_shelf)
 	host.add_child(module_utility_row)
 	_layout_module_utility_row()
 
@@ -4719,16 +4354,22 @@ func _build_module_utility_row() -> void:
 	module_utility_collapse_toggle.pressed.connect(_toggle_module_utility_collapsed)
 	_sync_module_utility_row_visibility()
 
+func _draw_utility_shelf() -> void:
+	var row := module_utility_buttons_row
+	# Slide out with the shortcuts. The collapsed tab needs no backing.
+	row.draw_rect(Rect2(0, -13, row.size.x, row.size.y + MODULE_UTILITY_ROW_GAP + 13), Color("#171615"))
+	row.draw_rect(Rect2(0, -7, row.size.x, row.size.y + MODULE_UTILITY_ROW_GAP + 7), Color("#50596c"))
+
 func _on_pinned_utility_pressed() -> void:
-	if pinned_utility_tab != null and is_instance_valid(pinned_utility_tab):
+	if is_instance_valid(pinned_utility_tab):
 		_prime_module_utility_nav_button_press_state(pinned_utility_tab)
 	_show_pinned_activities()
 
 func _on_queue_utility_pressed() -> void:
-	if queue_utility_tab != null and is_instance_valid(queue_utility_tab):
+	if is_instance_valid(queue_utility_tab):
 		_prime_module_utility_nav_button_press_state(queue_utility_tab)
 	if host.queue_selection_mode:
-		host._skill_swipe_activity_surface()._finish_queue_selection_mode()
+		host.activity_queue_surface._finish_queue_selection_mode()
 		return
 	_show_activity_queue()
 
@@ -4736,8 +4377,7 @@ func _show_activity_queue() -> void:
 	if host.current_screen == "queue":
 		_return_from_activity_queue()
 		return
-	if not _top_level_nav_allowed("queue"):
-		return
+	if not _top_level_nav_allowed("queue"): return
 	queue_return_screen = _module_utility_return_screen_for_current()
 	queue_return_skill_id = host.selected_skill_id
 	queue_return_detail_scroll = _module_utility_return_detail_scroll_for_current()
@@ -4752,8 +4392,7 @@ func _return_from_activity_queue() -> void:
 	var target_screen := queue_return_screen
 	if target_screen.is_empty() or _module_utility_screen_overlays_skill_detail(target_screen):
 		target_screen = "skill"
-	if not _top_level_nav_allowed(target_screen):
-		return
+	if not _top_level_nav_allowed(target_screen): return
 	if not queue_return_skill_id.is_empty() and SkillState.has_skill_id(host.skill_defs, queue_return_skill_id):
 		host.selected_skill_id = queue_return_skill_id
 	var restore_scroll := queue_return_detail_scroll if target_screen == "skill" else -1
@@ -4767,8 +4406,7 @@ func _show_pinned_activities() -> void:
 	if host.current_screen == "pinned":
 		_return_from_pinned_activities()
 		return
-	if not _top_level_nav_allowed("pinned"):
-		return
+	if not _top_level_nav_allowed("pinned"): return
 	pinned_return_screen = _module_utility_return_screen_for_current()
 	pinned_return_skill_id = host.selected_skill_id
 	pinned_return_detail_scroll = _module_utility_return_detail_scroll_for_current()
@@ -4782,8 +4420,7 @@ func _return_from_pinned_activities() -> void:
 	var target_screen: String = pinned_return_screen
 	if target_screen.is_empty() or _module_utility_screen_overlays_skill_detail(target_screen):
 		target_screen = "skill"
-	if not _top_level_nav_allowed(target_screen):
-		return
+	if not _top_level_nav_allowed(target_screen): return
 	if not pinned_return_skill_id.is_empty() and SkillState.has_skill_id(host.skill_defs, pinned_return_skill_id):
 		host.selected_skill_id = pinned_return_skill_id
 	var restore_scroll: int = pinned_return_detail_scroll if target_screen == "skill" else -1
@@ -4793,7 +4430,7 @@ func _return_from_pinned_activities() -> void:
 	_render_screen(false, restore_scroll)
 
 func _on_skills_utility_pressed() -> void:
-	if skills_utility_tab != null and is_instance_valid(skills_utility_tab):
+	if is_instance_valid(skills_utility_tab):
 		_prime_module_utility_nav_button_press_state(skills_utility_tab)
 	if host.current_screen == "menu":
 		_return_from_skills_utility()
@@ -4825,8 +4462,7 @@ func _return_from_skills_utility() -> void:
 	var target_screen: String = skills_utility_return_screen
 	if target_screen.is_empty() or _module_utility_screen_overlays_skill_detail(target_screen):
 		target_screen = "skill"
-	if not _top_level_nav_allowed(target_screen):
-		return
+	if not _top_level_nav_allowed(target_screen): return
 	if not skills_utility_return_skill_id.is_empty() and SkillState.has_skill_id(host.skill_defs, skills_utility_return_skill_id):
 		host.selected_skill_id = skills_utility_return_skill_id
 	host.current_screen = target_screen
@@ -4836,8 +4472,7 @@ func _on_sort_utility_pressed() -> void:
 	_toggle_module_sort_menu()
 
 func _route_module_utility_button_global_input(event: InputEvent) -> bool:
-	if module_utility_row == null or not is_instance_valid(module_utility_row):
-		return false
+	if not is_instance_valid(module_utility_row): return false
 	if not module_utility_row.is_inside_tree() or not module_utility_row.is_visible_in_tree():
 		return false
 	if not (
@@ -4850,47 +4485,38 @@ func _route_module_utility_button_global_input(event: InputEvent) -> bool:
 	var event_position: Vector2 = host._input_routing_shell()._passive_button_event_position(event, null)
 	var is_press := _module_utility_event_is_press(event)
 	var button := _module_utility_button_at_position(event_position) if is_press else _active_module_utility_button()
-	if button == null:
-		return false
+	if button == null: return false
 	_on_module_utility_button_global_input(event, button)
 	return true
 
 func _module_utility_button_at_position(event_position: Vector2) -> Button:
 	for raw_button in [pinned_utility_tab, queue_utility_tab, skills_utility_tab, sort_utility_tab, module_utility_collapse_toggle]:
 		var button := raw_button as Button
-		if button == null or not is_instance_valid(button) or button.disabled:
-			continue
-		if not button.is_inside_tree() or not button.is_visible_in_tree():
-			continue
+		if not is_instance_valid(button) or button.disabled: continue
+		if not button.is_inside_tree() or not button.is_visible_in_tree(): continue
 		var button_rect := _module_utility_button_hit_rect(button)
-		if button_rect.has_point(event_position):
-			return button
+		if button_rect.has_point(event_position): return button
 	return null
 
 func _module_utility_button_hit_rect(button: Button) -> Rect2:
-	if button == null or not is_instance_valid(button):
-		return Rect2()
+	if not is_instance_valid(button): return Rect2()
 	var button_rect := button.get_global_rect()
 	if button.has_meta("activity_button_pop_id"):
-		button_rect = host._skill_swipe_activity_surface()._activity_button_target_face_global_rect(button, true)
+		button_rect = host.activity_card_feedback._activity_button_target_face_global_rect(button, true)
 	return button_rect.grow(24.0)
 
 func _module_sort_button_at_position(event_position: Vector2) -> Button:
 	for raw_button in [module_sort_low_level_button, module_sort_high_level_button, module_sort_combo_button, module_sort_collection_button]:
 		var button := raw_button as Button
-		if button == null or not is_instance_valid(button) or button.disabled:
-			continue
-		if not button.is_inside_tree() or not button.is_visible_in_tree():
-			continue
-		if button.get_global_rect().grow(16.0).has_point(event_position):
-			return button
+		if not is_instance_valid(button) or button.disabled: continue
+		if not button.is_inside_tree() or not button.is_visible_in_tree(): continue
+		if button.get_global_rect().grow(16.0).has_point(event_position): return button
 	return null
 
 func _active_module_utility_button() -> Button:
 	for raw_button in [pinned_utility_tab, queue_utility_tab, skills_utility_tab, sort_utility_tab, module_utility_collapse_toggle]:
 		var button := raw_button as Button
-		if ButtonPressState.active(button, "module_utility"):
-			return button
+		if ButtonPressState.active(button, "module_utility"): return button
 	return null
 
 func _module_utility_event_is_press(event: InputEvent) -> bool:
@@ -4901,22 +4527,20 @@ func _module_utility_event_is_press(event: InputEvent) -> bool:
 	return false
 
 func _on_module_utility_button_global_input(event: InputEvent, button: Button) -> void:
-	if button == null or not is_instance_valid(button) or button.disabled:
-		return
+	if not is_instance_valid(button) or button.disabled: return
 	var event_position: Vector2 = host._input_routing_shell()._passive_button_event_position(event, null)
 	var event_kind := ButtonPressState.event_kind(event)
 	if event_kind == "press":
 		ButtonPressState.begin(button, "module_utility", event_position)
 		host.button_press_runtime.play_default_button_sfx()
-		host._skill_swipe_activity_surface()._press_activity_button_shell_bound(button.get_instance_id())
+		host.activity_card_feedback._press_activity_button_shell_bound(button.get_instance_id())
 		return
 	if event_kind == "drag":
 		ButtonPressState.update_drag(button, "module_utility", event_position, host.PASSIVE_BUTTON_TAP_RELEASE_SLOP)
 		return
-	if event_kind != "release":
-		return
+	if event_kind != "release": return
 	var valid_tap := ButtonPressState.finish(button, "module_utility", event_position, host.PASSIVE_BUTTON_TAP_RELEASE_SLOP)
-	host._skill_swipe_activity_surface()._release_activity_button_shell_bound(button.get_instance_id())
+	host.activity_card_feedback._release_activity_button_shell_bound(button.get_instance_id())
 	if valid_tap:
 		_activate_module_utility_button(button)
 
@@ -4933,17 +4557,13 @@ func _activate_module_utility_button(button: Button) -> void:
 		_toggle_module_utility_collapsed()
 
 func _is_module_utility_nav_button(button: Button) -> bool:
-	if button == null or not is_instance_valid(button):
-		return false
-	if bool(button.get_meta("module_utility_nav_button", false)):
-		return true
-	if module_utility_buttons_row == null or not is_instance_valid(module_utility_buttons_row):
-		return false
+	if not is_instance_valid(button): return false
+	if bool(button.get_meta("module_utility_nav_button", false)): return true
+	if not is_instance_valid(module_utility_buttons_row): return false
 	return button.get_parent() == module_utility_buttons_row
 
 func _prime_module_utility_nav_button_press_state(button: Button) -> void:
-	if button == null or not is_instance_valid(button):
-		return
+	if not is_instance_valid(button): return
 	var target_active := false
 	if button == pinned_utility_tab:
 		target_active = host.current_screen != "pinned"
@@ -4960,7 +4580,7 @@ func _prime_module_utility_nav_button_press_state(button: Button) -> void:
 	button.set_meta("activity_button_hold_nav_target_active", target_active)
 
 func _toggle_module_sort_menu() -> void:
-	if module_sort_menu != null and is_instance_valid(module_sort_menu) and module_sort_menu.visible:
+	if is_instance_valid(module_sort_menu) and module_sort_menu.visible:
 		_hide_module_sort_menu(true)
 	else:
 		_show_module_sort_menu()
@@ -4969,7 +4589,7 @@ func _show_module_sort_menu() -> void:
 	if not _intro_bottom_controls_unlocked():
 		_hide_module_sort_menu(false)
 		return
-	if module_sort_menu == null or not is_instance_valid(module_sort_menu):
+	if not is_instance_valid(module_sort_menu):
 		_build_module_sort_menu()
 	_sync_module_sort_menu_buttons()
 	_layout_module_sort_menu()
@@ -4977,7 +4597,7 @@ func _show_module_sort_menu() -> void:
 	_sync_module_utility_button_states()
 
 func _hide_module_sort_menu(animate_menu := false) -> void:
-	if module_sort_menu != null and is_instance_valid(module_sort_menu):
+	if is_instance_valid(module_sort_menu):
 		if animate_menu:
 			_animate_module_sort_menu_wrap()
 		else:
@@ -4986,8 +4606,7 @@ func _hide_module_sort_menu(animate_menu := false) -> void:
 	_sync_module_utility_button_states()
 
 func _animate_module_sort_menu_unwrap() -> void:
-	if module_sort_menu == null or not is_instance_valid(module_sort_menu):
-		return
+	if not is_instance_valid(module_sort_menu): return
 	_kill_module_sort_menu_tween()
 	module_sort_menu.visible = true
 	var visual := _module_sort_menu_visual()
@@ -5001,8 +4620,7 @@ func _animate_module_sort_menu_unwrap() -> void:
 	module_sort_menu_tween.finished.connect(_finish_module_sort_menu_unwrap)
 
 func _animate_module_sort_menu_wrap() -> void:
-	if module_sort_menu == null or not is_instance_valid(module_sort_menu):
-		return
+	if not is_instance_valid(module_sort_menu): return
 	_kill_module_sort_menu_tween()
 	module_sort_menu.visible = true
 	var visual := _module_sort_menu_visual()
@@ -5017,8 +4635,7 @@ func _animate_module_sort_menu_wrap() -> void:
 
 func _finish_module_sort_menu_unwrap() -> void:
 	module_sort_menu_tween = null
-	if module_sort_menu == null or not is_instance_valid(module_sort_menu):
-		return
+	if not is_instance_valid(module_sort_menu): return
 	module_sort_menu.visible = true
 	var visual := _module_sort_menu_visual()
 	visual.scale = Vector2.ONE
@@ -5026,8 +4643,7 @@ func _finish_module_sort_menu_unwrap() -> void:
 
 func _finish_module_sort_menu_wrap() -> void:
 	module_sort_menu_tween = null
-	if module_sort_menu == null or not is_instance_valid(module_sort_menu):
-		return
+	if not is_instance_valid(module_sort_menu): return
 	module_sort_menu.visible = false
 	var visual := _module_sort_menu_visual()
 	visual.scale = Vector2.ONE
@@ -5035,8 +4651,7 @@ func _finish_module_sort_menu_wrap() -> void:
 	_sync_module_utility_button_states()
 
 func _module_sort_menu_visual() -> Control:
-	if module_sort_menu_visual != null and is_instance_valid(module_sort_menu_visual):
-		return module_sort_menu_visual
+	if is_instance_valid(module_sort_menu_visual): return module_sort_menu_visual
 	return module_sort_menu
 
 func _kill_module_sort_menu_tween() -> void:
@@ -5055,14 +4670,13 @@ func _build_module_sort_menu() -> void:
 	host.add_child(module_sort_menu)
 
 func _layout_module_sort_menu() -> void:
-	if module_sort_menu == null or not is_instance_valid(module_sort_menu):
-		return
+	if not is_instance_valid(module_sort_menu): return
 	var menu_size: Vector2 = module_sort_menu.custom_minimum_size
 	module_sort_menu.size = menu_size
 	var center_x: float = host.size.x * 0.5
 	var top_y: float = host.size.y - BOTTOM_NAV_HEIGHT - ProfileChatOverlaySurface.CHAT_STRIP_HEIGHT - MODULE_UTILITY_ROW_GAP - MODULE_UTILITY_ROW_HEIGHT - menu_size.y - 11.0
-	if sort_utility_tab != null and is_instance_valid(sort_utility_tab):
-		var sort_rect: Rect2 = host._skill_swipe_activity_surface()._activity_button_target_face_global_rect(sort_utility_tab, true)
+	if is_instance_valid(sort_utility_tab):
+		var sort_rect: Rect2 = host.activity_card_feedback._activity_button_target_face_global_rect(sort_utility_tab, true)
 		center_x = sort_rect.position.x + sort_rect.size.x * 0.5
 		top_y = sort_rect.position.y - menu_size.y - 11.0
 	module_sort_menu.position = Vector2(
@@ -5095,14 +4709,13 @@ func _sync_module_utility_row_visibility(animate_buttons := false) -> void:
 	if host.desktop_layout.enabled():
 		host.desktop_layout.sync_shell()
 		return
-	if module_utility_row == null or not is_instance_valid(module_utility_row):
-		return
+	if not is_instance_valid(module_utility_row): return
 	_layout_module_utility_row()
 	module_utility_row.visible = (
 		_intro_bottom_controls_unlocked()
 		and host._profile_chat_overlay_surface()._chat_strip_visible_on_current_screen()
 	)
-	if module_utility_buttons_row != null and is_instance_valid(module_utility_buttons_row):
+	if is_instance_valid(module_utility_buttons_row):
 		if module_utility_row.visible:
 			if module_utility_buttons_motion_active:
 				_update_module_utility_buttons_row_motion()
@@ -5122,8 +4735,7 @@ func _toggle_module_utility_collapsed() -> void:
 	_sync_module_utility_row_visibility(true)
 
 func _set_module_utility_buttons_row_expanded(expanded: bool, animate_buttons: bool) -> void:
-	if module_utility_buttons_row == null or not is_instance_valid(module_utility_buttons_row):
-		return
+	if not is_instance_valid(module_utility_buttons_row): return
 	_cancel_module_utility_buttons_row_motion()
 	var slide_offset := Vector2(-MODULE_UTILITY_BUTTONS_SLIDE_PIXELS, 0)
 	if not animate_buttons:
@@ -5157,7 +4769,7 @@ func _set_module_utility_buttons_row_expanded(expanded: bool, animate_buttons: b
 	_update_module_utility_buttons_row_motion()
 
 func _update_module_utility_buttons_row_motion() -> void:
-	if module_utility_buttons_row == null or not is_instance_valid(module_utility_buttons_row):
+	if not is_instance_valid(module_utility_buttons_row):
 		module_utility_buttons_motion_active = false
 		return
 	var elapsed_msec: int = Time.get_ticks_msec() - module_utility_buttons_motion_started_msec
@@ -5182,18 +4794,15 @@ func _module_utility_buttons_motion_ease(progress: float, entering: bool) -> flo
 	return t * t * t
 
 func _apply_module_utility_buttons_stagger(progress: float, entering: bool) -> void:
-	if module_utility_buttons_row == null or not is_instance_valid(module_utility_buttons_row):
-		return
+	if not is_instance_valid(module_utility_buttons_row): return
 	var controls := _module_utility_button_controls()
 	var count := controls.size()
-	if count <= 0:
-		return
+	if count <= 0: return
 	var max_delay: float = MODULE_UTILITY_BUTTONS_STAGGER_STEP * float(maxi(0, count - 1))
 	var active_span := maxf(0.001, 1.0 - max_delay)
 	for index in range(count):
 		var button := controls[index] as Control
-		if button == null or not is_instance_valid(button):
-			continue
+		if not is_instance_valid(button): continue
 		button.pivot_offset = button.size * 0.5
 		var delayed_progress := clampf((progress - MODULE_UTILITY_BUTTONS_STAGGER_STEP * float(index)) / active_span, 0.0, 1.0)
 		var local_progress := _module_utility_buttons_motion_ease(delayed_progress, true)
@@ -5205,33 +4814,29 @@ func _apply_module_utility_buttons_stagger(progress: float, entering: bool) -> v
 
 func _module_utility_button_controls() -> Array:
 	var controls := []
-	if module_utility_buttons_row == null or not is_instance_valid(module_utility_buttons_row):
-		return controls
+	if not is_instance_valid(module_utility_buttons_row): return controls
 	for raw_child in module_utility_buttons_row.get_children():
 		var control := raw_child as Control
-		if control != null and is_instance_valid(control):
+		if is_instance_valid(control):
 			controls.append(control)
 	return controls
 
 func _reset_module_utility_buttons_stagger() -> void:
 	for raw_button in _module_utility_button_controls():
 		var button := raw_button as Control
-		if button == null or not is_instance_valid(button):
-			continue
+		if not is_instance_valid(button): continue
 		button.modulate.a = 1.0
 		button.scale = Vector2.ONE
 		button.pivot_offset = button.size * 0.5
 
 func _set_module_utility_buttons_row_offset_x(offset_x: float) -> void:
-	if module_utility_buttons_row == null or not is_instance_valid(module_utility_buttons_row):
-		return
+	if not is_instance_valid(module_utility_buttons_row): return
 	module_utility_buttons_row.offset_left = offset_x
 	module_utility_buttons_row.offset_right = offset_x
 
 func _finish_module_utility_buttons_row_motion(expanded: bool) -> void:
 	module_utility_buttons_motion_active = false
-	if module_utility_buttons_row == null or not is_instance_valid(module_utility_buttons_row):
-		return
+	if not is_instance_valid(module_utility_buttons_row): return
 	module_utility_buttons_row.visible = expanded
 	_set_module_utility_buttons_row_offset_x(0.0)
 	module_utility_buttons_row.modulate.a = 1.0
@@ -5242,10 +4847,9 @@ func _cancel_module_utility_buttons_row_motion() -> void:
 	_reset_module_utility_buttons_stagger()
 
 func _layout_module_utility_collapse_toggle() -> void:
-	if module_utility_collapse_toggle == null or not is_instance_valid(module_utility_collapse_toggle):
-		return
+	if not is_instance_valid(module_utility_collapse_toggle): return
 	module_utility_collapse_toggle.visible = module_utility_row.visible
-	var arrow = host._skill_swipe_activity_surface()._activity_button_arrow(module_utility_collapse_toggle)
+	var arrow = host.activity_card_feedback._activity_button_arrow(module_utility_collapse_toggle)
 	if arrow != null and arrow.has_method("set_direction"):
 		arrow.set_direction(1 if module_utility_collapsed else -1)
 	module_utility_collapse_toggle.size = MODULE_UTILITY_COLLAPSE_TOGGLE_SIZE
@@ -5257,22 +4861,22 @@ func _layout_module_utility_collapse_toggle() -> void:
 	)
 
 func _sync_module_utility_button_states() -> void:
-	if pinned_utility_tab != null and is_instance_valid(pinned_utility_tab):
+	if is_instance_valid(pinned_utility_tab):
 		var fill := pinned_utility_tab.get_meta("module_utility_fill", Color.WHITE) as Color
 		var active: bool = host.current_screen == "pinned"
-		host._skill_swipe_activity_surface()._set_activity_button_shell_theme(pinned_utility_tab, fill, active, true)
-	if queue_utility_tab != null and is_instance_valid(queue_utility_tab):
+		host.activity_card_feedback._set_activity_button_shell_theme(pinned_utility_tab, fill, active, true)
+	if is_instance_valid(queue_utility_tab):
 		var fill := queue_utility_tab.get_meta("module_utility_fill", Color.WHITE) as Color
 		var active: bool = host.current_screen == "queue"
-		host._skill_swipe_activity_surface()._set_activity_button_shell_theme(queue_utility_tab, fill, active, true)
-	if skills_utility_tab != null and is_instance_valid(skills_utility_tab):
+		host.activity_card_feedback._set_activity_button_shell_theme(queue_utility_tab, fill, active, true)
+	if is_instance_valid(skills_utility_tab):
 		var fill := skills_utility_tab.get_meta("module_utility_fill", Color.WHITE) as Color
 		var active: bool = host.current_screen == "menu"
-		host._skill_swipe_activity_surface()._set_activity_button_shell_theme(skills_utility_tab, fill, active, true)
-	if sort_utility_tab != null and is_instance_valid(sort_utility_tab):
+		host.activity_card_feedback._set_activity_button_shell_theme(skills_utility_tab, fill, active, true)
+	if is_instance_valid(sort_utility_tab):
 		var fill := sort_utility_tab.get_meta("module_utility_fill", Color.WHITE) as Color
 		var active: bool = module_sort_menu != null and is_instance_valid(module_sort_menu) and module_sort_menu.visible
-		host._skill_swipe_activity_surface()._set_activity_button_shell_theme(sort_utility_tab, fill, active, true)
+		host.activity_card_feedback._set_activity_button_shell_theme(sort_utility_tab, fill, active, true)
 
 
 func _module_utility_row_reserved_height_for_screen() -> float:
@@ -5287,51 +4891,3 @@ func _skills_content_bottom_inset_for_screen() -> float:
 
 func _bottom_ui_reserved_height_for_current_screen() -> float:
 	return float(BOTTOM_NAV_HEIGHT) + _skills_content_bottom_inset_for_screen()
-
-
-func _skill_menu_band_style(color: Color, pressed := false) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color.darkened(0.08 if pressed else 0.0)
-	style.border_color = Color.TRANSPARENT
-	style.set_border_width_all(0)
-	style.set_corner_radius_all(54)
-	return style
-
-
-func _skill_menu_band_edge_feather(top_edge: bool) -> TextureRect:
-	var feather := TextureRect.new()
-	feather.name = "SkillMenuBandTopFeather" if top_edge else "SkillMenuBandBottomFeather"
-	feather.anchor_left = 0.0
-	feather.anchor_right = 1.0
-	feather.anchor_top = 0.0 if top_edge else 1.0
-	feather.anchor_bottom = 0.0 if top_edge else 1.0
-	feather.offset_left = 0.0
-	feather.offset_right = 0.0
-	feather.offset_top = -12.0 if top_edge else -118.0
-	feather.offset_bottom = 118.0 if top_edge else 12.0
-	feather.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	feather.z_index = 1
-	var gradient := Gradient.new()
-	var paper: Color = host._theme_paper_color()
-	var paper_edge := Color(paper.r, paper.g, paper.b, 0.92)
-	var paper_strong := Color(paper.r, paper.g, paper.b, 0.62)
-	var paper_mid := Color(paper.r, paper.g, paper.b, 0.28)
-	var paper_soft := Color(paper.r, paper.g, paper.b, 0.07)
-	var paper_clear := Color(paper.r, paper.g, paper.b, 0.0)
-	gradient.set_color(0, paper_edge if top_edge else paper_clear)
-	gradient.set_offset(0, 0.0)
-	gradient.add_point(0.12, paper_strong if top_edge else paper_soft)
-	gradient.add_point(0.34, paper_mid if top_edge else paper_mid)
-	gradient.add_point(0.68, paper_soft if top_edge else paper_strong)
-	gradient.set_color(4, paper_clear if top_edge else paper_edge)
-	gradient.set_offset(4, 1.0)
-	var texture := GradientTexture2D.new()
-	texture.gradient = gradient
-	texture.width = 16
-	texture.height = 256
-	texture.fill_from = Vector2(0.0, 0.0)
-	texture.fill_to = Vector2(0.0, 1.0)
-	feather.texture = texture
-	feather.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	feather.stretch_mode = TextureRect.STRETCH_SCALE
-	return feather

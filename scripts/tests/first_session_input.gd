@@ -101,11 +101,30 @@ func _run() -> void:
 	check(not card.is_empty(), "Shallows location missing")
 	var target: Control = card.get("method_image_hit_control")
 	var action_id := str(card.action_id)
+	# Only the overlap at the bottom-right of Shallows belongs to the tool selector.
+	var selector: Control = card.tool_selector
+	var overlap := target.get_global_rect().intersection(selector.get_global_rect())
+	check(overlap.has_area() and selector.is_visible_in_tree(), "Tool selector must overlap Shallows")
+	for touch in [false, true]:
+		for point in [overlap.get_center(), selector.get_global_rect().get_center()]:
+			await click(point, touch)
+			check(fishing.fishing_tool_wallet_open and fishing.fishing_tool_wallet_module_key == action_id, "Shallows tool selector did not open")
+			check(game.running_action_id.is_empty(), "Selecting a tool must not start fishing")
+			fishing._set_fishing_tool_wallet_open(false)
+			await settle()
 	for window_size in [Vector2i(627,1115), Vector2i(540,960), Vector2i(800,1200)]:
 		root.size = window_size
 		await settle(0.5)
 		for touch in [false, true]:
-			for fraction in [Vector2(0.25,0.25), Vector2(0.5,0.5), Vector2(0.75,0.75)]:
+			card = fishing._fishing_method_card_for_action("fishing", action_id)
+			var column: Control = card.method_hit_control
+			var title_point := column.get_global_rect().get_center()
+			title_point.y = column.global_position.y + 14.0
+			game.running_skill_id = ""
+			game.running_action_id = ""
+			await click(title_point, touch)
+			check(game.running_action_id == action_id, "Shallows title tap failed at %s touch=%s" % [window_size, touch])
+			for fraction in [Vector2(0.25,0.25), Vector2(0.5,0.5), Vector2(0.7,0.7), Vector2(0.75,0.75)]:
 				card = fishing._fishing_method_card_for_action("fishing", action_id)
 				target = card.get("method_image_hit_control")
 				var point: Vector2 = target.get_global_rect().position + target.size * fraction

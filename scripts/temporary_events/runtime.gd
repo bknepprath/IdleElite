@@ -1,5 +1,6 @@
 extends RefCounted
 
+const ActivityCatalog = preload("res://scripts/activity_data/catalog.gd")
 const AchievementState = preload("res://scripts/achievements/state.gd")
 const GameFormatting = preload("res://scripts/core/formatting.gd")
 const ModuleUiRuntime = preload("res://scripts/module_ui/runtime.gd")
@@ -37,15 +38,12 @@ func _init(host_ref) -> void:
 func _load_event_module_definitions(data: Dictionary) -> void:
 	event_module_defs.clear()
 	var loaded_events = data.get("event_modules", [])
-	if typeof(loaded_events) != TYPE_ARRAY:
-		return
+	if typeof(loaded_events) != TYPE_ARRAY: return
 	var definition_order := 0
 	for raw_event in loaded_events:
-		if typeof(raw_event) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_event) != TYPE_DICTIONARY: continue
 		var event_def := _event_module_for_load(raw_event as Dictionary, definition_order)
-		if event_def.is_empty():
-			continue
+		if event_def.is_empty(): continue
 		event_module_defs.append(event_def)
 		definition_order += 1
 	event_module_defs.sort_custom(Callable(self, "_event_module_sort_less"))
@@ -53,15 +51,14 @@ func _load_event_module_definitions(data: Dictionary) -> void:
 
 static func _event_module_for_load(source: Dictionary, definition_order: int) -> Dictionary:
 	var page := str(source.get("page", source.get("skill", source.get("skill_id", "")))).strip_edges()
-	if page.is_empty():
-		return {}
+	if page.is_empty(): return {}
 	var event_id := str(source.get("id", "")).strip_edges()
 	if event_id.is_empty():
-		event_id = _slug(str(source.get("name", "Event Module")))
+		event_id = ActivityCatalog._slug(str(source.get("name", "Event Module")))
 	var target_level := maxi(1, int(source.get("target_level", source.get("sort_unlock", source.get("unlock", 1)))))
 	var unlock_level := maxi(1, int(source.get("unlock", target_level)))
 	var xp_value := maxi(1, int(source.get("xp", source.get("rewards", {}).get("xp", 1))))
-	var requirements := _action_requirements_for_load(source, page, unlock_level)
+	var requirements := ActivityCatalog._action_requirements_for_load(source, page, unlock_level)
 	var event_def := {
 		"id": event_id,
 		"page": page,
@@ -75,14 +72,14 @@ static func _event_module_for_load(source: Dictionary, definition_order: int) ->
 		"xp": xp_value,
 		"stamina": int(source.get("stamina", source.get("costs", {}).get("stamina", 1))),
 		"success": float(source.get("success", 90.0)),
-		"art": _res_path(str(source.get("art", ""))),
+		"art": ActivityCatalog._res_path(str(source.get("art", ""))),
 		"art_framing": (source.get("art_framing", {}) as Dictionary).duplicate(),
-		"bg": _res_path(str(source.get("background", source.get("bg", "")))),
+		"bg": ActivityCatalog._res_path(str(source.get("background", source.get("bg", "")))),
 		"requirements": requirements,
-		"xp_rewards": _action_xp_rewards_for_load(source, page, xp_value),
+		"xp_rewards": ActivityCatalog._action_xp_rewards_for_load(source, page, xp_value),
 		"resource_rewards": _event_resource_rewards_for_load(source),
-		"combo_tags": _string_array_for_load(source.get("combo_tags", ["event"])),
-		"display_tags": _string_array_for_load(source.get("display_tags", ["Event"])),
+		"combo_tags": ActivityCatalog._string_array_for_load(source.get("combo_tags", ["event"])),
+		"display_tags": ActivityCatalog._string_array_for_load(source.get("display_tags", ["Event"])),
 		"definition_order": definition_order
 	}
 	if source.has("area"):
@@ -90,7 +87,7 @@ static func _event_module_for_load(source: Dictionary, definition_order: int) ->
 	var xp_reward_cap := int(source.get("xp_reward_cap", 0))
 	if xp_reward_cap > 0:
 		event_def["xp_reward_cap"] = xp_reward_cap
-	var event_metadata := _event_metadata_for_load(source.get("event", {}))
+	var event_metadata := ActivityCatalog._event_metadata_for_load(source.get("event", {}))
 	event_metadata["target_level"] = target_level
 	event_metadata["minimum_level"] = maxi(1, int(source.get("minimum_level", event_metadata.get("minimum_level", target_level))))
 	event_metadata["spawn_weight"] = maxf(0.0, float(source.get("spawn_weight", event_metadata.get("spawn_weight", 1.0))))
@@ -99,33 +96,10 @@ static func _event_module_for_load(source: Dictionary, definition_order: int) ->
 	event_metadata["definition_order"] = definition_order
 	event_def["event"] = event_metadata
 	return event_def
-static func _action_requirements_for_load(action: Dictionary, owner_skill_id: String, legacy_unlock: int) -> Array:
-	var normalized := []
-	var raw_requirements = action.get("requirements", [])
-	if typeof(raw_requirements) == TYPE_ARRAY:
-		for raw_requirement in raw_requirements:
-			if typeof(raw_requirement) != TYPE_DICTIONARY:
-				continue
-			var requirement := raw_requirement as Dictionary
-			var requirement_skill := str(requirement.get("skill", requirement.get("skill_id", owner_skill_id))).strip_edges()
-			if requirement_skill.is_empty():
-				requirement_skill = owner_skill_id
-			var requirement_level := maxi(1, int(requirement.get("level", requirement.get("unlock", legacy_unlock))))
-			normalized.append({
-				"skill": requirement_skill,
-				"level": requirement_level
-			})
-	if normalized.is_empty():
-		normalized.append({
-			"skill": owner_skill_id,
-			"level": maxi(1, legacy_unlock)
-		})
-	return normalized
 static func _event_resource_rewards_for_load(action: Dictionary) -> Dictionary:
 	var normalized := {}
 	var raw_rewards = action.get("resource_rewards", action.get("resource_reward", {}))
-	if typeof(raw_rewards) != TYPE_DICTIONARY:
-		return normalized
+	if typeof(raw_rewards) != TYPE_DICTIONARY: return normalized
 	var rewards := raw_rewards as Dictionary
 	var logs_min := maxi(0, int(rewards.get("logs_min", rewards.get("log_min", rewards.get("logs", 0)))))
 	var logs_max := maxi(logs_min, int(rewards.get("logs_max", rewards.get("log_max", logs_min))))
@@ -133,65 +107,9 @@ static func _event_resource_rewards_for_load(action: Dictionary) -> Dictionary:
 		normalized["logs_min"] = logs_min
 		normalized["logs_max"] = logs_max
 	return normalized
-static func _action_xp_rewards_for_load(action: Dictionary, owner_skill_id: String, primary_xp: int) -> Dictionary:
-	var normalized := {}
-	var raw_rewards = action.get("xp_rewards", action.get("xp_by_skill", {}))
-	if typeof(raw_rewards) == TYPE_DICTIONARY:
-		var rewards := raw_rewards as Dictionary
-		for raw_skill_id in rewards.keys():
-			var skill_id := str(raw_skill_id).strip_edges()
-			if skill_id.is_empty():
-				continue
-			var amount := maxi(0, int(rewards.get(raw_skill_id, 0)))
-			if amount > 0:
-				normalized[skill_id] = amount
-	elif typeof(raw_rewards) == TYPE_ARRAY:
-		for raw_reward in raw_rewards:
-			if typeof(raw_reward) != TYPE_DICTIONARY:
-				continue
-			var reward := raw_reward as Dictionary
-			var skill_id := str(reward.get("skill", reward.get("skill_id", owner_skill_id))).strip_edges()
-			if skill_id.is_empty():
-				continue
-			var amount := maxi(0, int(reward.get("xp", reward.get("amount", 0))))
-			if amount > 0:
-				normalized[skill_id] = amount
-	if normalized.is_empty():
-		normalized[owner_skill_id] = maxi(1, primary_xp)
-	return normalized
-static func _string_array_for_load(value: Variant) -> Array:
-	var normalized := []
-	if typeof(value) == TYPE_ARRAY:
-		for raw_item in value:
-			var normalized_item := str(raw_item).strip_edges()
-			if not normalized_item.is_empty() and not normalized.has(normalized_item):
-				normalized.append(normalized_item)
-	elif typeof(value) == TYPE_STRING:
-		var normalized_item := str(value).strip_edges()
-		if not normalized_item.is_empty():
-			normalized.append(normalized_item)
-	return normalized
-static func _event_metadata_for_load(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY:
-		return {}
-	var normalized := {}
-	var source := value as Dictionary
-	for raw_key in source.keys():
-		var key := str(raw_key).strip_edges()
-		if not key.is_empty():
-			normalized[key] = source.get(raw_key)
-	return normalized
-static func _res_path(path: String) -> String:
-	if path.is_empty() or path.begins_with("res://"):
-		return path
-	return "res://%s" % path
-static func _slug(text: String) -> String:
-	return text.to_lower().replace("'", "").replace(",", "").replace(" ", "-")
 func _event_module_sort_less(left: Variant, right: Variant) -> bool:
-	if typeof(left) != TYPE_DICTIONARY:
-		return false
-	if typeof(right) != TYPE_DICTIONARY:
-		return true
+	if typeof(left) != TYPE_DICTIONARY: return false
+	if typeof(right) != TYPE_DICTIONARY: return true
 	var left_event := left as Dictionary
 	var right_event := right as Dictionary
 	var left_page := str(left_event.get("page", ""))
@@ -210,15 +128,13 @@ func _activate_all_temporary_events_for_art_review_test() -> void:
 	temporary_event_cooldowns.clear()
 	var now = host._unix_now()
 	for raw_event in event_module_defs:
-		if typeof(raw_event) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_event) != TYPE_DICTIONARY: continue
 		var event_def := raw_event as Dictionary
 		var event_id := str(event_def.get("id", ""))
 		var page := str(event_def.get("page", ""))
 		if event_id.is_empty() or page.is_empty() or not host.actions_by_skill.has(page):
 			continue
-		if not _temporary_event_page_level_eligible(event_def):
-			continue
+		if not _temporary_event_page_level_eligible(event_def): continue
 		var entry := _temporary_event_spawn_entry(event_def, now, now + int(event_def.get("definition_order", 0)))
 		entry["expires_unix"] = now + 30 * 24 * 60 * 60
 		temporary_event_active[event_id] = entry
@@ -226,19 +142,16 @@ func _activate_all_temporary_events_for_art_review_test() -> void:
 
 
 func _event_module_def(event_id: String) -> Dictionary:
-	if event_id.is_empty():
-		return {}
+	if event_id.is_empty(): return {}
 	for raw_event in event_module_defs:
-		if typeof(raw_event) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_event) != TYPE_DICTIONARY: continue
 		var event_def := raw_event as Dictionary
 		var canonical_id := ModuleUiRuntime.canonical_action_id(
 			str(event_def.get("page", "")),
 			event_id,
 			host.FISHING_ACTION_ID_ALIASES
 		)
-		if str(event_def.get("id", "")) == canonical_id:
-			return event_def
+		if str(event_def.get("id", "")) == canonical_id: return event_def
 	return {}
 
 
@@ -266,23 +179,18 @@ var page_level_memo := {}
 
 
 func _temporary_event_highest_unlocked_page_level(page: String) -> int:
-	if page.is_empty() or not host.actions_by_skill.has(page):
-		return 0
+	if page.is_empty() or not host.actions_by_skill.has(page): return 0
 	if page_level_memo_open and page_level_memo.has(page):
 		return int(page_level_memo[page])
 	var page_level = SkillState.host_skill_level(host, page) if host.skills.has(page) else 0
 	var highest := 0
 	for raw_action in host.actions_by_skill.get(page, []):
-		if typeof(raw_action) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_action) != TYPE_DICTIONARY: continue
 		var action := raw_action as Dictionary
-		if action.is_empty() or host._is_event_action(action):
-			continue
-		if not host._activity_unlock_runtime()._is_action_unlocked(page, action):
-			continue
+		if action.is_empty() or host._is_event_action(action): continue
+		if not host._activity_unlock_runtime()._is_action_unlocked(page, action): continue
 		var display_level = host.activity_data_catalog.activity_action_display_sort_level(action)
-		if page_level > 0 and display_level > page_level:
-			continue
+		if page_level > 0 and display_level > page_level: continue
 		highest = maxi(highest, display_level)
 	var answer := maxi(highest, page_level)
 	if page_level_memo_open:
@@ -304,8 +212,7 @@ func _temporary_event_spawn_level_for_page(page: String, event_id: String, roll_
 	var highest_level := int(bounds.get("highest", 0))
 	var min_level := int(bounds.get("min", 1))
 	var max_level := int(bounds.get("max", 1))
-	if min_level >= max_level:
-		return min_level
+	if min_level >= max_level: return min_level
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(abs(hash("%s:%s:%s:%s:%s" % [
 		str(roll_unix),
@@ -320,22 +227,19 @@ func _temporary_event_spawn_level_for_page(page: String, event_id: String, roll_
 func _temporary_event_spawn_level_from_entry(event_entry: Dictionary, event_def: Dictionary) -> int:
 	var fallback_level := _temporary_event_definition_level(event_def)
 	var raw_level := clampi(int(event_entry.get("spawn_level", event_entry.get("level", event_entry.get("target_level", fallback_level)))), 1, 99)
-	if bool(event_entry.get("completed", false)):
-		return raw_level
+	if bool(event_entry.get("completed", false)): return raw_level
 	var bounds := _temporary_event_spawn_level_bounds_for_page(str(event_def.get("page", "")))
 	return clampi(raw_level, 1, int(bounds.get("max", raw_level)))
 
 
 func _temporary_event_reference_action_for_level(page: String, spawn_level: int) -> Dictionary:
-	if page.is_empty() or not host.actions_by_skill.has(page):
-		return {}
+	if page.is_empty() or not host.actions_by_skill.has(page): return {}
 	var best_below := {}
 	var best_below_level := -1
 	var best_above := {}
 	var best_above_level := 999999
 	for raw_action in host.actions_by_skill.get(page, []):
-		if typeof(raw_action) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_action) != TYPE_DICTIONARY: continue
 		var action := raw_action as Dictionary
 		if action.is_empty() or host._is_event_action(action) or host._passive_modules_runtime().is_passive_action(action) or host._convergence_runtime()._is_convergence_action(action):
 			continue
@@ -384,13 +288,11 @@ func _temporary_event_reward_map_for_level(event_def: Dictionary, spawn_level: i
 
 func _temporary_event_resource_rewards_for_level(event_def: Dictionary, spawn_level: int) -> Dictionary:
 	var rewards = event_def.get("resource_rewards", {})
-	if typeof(rewards) != TYPE_DICTIONARY:
-		return {}
+	if typeof(rewards) != TYPE_DICTIONARY: return {}
 	var resource_rewards := rewards as Dictionary
 	var logs_min := maxi(0, int(resource_rewards.get("logs_min", 0)))
 	var logs_max := maxi(logs_min, int(resource_rewards.get("logs_max", logs_min)))
-	if logs_max <= 0:
-		return {}
+	if logs_max <= 0: return {}
 	var minimum_level := _temporary_event_minimum_level(event_def)
 	var reward_scale := maxf(1.0, float(maxi(1, spawn_level)) / float(minimum_level))
 	return {
@@ -400,16 +302,13 @@ func _temporary_event_resource_rewards_for_level(event_def: Dictionary, spawn_le
 
 
 func _temporary_event_roll_log_reward(action: Dictionary) -> int:
-	if not host._is_event_action(action):
-		return 0
+	if not host._is_event_action(action): return 0
 	var rewards = action.get("resource_rewards", {})
-	if typeof(rewards) != TYPE_DICTIONARY:
-		return 0
+	if typeof(rewards) != TYPE_DICTIONARY: return 0
 	var resource_rewards := rewards as Dictionary
 	var logs_min := maxi(0, int(resource_rewards.get("logs_min", 0)))
 	var logs_max := maxi(logs_min, int(resource_rewards.get("logs_max", logs_min)))
-	if logs_max <= 0:
-		return 0
+	if logs_max <= 0: return 0
 	return logs_min if logs_min >= logs_max else randi_range(logs_min, logs_max)
 
 
@@ -417,14 +316,12 @@ func _temporary_event_log_reward_mat_id() -> String:
 	var best_mat_id := "scrapwood"
 	var best_tier = TEMPORARY_EVENT_LOG_REWARD_MAT_TIERS.find(best_mat_id)
 	for raw_action in host.actions_by_skill.get("woodcutting", []):
-		if typeof(raw_action) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_action) != TYPE_DICTIONARY: continue
 		var woodcutting_action := raw_action as Dictionary
 		if not host._activity_unlock_runtime()._is_action_unlocked("woodcutting", woodcutting_action):
 			continue
 		for raw_reward in host._action_runtime()._action_mat_reward_defs(woodcutting_action):
-			if typeof(raw_reward) != TYPE_DICTIONARY:
-				continue
+			if typeof(raw_reward) != TYPE_DICTIONARY: continue
 			var reward := raw_reward as Dictionary
 			var mat_id = host.material_runtime.normalize_id(str(reward.get("id", "")))
 			var tier = TEMPORARY_EVENT_LOG_REWARD_MAT_TIERS.find(mat_id)
@@ -444,8 +341,7 @@ func _temporary_event_seconds_for_level(event_def: Dictionary, spawn_level: int)
 
 func _temporary_event_stamina_for_level(event_def: Dictionary, spawn_level: int) -> int:
 	var page := str(event_def.get("page", ""))
-	if page == "fishing":
-		return 0
+	if page == "fishing": return 0
 	var reference_action := _temporary_event_reference_action_for_level(page, spawn_level)
 	var reference_stamina := int(reference_action.get("stamina", event_def.get("stamina", 1))) if not reference_action.is_empty() else int(event_def.get("stamina", 1))
 	return maxi(1, int(round(float(reference_stamina) * TEMPORARY_EVENT_STAMINA_MULTIPLIER)))
@@ -506,8 +402,7 @@ var active_event_actions_cache_stamp := 0
 
 
 func _active_event_actions_for_skill(skill_id: String) -> Array:
-	if skill_id.is_empty() or temporary_event_active.is_empty():
-		return []
+	if skill_id.is_empty() or temporary_event_active.is_empty(): return []
 	var projects = host._project_runtime()
 	var stamp := hash([host._unix_now(), temporary_event_active, projects._reveal_inputs_stamp(), projects.work])
 	if stamp != active_event_actions_cache_stamp:
@@ -520,25 +415,19 @@ func _active_event_actions_for_skill(skill_id: String) -> Array:
 
 func _build_active_event_actions_for_skill(skill_id: String) -> Array:
 	var active_actions := []
-	if skill_id.is_empty() or temporary_event_active.is_empty():
-		return active_actions
+	if skill_id.is_empty() or temporary_event_active.is_empty(): return active_actions
 	var now = host._unix_now()
 	for raw_event_id in temporary_event_active.keys():
 		var event_id := str(raw_event_id)
 		var entry = temporary_event_active.get(raw_event_id, {})
-		if typeof(entry) != TYPE_DICTIONARY:
-			continue
+		if typeof(entry) != TYPE_DICTIONARY: continue
 		var event_entry := entry as Dictionary
-		if bool(event_entry.get("completed", false)):
-			continue
+		if bool(event_entry.get("completed", false)): continue
 		var expires_unix := int(event_entry.get("expires_unix", 0))
-		if expires_unix > 0 and expires_unix <= now:
-			continue
+		if expires_unix > 0 and expires_unix <= now: continue
 		var event_def := _event_module_def(event_id)
-		if event_def.is_empty() or str(event_def.get("page", "")) != skill_id:
-			continue
-		if not _temporary_event_page_level_eligible(event_def):
-			continue
+		if event_def.is_empty() or str(event_def.get("page", "")) != skill_id: continue
+		if not _temporary_event_page_level_eligible(event_def): continue
 		var event_action := _temporary_event_action_for_entry(event_def, event_entry)
 		event_action["database_order"] = 100000 + int(event_def.get("definition_order", 0))
 		active_actions.append(event_action)
@@ -548,29 +437,24 @@ func _build_active_event_actions_for_skill(skill_id: String) -> Array:
 
 
 func _active_event_action_data(skill_id: String, action_id: String) -> Dictionary:
-	if skill_id.is_empty() or action_id.is_empty():
-		return {}
+	if skill_id.is_empty() or action_id.is_empty(): return {}
 	var canonical_action_id := ModuleUiRuntime.canonical_action_id(skill_id, action_id, host.FISHING_ACTION_ID_ALIASES)
 	for raw_action in _active_event_actions_for_skill(skill_id):
 		var action := raw_action as Dictionary
-		if str(action.get("id", "")) == canonical_action_id:
-			return action
+		if str(action.get("id", "")) == canonical_action_id: return action
 	return {}
 
 
 func _process_temporary_event_scheduler(delta: float) -> void:
-	if event_module_defs.is_empty():
-		return
+	if event_module_defs.is_empty(): return
 	temporary_event_scheduler_elapsed += maxf(0.0, delta)
-	if temporary_event_scheduler_elapsed < TEMPORARY_EVENT_SCHEDULER_CHECK_SECONDS:
-		return
+	if temporary_event_scheduler_elapsed < TEMPORARY_EVENT_SCHEDULER_CHECK_SECONDS: return
 	temporary_event_scheduler_elapsed = 0.0
 	_sync_temporary_event_scheduler(host._unix_now())
 
 
 func _sync_temporary_event_scheduler(now_unix: int = -1) -> bool:
-	if event_module_defs.is_empty():
-		return false
+	if event_module_defs.is_empty(): return false
 	var now = host._unix_now() if now_unix < 0 else maxi(0, now_unix)
 	var changed := false
 	changed = _expire_temporary_events(now) or changed
@@ -597,8 +481,7 @@ func _temporary_event_active_count() -> int:
 	var count := 0
 	for raw_event_id in temporary_event_active.keys():
 		var event_id := str(raw_event_id)
-		if _event_module_def(event_id).is_empty():
-			continue
+		if _event_module_def(event_id).is_empty(): continue
 		var entry = temporary_event_active.get(raw_event_id, {})
 		count += int(typeof(entry) == TYPE_DICTIONARY and not bool((entry as Dictionary).get("completed", false)))
 	return count
@@ -616,8 +499,7 @@ func _expire_temporary_events(now_unix: int) -> bool:
 		var event_entry := entry as Dictionary
 		var completed := bool(event_entry.get("completed", false))
 		var expires_unix := int(event_entry.get("expires_unix", 0))
-		if not completed and expires_unix > now_unix:
-			continue
+		if not completed and expires_unix > now_unix: continue
 		var cooldown_until := _temporary_event_cooldown_until(event_id, event_entry, now_unix)
 		if cooldown_until > 0:
 			temporary_event_cooldowns[event_id] = maxi(int(temporary_event_cooldowns.get(event_id, 0)), cooldown_until)
@@ -628,8 +510,7 @@ func _expire_temporary_events(now_unix: int) -> bool:
 
 func _temporary_event_cooldown_until(event_id: String, event_entry: Dictionary, now_unix: int) -> int:
 	var event_def := _event_module_def(event_id)
-	if event_def.is_empty():
-		return 0
+	if event_def.is_empty(): return 0
 	var event_meta := event_def.get("event", {}) as Dictionary
 	var cooldown_seconds := maxi(1, int(event_meta.get("respawn_cooldown_seconds", 21600)))
 	var base_unix := now_unix
@@ -651,22 +532,18 @@ func _prune_temporary_event_cooldowns(now_unix: int) -> bool:
 	return changed
 func _try_spawn_temporary_event(now_unix: int, roll_unix: int) -> bool:
 	var candidates := _eligible_temporary_events(now_unix)
-	if candidates.is_empty():
-		return false
+	if candidates.is_empty(): return false
 	var event_def := _choose_weighted_temporary_event(candidates, roll_unix)
-	if event_def.is_empty():
-		return false
+	if event_def.is_empty(): return false
 	var event_id := str(event_def.get("id", ""))
-	if event_id.is_empty():
-		return false
+	if event_id.is_empty(): return false
 	temporary_event_active[event_id] = _temporary_event_spawn_entry(event_def, now_unix, roll_unix)
 	host._temporary_event_surface()._animate_temporary_event_entry_if_visible(event_def, event_id)
 	return true
 func _eligible_temporary_events(now_unix: int) -> Array:
 	var candidates := []
 	for raw_event in event_module_defs:
-		if typeof(raw_event) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_event) != TYPE_DICTIONARY: continue
 		var event_def := raw_event as Dictionary
 		if _temporary_event_can_spawn(event_def, now_unix):
 			candidates.append(event_def)
@@ -676,26 +553,21 @@ func _temporary_event_can_spawn(event_def: Dictionary, now_unix: int) -> bool:
 	var page := str(event_def.get("page", ""))
 	if event_id.is_empty() or page.is_empty() or not host.actions_by_skill.has(page):
 		return false
-	if _temporary_event_is_active(event_id):
-		return false
-	if int(temporary_event_cooldowns.get(event_id, 0)) > now_unix:
-		return false
+	if _temporary_event_is_active(event_id): return false
+	if int(temporary_event_cooldowns.get(event_id, 0)) > now_unix: return false
 	return _temporary_event_page_level_eligible(event_def)
 func _temporary_event_is_active(event_id: String) -> bool:
-	if event_id.is_empty() or not temporary_event_active.has(event_id):
-		return false
+	if event_id.is_empty() or not temporary_event_active.has(event_id): return false
 	var entry = temporary_event_active.get(event_id, {})
 	return typeof(entry) == TYPE_DICTIONARY and not bool((entry as Dictionary).get("completed", false))
 func _choose_weighted_temporary_event(candidates: Array, roll_unix: int) -> Dictionary:
 	var total_weight := 0.0
 	for raw_event in candidates:
-		if typeof(raw_event) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_event) != TYPE_DICTIONARY: continue
 		var event_def := raw_event as Dictionary
 		var event_meta := event_def.get("event", {}) as Dictionary
 		total_weight += maxf(0.0, float(event_meta.get("spawn_weight", 1.0)))
-	if total_weight <= 0.0:
-		return {}
+	if total_weight <= 0.0: return {}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(abs(hash("%s:%s:%s:%s" % [
 		str(roll_unix),
@@ -706,16 +578,13 @@ func _choose_weighted_temporary_event(candidates: Array, roll_unix: int) -> Dict
 	var roll := rng.randf_range(0.0, total_weight)
 	var cursor := 0.0
 	for raw_event in candidates:
-		if typeof(raw_event) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_event) != TYPE_DICTIONARY: continue
 		var event_def := raw_event as Dictionary
 		var event_meta := event_def.get("event", {}) as Dictionary
 		var weight := maxf(0.0, float(event_meta.get("spawn_weight", 1.0)))
-		if weight <= 0.0:
-			continue
+		if weight <= 0.0: continue
 		cursor += weight
-		if roll <= cursor:
-			return event_def
+		if roll <= cursor: return event_def
 	var fallback = candidates.back()
 	return fallback as Dictionary
 func _temporary_event_spawn_entry(event_def: Dictionary, now_unix: int, roll_unix: int) -> Dictionary:
@@ -749,7 +618,7 @@ func _start_temporary_event_action(skill_id: String, action_id: String, action: 
 	host._audio_director()._play_activity_tap_sfx()
 	if event_running_skill_id == skill_id and event_running_action_id == action_id:
 		host._reward_feedback_surface()._set_result("Event already underway: %s." % str(action.get("name", "Event")))
-		host._skill_swipe_activity_surface()._pop_activity_button(host._action_key(skill_id, action_id))
+		host.activity_card_feedback._pop_activity_button(host._action_key(skill_id, action_id))
 		return false
 	var action_key = host._action_key(skill_id, action_id)
 	var stamina_cost = host._action_runtime()._effective_stamina(skill_id, action)
@@ -764,11 +633,10 @@ func _start_temporary_event_action(skill_id: String, action_id: String, action: 
 	event_action_progress = 0.0
 	if host._audio_director().music_cycle_active:
 		host._audio_director()._record_music_flow_start()
-	host._skill_swipe_activity_surface()._pop_activity_button(action_key)
+	host.activity_card_feedback._pop_activity_button(action_key)
 	host._material_collection_surface()._sync_visible_mat_collection_for_action(skill_id, action_id, true)
 	host._reward_feedback_surface()._set_result("Event started: %s." % str(action.get("name", "Event")))
 	host._onboarding_runtime()._record_activity_start_for_tips()
-	host._onboarding_runtime()._tutorial_on_action_started()
 	return true
 
 
@@ -797,16 +665,13 @@ func _clear_running_temporary_event_action(skill_id: String, action_id: String) 
 		event_running_action_id = ""
 		event_action_progress = 0.0
 	if host.running_skill_id == skill_id and host.running_action_id == action_id:
-		host.running_skill_id = ""
-		host.running_action_id = ""
-		host.action_progress = 0.0
+		host._action_runtime().clear_running_action()
 		host.tired_activity_zero_float_action_key = ""
 		host._action_runtime()._reset_action_opportunity_state()
 
 
 func _complete_temporary_event_action_attempt(skill_id: String, action_id: String, action: Dictionary, reward_key: String, cost: float, bonus_snapshot_before: Dictionary, clear_running_action_on_success := true) -> void:
-	if skill_id.is_empty() or action_id.is_empty() or action.is_empty():
-		return
+	if skill_id.is_empty() or action_id.is_empty() or action.is_empty(): return
 	var completed_achievements_before = AchievementState.completed_public_ids_fast(host)
 	var success = host._action_runtime()._roll_action_success(skill_id, action)
 	if success:
@@ -851,8 +716,7 @@ func _complete_temporary_event_action_attempt(skill_id: String, action_id: Strin
 
 
 func _complete_temporary_event_action_state(event_id: String, completed_unix: int) -> bool:
-	if event_id.is_empty() or not temporary_event_active.has(event_id):
-		return false
+	if event_id.is_empty() or not temporary_event_active.has(event_id): return false
 	var entry = temporary_event_active.get(event_id, {})
 	if typeof(entry) != TYPE_DICTIONARY:
 		temporary_event_active.erase(event_id)
@@ -902,8 +766,7 @@ func _normalized_temporary_event_active(value: Variant) -> Dictionary:
 			if not entry.is_empty():
 				normalized[str(entry.get("id", ""))] = entry
 		return normalized
-	if typeof(value) != TYPE_DICTIONARY:
-		return normalized
+	if typeof(value) != TYPE_DICTIONARY: return normalized
 	for raw_event_id in (value as Dictionary).keys():
 		var event_id := str(raw_event_id)
 		var entry := _temporary_event_active_entry_from_save(event_id, (value as Dictionary).get(raw_event_id, {}))
@@ -913,13 +776,11 @@ func _normalized_temporary_event_active(value: Variant) -> Dictionary:
 
 
 func _temporary_event_active_entry_from_save(event_id_hint: String, value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY:
-		return {}
+	if typeof(value) != TYPE_DICTIONARY: return {}
 	var source := value as Dictionary
 	var event_id := str(source.get("id", event_id_hint)).strip_edges()
 	var definition := _event_module_def(event_id)
-	if definition.is_empty():
-		return {}
+	if definition.is_empty(): return {}
 	if not bool(source.get("completed", source.get("completion_state", false))) and not _temporary_event_page_level_eligible(definition):
 		return {}
 	var event_meta := definition.get("event", {}) as Dictionary
@@ -939,12 +800,10 @@ func _temporary_event_active_entry_from_save(event_id_hint: String, value: Varia
 	}
 func _normalized_temporary_event_cooldowns(value: Variant) -> Dictionary:
 	var normalized := {}
-	if typeof(value) != TYPE_DICTIONARY:
-		return normalized
+	if typeof(value) != TYPE_DICTIONARY: return normalized
 	for raw_event_id in (value as Dictionary).keys():
 		var event_id := str(raw_event_id).strip_edges()
 		var definition := _event_module_def(event_id)
-		if definition.is_empty():
-			continue
+		if definition.is_empty(): continue
 		normalized[event_id] = maxi(0, int((value as Dictionary).get(raw_event_id, 0)))
 	return normalized

@@ -16,9 +16,13 @@ func run() -> void:
 	game._save_runtime()._init_state()
 	var mats=game.material_runtime
 	mats.item_collected.connect(func(key,id,amount,bursts): receipts.append({"key":key,"id":id,"amount":amount,"bursts":bursts}))
+	check_late_wood_rewards(game)
 	var halloween=game._halloween_runtime()
 	halloween.enabled=true
 	halloween.ends_at_unix=0
+	halloween.first_day=halloween.today()
+	halloween.last_day=halloween.first_day
+	halloween.sync_expiry()
 	var holders:=0
 	for skill in game.actions_by_skill:
 		for action in game.actions_by_skill[skill]:
@@ -74,7 +78,32 @@ func run() -> void:
 	halloween.record_success("thieving","trick-or-treat")
 	var mixed: Array=collection.collection_receipts["thieving:trick-or-treat"]
 	check(mixed.size()==2 and mixed[0].harvest_count==2 and mixed[1].harvest_count==1,"Mixed rewards retain per-item burst counts without duplicating candy")
-	print("COLLECTION_REWARDS holders=",holders," failures=",JSON.stringify(failures))
+	print("COLLECTION_REWARDS holders=",holders)
+	print("COLLECTION_REWARDS failures=",JSON.stringify(failures))
 	game.queue_free()
 	await process_frame
 	quit(0 if failures.is_empty() else 1)
+
+func check_late_wood_rewards(game: Node) -> void:
+	# The old action ID is stored in saves, queues and mastery records.
+	var harvest: Dictionary = game._action_data("woodcutting", "harvest-ironwood")
+	var grove: Dictionary = game._action_data("woodcutting", "grove-ironwood")
+	var surface = game._material_collection_surface()
+	check(harvest.get("name") == "Harvest Hardwood" and surface.item_box_ids("woodcutting", harvest) == ["hardwood"],
+		"Harvest Hardwood shows a Hardwood holder")
+	check(grove.get("grove", {}).get("material") == "ironwood" and surface.item_box_ids("woodcutting", grove) == ["ironwood"],
+		"Ironwood Grove pays the Ironwood shown in its header")
+
+	var mats = game.material_runtime
+	var hardwood: float = mats.amount("hardwood")
+	var ironwood: float = mats.amount("ironwood")
+	var runtime = game._action_runtime()
+	receipts.clear()
+	runtime._award_action_mat_rewards(harvest, 1.0, "woodcutting")
+	check(receipts.size() == 1 and receipts[0].id == "hardwood" and mats.amount("hardwood") > hardwood and mats.amount("ironwood") == ironwood,
+		"The regular harvest awards and animates only Hardwood")
+	hardwood = mats.amount("hardwood")
+	receipts.clear()
+	runtime._award_action_mat_rewards(harvest, 1.0, "woodcutting", false)
+	check(receipts.is_empty() and mats.amount("hardwood") > hardwood and mats.amount("ironwood") == ironwood,
+		"Offline harvest grants Hardwood silently and preserves Ironwood")

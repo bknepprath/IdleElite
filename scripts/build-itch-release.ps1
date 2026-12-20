@@ -57,7 +57,8 @@ try {
             # changing compression. Missing generated destinations force Godot
             # to rebuild this texture and rewrite the remap for the web export.
             $cacheRoot = [IO.Path]::GetFullPath((Join-Path $worktree '.godot/imported')) + [IO.Path]::DirectorySeparatorChar
-            $cachedTextures = [regex]::Matches($text, 'res://\.godot/imported/[^"\r\n]+\.ctex') | ForEach-Object { $_.Value } | Select-Object -Unique
+            # Outlined sprites use native PortableCompressedTexture2D resources.
+            $cachedTextures = [regex]::Matches($text, 'res://\.godot/imported/[^"\r\n]+\.(?:ctex|res)(?=")') | ForEach-Object { $_.Value } | Select-Object -Unique
             foreach ($cachedTexture in $cachedTextures) {
                 $cachedPath = [IO.Path]::GetFullPath((Join-Path $worktree $cachedTexture.Substring(6)))
                 Assert-True ($cachedPath.StartsWith($cacheRoot, [StringComparison]::OrdinalIgnoreCase)) 'Generated texture must remain inside the temporary import cache.'

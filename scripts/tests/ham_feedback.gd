@@ -18,6 +18,7 @@ func run() -> void:
 	OS.set_environment("IDLE_ELITE_DISABLE_ONLINE_REQUESTS", "1")
 	var game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
+	game._load_font()
 	game.activity_data_catalog.load_action_data(game)
 	game._save_runtime()._init_state()
 	game._test_state_runtime()._god_mode_unlock_onboarding_state()
@@ -84,17 +85,23 @@ func run() -> void:
 	hub.hub_modules.mission = {"level": 1, "building": false}
 	game._activity_unlock_runtime()._mark_action_manually_unlocked("fight", "fight-chickens")
 	hub.restore_missions([{"skill_id":"fight", "action_id":"fight-chickens", "target":100, "remaining":100}])
-	var stage := Control.new()
+	var stage := preload("res://scripts/ui/blue_guy_chicken_brawl_stage.gd").new()
 	stage.set_meta("combat_action_id", "fight-chickens")
 	root.add_child(stage)
+	stage.setup_action(game._action_data("fight", "fight-chickens"))
+	arena.configure_blue_guy_chicken_brawl_stage(stage)
 	var before_xp: int = game.skills.fight.xp
 	for i in range(10):
-		arena.on_blue_guy_chicken_brawl_chicken_killed(1, stage)
+		stage.chicken_killed.emit(1)
 	expect(hub.hub_missions[0].remaining == 90, "Ten low-XP enemy kills count as ten mission units")
 	expect(game.skills.fight.xp == before_xp + 12, "Fighting display retains fractional per-kill XP")
 	stage.set_meta("combat_action_id", "fight-goblins")
-	arena.on_blue_guy_chicken_brawl_chicken_killed(10, stage)
+	stage.chicken_killed.emit(10)
 	expect(hub.hub_missions[0].remaining == 90, "Stale stage must not count")
+	stage.set_meta("combat_action_id", "fight-chickens")
+	stage.set_active_fight(false)
+	stage.chicken_killed.emit(10)
+	expect(hub.hub_missions[0].remaining == 90 and game.skills.fight.xp == before_xp + 12, "An inactive copy of the same fight cannot award kills")
 	stage.queue_free()
 	game.running_skill_id = ""
 	game.running_action_id = ""

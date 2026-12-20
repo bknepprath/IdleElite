@@ -124,6 +124,9 @@ func _run() -> void:
 	scene.call("_test_state_runtime")._god_mode_unlock_actions_state()
 	await _check_pin_visuals(scene, "thieving")
 	await _capture_viewport_if_possible()
+	await scene._app_lifecycle_runtime().shutdown()
+	scene.queue_free()
+	await process_frame
 
 	if failures.is_empty():
 		print("pinned-pin-visual-smoke-ok")

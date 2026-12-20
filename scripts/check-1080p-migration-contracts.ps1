@@ -10,7 +10,9 @@ $profileChatSurface = Get-Content -LiteralPath (Join-Path $projectRoot "scripts\
 $fishingSurface = Get-Content -LiteralPath (Join-Path $projectRoot "scripts\fishing\ui_surface.gd") -Raw
 $hubSurface = Get-Content -LiteralPath (Join-Path $projectRoot "scripts\ui\hub_surface.gd") -Raw
 $skillDetailSurface = Get-Content -LiteralPath (Join-Path $projectRoot "scripts\ui\skill_detail_surface.gd") -Raw
-$skillSwipeSurface = Get-Content -LiteralPath (Join-Path $projectRoot "scripts\ui\skill_swipe_activity_surface.gd") -Raw
+$tierBanner = Get-Content -LiteralPath (Join-Path $projectRoot "scripts\ui\tier_banner.gd") -Raw
+$adjacentPages = Get-Content -LiteralPath (Join-Path $projectRoot "scripts\ui\skill_adjacent_pages.gd") -Raw
+$swipeSurface = Get-Content -LiteralPath (Join-Path $projectRoot "scripts\ui\skill_swipe_activity_surface.gd") -Raw
 $activityCardStyles = Get-Content -LiteralPath (Join-Path $projectRoot "scripts\ui\activity_card_styles.gd") -Raw
 $regenCircle = Get-Content -LiteralPath (Join-Path $projectRoot "scripts\ui\regen_circle.gd") -Raw
 $skillState = Get-Content -LiteralPath (Join-Path $projectRoot "scripts\progression\skill_state.gd") -Raw
@@ -217,26 +219,34 @@ Assert-True $cutoverState "Project viewport and BASE_CANVAS must remain 1080 x 1
     Assert-True ($skillDetailSurface -match '"original": _format_xp_reward_parts\(base_parts, true\)' -and $skillDetailSurface -match '"current": _format_xp_reward_parts\(current_parts, true\)') "Expanded XP help must use the owner-approved full skill names."
     Assert-True ($skillDetailSurface -match 'bonuses\.autowrap_mode = TextServer\.AUTOWRAP_WORD_SMART' -and $skillDetailSurface -match 'bonuses\.size_flags_horizontal = Control\.SIZE_EXPAND_FILL') "Expanded bonus text must wrap across the module width."
 	Assert-True ($skillDetailSurface -notmatch 'ACTIVITY_STAT_VALUE_FONT_WIDTH_SCALE') "Activity stat values must not restore the distorting affine width scale."
-	Assert-True ($activityCardStyles -match '(?m)^const ACTIVITY_CARD_TITLE_FONT_SIZE := 41\r?$') "Activity titles must retain the exact half-scale equivalent of the 82px 4K reference."
-	Assert-True ($activityCardStyles -match 'title\.add_theme_font_size_override\("font_size", ACTIVITY_CARD_TITLE_FONT_SIZE\)') "Activity titles must use the shared half-scale font size."
+	Assert-True ($activityCardStyles -match '(?m)^const ACTIVITY_CARD_TITLE_FONT_SIZE := 41\r?$') "Activity titles use the original 41px size before fitting long names."
+	Assert-True ($activityCardStyles -match 'title\.add_theme_font_size_override\("font_size", ACTIVITY_CARD_TITLE_FONT_SIZE\)') "Activity titles must use the shared title size."
 	Assert-True ($activityCardStyles -match '(?m)^const ACTIVITY_CARD_TITLE_WIDTH_AXIS := 75\r?$') "Activity titles must use the font's native condensed width axis."
 	Assert-True ($activityCardStyles -match '(?m)^const ACTIVITY_CARD_TITLE_WEIGHT_AXIS := 700\r?$') "Activity titles must retain a bold native weight."
 	Assert-True ($activityCardStyles -notmatch 'variation_transform') "Activity titles must not use a distorting affine font transform."
-	Assert-True ($activityCardStyles -match 'title\.autowrap_mode = TextServer::AUTOWRAP_OFF'.Replace('::', '.')) "Activity titles must never wrap."
-	Assert-True ($activityCardStyles -match 'title\.max_lines_visible = 1') "Activity titles must have a hard one-line limit."
+	Assert-True ($activityCardStyles -match 'title\.autowrap_mode = TextServer\.AUTOWRAP_OFF') "Activity titles must never wrap."
+	Assert-True ($activityCardStyles -match 'title\.max_lines_visible = 1' -and $activityCardStyles -match 'title\.clip_text = false') "Activity titles must fit on a single line without clipping."
 	Assert-True ($activityCardStyles -match 'title\.text_overrun_behavior = TextServer::OVERRUN_NO_TRIMMING'.Replace('::', '.')) "Activity titles must never be ellipsized."
 	Assert-True ($skillDetailSurface -match 'title_band\.offset_left = ActivityCardStyles\.ACTIVITY_CARD_TITLE_SIDE_INSET' -and $skillDetailSurface -match 'title_band\.offset_right = -ActivityCardStyles\.ACTIVITY_CARD_TITLE_SIDE_INSET') "Detail activity titles must use the shared audited inset."
-	Assert-True ($skillSwipeSurface -match 'title_band\.offset_left = ActivityCardStyles\.ACTIVITY_CARD_TITLE_SIDE_INSET' -and $skillSwipeSurface -match 'title_band\.offset_right = -ActivityCardStyles\.ACTIVITY_CARD_TITLE_SIDE_INSET') "Swipe activity titles must use the shared audited inset."
+	Assert-True ($adjacentPages.Contains('_detail()._render_skill_detail(')) "Adjacent skill pages must share the detail renderer and its title insets."
 	Assert-True ($skillDetailSurface -match 'art_slot\.add_theme_constant_override\("margin_top", 24 if uses_flat_normal_card else 21\)') "Detail action-art buttons must retain the exact half-scale 4K top inset."
-	Assert-True ($skillSwipeSurface -match 'art_slot\.add_theme_constant_override\("margin_top", 9\)') "Swipe action-art buttons must retain the exact half-scale 4K preview inset."
+	Assert-True ($swipeSurface.Contains('_skill_detail_surface()._build_detail_interactive_action_card(')) "Prewarmed swipe cards must share the live detail card's title and art spacing."
+	$preview = [regex]::Match($swipeSurface, '(?s)func _skill_swipe_light_preview_simple_card\(.*?(?=\r?\nfunc )').Value
+	Assert-True ($preview.Contains('title.autowrap_mode = TextServer.AUTOWRAP_OFF') -and $preview.Contains('title.position = Vector2(27, 23)') -and $preview.Contains('content_width - host.ACTION_CARD_POP_GUTTER * 2.0 - 54.0')) "Swipe placeholders must keep a single-line label with 27 px on either side."
 	Assert-True ($regenCircle -match '(?m)^const CENTER_DENOMINATOR_Y_OFFSET := 150\.0\r?$') "Stamina denominator must retain clearance below its divider."
-	Assert-True ($skillDetailSurface -match 'restore_scroll = detail_actions_scroll\.scroll_vertical') "Tier banners must preserve the actual activity-list scroll position."
-	Assert-True ($skillDetailSurface -match 'call_deferred\("_refresh_visible_skill_detail_action_list", restore_scroll, skill_id, true, true\)') "Tier banner refreshes must allow Thieving scroll restoration."
-	Assert-True ($skillDetailSurface -match 'host\._label\("T%s mastery: %s / %s medals"[^\r\n]+, 52, COLOR_INK') "Tier mastery summary text must retain the visually reviewed typography."
-	$tierReward = [regex]::Match($skillDetailSurface, '(?s)func _tier_banner_reward_chip\([^\n]*\).*?(?=\r?\nfunc )').Value
-	Assert-True ($tierReward -notmatch '"REWARD"|VBoxContainer|PanelContainer') "Tier rewards must use the owner's compact single-row layout without a heading."
-	Assert-True ($tierReward -match '_activity_bonus_label\([^\r\n]+, 60\)' -and $skillDetailSurface -match 'label\.add_theme_constant_override\("outline_size", host\.ACTION_CARD_TITLE_OUTLINE_SIZE\)') "Tier reward values must use readable type and the shared thick outline."
-	Assert-True ($tierReward -match 'reward\.add_child\(main\)' -and $tierReward -match 'reward\.add_child\(icon\)') "Tier reward amount and stat icon must share one unboxed row."
+	$tierToggle = [regex]::Match($skillDetailSurface, '(?s)func _toggle_tier_banner\(.*?(?=\r?\nfunc _build_tier_banner\()').Value
+	Assert-True ($tierToggle.Contains('_restack_detail_lazy_plan(plan)') -and $tierToggle.Contains('float(anchor.row.y) - gap') -and $tierToggle.Contains('anchor.follow = false')) "Keep the tapped banner anchored while folding other rows. A drag must take priority."
+	Assert-True ($tierToggle.Contains('detail_actions_scroll != scroll') -and $tierToggle.Contains('_sync_detail_actions_scroll_limit()') -and $tierToggle.Contains('_slide_tier_banners.bind(scroll, detail_lazy_plan') -and $tierToggle -notmatch '_refresh_visible_skill_detail_action_list') "Open the drawer in its own column without rebuilding the activity list."
+	Assert-True ($tierToggle.Contains('Tween.EASE_IN_OUT') -and $tierToggle.Contains('previous.kill()') -and $tierToggle.Contains('child.set_drawer_height(height)')) "Rapid taps must reverse the drawer from its current height."
+	$tierProgress = [regex]::Match($tierBanner, '(?s)func _progress_text\(.*?(?=\r?\nfunc |\z)').Value
+	Assert-True ($tierProgress.Contains('int(_data.lap)') -and $tierProgress.Contains('lap, _data.step') -and $tierProgress.Contains('"%d medals (Max)" % _data.earned')) "Show progress to the next rank and the total at maximum rank."
+	Assert-True ($tierBanner.Contains('_label(_progress_text(), Vector2(c, 202), 53, IVORY, 14)') -and $tierBanner.Contains('draw_string_outline(')) "Tier medal progress needs large outlined text on the plaque."
+	$hanger = [regex]::Match($tierBanner, '(?s)func _hanging_medal\(.*?(?=\r?\nfunc )').Value
+	Assert-True ($hanger -match '(?s)if rank == 0: return.*?_medal\(rank,' -and $hanger -notmatch 'draw_circle') "The pin, ribbon and medal must stay hidden until Bronze."
+	$tierReward = [regex]::Match($tierBanner, '(?s)func _stat_row\(.*\z').Value
+	Assert-True ($tierReward.Contains('HeaderStats.SYMBOLS[key]') -and $tierReward -notmatch '_medal\(goal|VBoxContainer|PanelContainer') "Use one row of activity symbols without separate medal rows."
+	Assert-True ($tierReward.Contains('group.width * 0.5, y), 52, ink') -and $tierReward.Contains('_label(_next_reward(), Vector2(c, 617 - dy), 52, gold)')) "Show current totals and the next gain at 52 px."
+	Assert-True ($tierReward.Contains('var n: int = host.MASTERY_MAX_LEVEL') -and $tierReward.Contains('i < _shown_rank()') -and $tierBanner.Contains('_reward_amount(goal, _data.next_bp)')) "One colored segment per earned rank and one rotating upgrade at a time."
 	Assert-True ($achievementSurface -match '(?m)^const OFFLINE_SUMMARY_MODAL_WIDTH := 960\.0\r?$') "Welcome Back modal width must fit its readable text."
 	Assert-True ($achievementSurface -match 'panel.minimum_size_changed.connect\(_queue_offline_summary_fit\)' -and $achievementSurface -notmatch 'OFFLINE_SUMMARY_BASE_HEIGHT') "Welcome Back modal must size compactly from its visible content."
 	Assert-True ($achievementSurface -match '(?m)^const OFFLINE_SUMMARY_MAX_HIGHLIGHTS := 4\r?$') "Welcome Back must cap secondary information instead of creating an unbounded list."
@@ -245,10 +255,10 @@ Assert-True $cutoverState "Project viewport and BASE_CANVAS must remain 1080 x 1
 	Assert-True ($achievementSurface -match 'outer\.add_child\(offline_summary_stack\)') "Welcome Back content must render directly without a scroll container."
 	Assert-True ($achievementSurface -notmatch 'offline_summary_scroll') "Welcome Back must never require a scrollbar."
 	Assert-True ($achievementSurface -match '"title": "Activities Unlocked"[\s\S]+"value": "%s new" % unlocked_actions\.size\(\)') "Welcome Back must aggregate repeated unlock events into one capped highlight."
-	Assert-True ($achievementSurface -match 'offline_summary_close_button\.offset_right = -12') "Welcome Back close button must stay pinned near the top-right corner."
+	Assert-True ($achievementSurface -match 'UiLayout\.offsets\(offline_summary_close_button, -116, 12, -12, 91\)') "Welcome Back close button must stay pinned near the top-right corner."
 	Assert-True ($achievementSurface -match 'panel\.add_theme_stylebox_override\("panel", host\._surface_style\(host\.COLOR_PANEL, host\.CARD_RADIUS, 18, true\)\)') "Welcome Back must not restore the oversized modal padding."
 	Assert-True ($skillDetailSurface -match 'detail_xp_label\.autowrap_mode = TextServer::AUTOWRAP_OFF'.Replace('::', '.')) "Skill level and XP text must remain on one line."
-	Assert-True ($main -match '(?m)^const SKILL_DETAIL_XP_BAR_WIDTH := 360\r?$') "Skill level and XP text must retain its audited one-line width."
+	Assert-True ($main -match '(?m)^const SKILL_DETAIL_XP_BAR_WIDTH := 408\r?$' -and $main -match '(?m)^const SKILL_DETAIL_XP_FONT_SIZE := 48\r?$') "Skill level and XP text must retain its audited one-line width and 48px type."
 	Assert-True ($skillState -match 'return "Lv %s   %s/%s"') "Skill level and XP text must use the compact one-line format."
     Assert-True ($hubSurface -match '"x": round\(decor_position\.x \* 2\.0\) \* 0\.5') "Hub decor must preserve deterministic half-pixel quantization from the 4K composition."
     Assert-True ($legacyCoordinateHits.Count -eq 0) "Exact 2160/3840 production literals remain after cutover: $($legacyCoordinateHits -join '; ')"

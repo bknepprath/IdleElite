@@ -62,6 +62,7 @@ func _init() -> void:
 
 func _run() -> void:
 	print("skills-page-performance-start")
+	print("skills-page-performance-background-saves=", OS.get_environment("IDLE_ELITE_BACKGROUND_SAVES") == "1")
 	OS.set_environment("IDLE_ELITE_HEADLESS_BOOT_SMOKE", "1")
 	OS.set_environment("IDLE_ELITE_HEADLESS_BOOT_SMOKE_SECONDS", "14")
 	OS.set_environment("IDLE_ELITE_HEADLESS_SIMPLE_ACTION_BG", "1")
@@ -98,6 +99,9 @@ func _run() -> void:
 	var rapid_swipe_sample := await _sample_rapid_skill_swipes(scene, "build")
 	_print_sample(rapid_swipe_sample)
 	_check_sample(rapid_swipe_sample)
+	await scene._app_lifecycle_runtime().shutdown()
+	scene.queue_free()
+	await process_frame
 
 	if failures.is_empty():
 		print("skills-page-performance-ok")
@@ -391,6 +395,8 @@ func _slow_frame_sample(scene: Node, frame_index: int, elapsed_us: int) -> Dicti
 	return {
 		"frame": frame_index,
 		"main_frame": int(scene.main_process_frame_index),
+		"selected": str(scene.get("selected_skill_id")),
+		"adjacent": scene.call("_skill_swipe_activity_surface")._adjacent_pages().debug_state(),
 		"us": elapsed_us,
 		"cards": _action_card_count(scene),
 		"mounted": counts.get("mounted", 0),
@@ -630,7 +636,7 @@ func _print_sample(sample: Dictionary) -> void:
 	])
 	for raw_slow_frame in sample.get("slow_frames", []) as Array:
 		var slow_frame := raw_slow_frame as Dictionary
-		print("SKILLS_PERF_SLOW mode=%s skill=%s frame=%s us=%s main_frame=%s cards=%s mounted=%s/%s real=%s visible_placeholders=%s ui_elapsed=%.4f background_elapsed=%.4f lazy_elapsed=%.4f running=%s progress=%.4f" % [
+		print("SKILLS_PERF_SLOW mode=%s skill=%s frame=%s us=%s main_frame=%s cards=%s mounted=%s/%s real=%s visible_placeholders=%s ui_elapsed=%.4f background_elapsed=%.4f lazy_elapsed=%.4f running=%s progress=%.4f selected=%s adjacent=%s" % [
 			sample.get("mode", "idle"),
 			sample.get("skill", ""),
 			slow_frame.get("frame", 0),
@@ -645,7 +651,9 @@ func _print_sample(sample: Dictionary) -> void:
 			float(slow_frame.get("background_elapsed", 0.0)),
 			float(slow_frame.get("lazy_elapsed", 0.0)),
 			slow_frame.get("running", ""),
-			float(slow_frame.get("progress", 0.0))
+			float(slow_frame.get("progress", 0.0)),
+			slow_frame.get("selected", ""),
+			slow_frame.get("adjacent", {})
 		])
 	for raw_transition in sample.get("transition_violations", []) as Array:
 		var transition := raw_transition as Dictionary

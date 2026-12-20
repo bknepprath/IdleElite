@@ -48,11 +48,24 @@ func speed_multiplier() -> float:
 	return float(bonus_percent()) / 100.0
 
 func bonus_percent() -> int:
-	if seconds_remaining > float(AD_BONUS_WARN_THRESHOLD_SECONDS):
-		return 14
-	if seconds_remaining > float(AD_BONUS_SECONDS):
-		return 12
+	if seconds_remaining > float(AD_BONUS_WARN_THRESHOLD_SECONDS): return 14
+	if seconds_remaining > float(AD_BONUS_SECONDS): return 12
 	return 10 if seconds_remaining > 0.0 else 0
+
+# Seconds until the bonus next drops a step, or INF without one.
+func seconds_until_change() -> float:
+	if seconds_remaining > float(AD_BONUS_WARN_THRESHOLD_SECONDS): return seconds_remaining - float(AD_BONUS_WARN_THRESHOLD_SECONDS)
+	if seconds_remaining > float(AD_BONUS_SECONDS): return seconds_remaining - float(AD_BONUS_SECONDS)
+	return seconds_remaining if seconds_remaining > 0.0 else INF
+
+# One step of time away. Steps end on the thresholds, so land on them exactly.
+func advance_offline(seconds: float) -> void:
+	if seconds_remaining <= 0.0 or seconds <= 0.0: return
+	var percent_before := bonus_percent()
+	seconds_remaining = tick(seconds_remaining, seconds)
+	for threshold in [AD_BONUS_WARN_THRESHOLD_SECONDS, AD_BONUS_SECONDS, 0]:
+		if absf(seconds_remaining - float(threshold)) < 0.000001: seconds_remaining = float(threshold)
+	if bonus_percent() != percent_before: SkillState.invalidate_stat_caches(host)
 
 func shop_status_text() -> String:
 	return status_text(seconds_remaining)
@@ -66,8 +79,7 @@ func process(delta: float) -> void:
 		_request_consent()
 
 func _request_consent() -> void:
-	if consent_busy:
-		return
+	if consent_busy: return
 	consent_started = true
 	if not Engine.has_singleton("IdleEliteConsent"):
 		return # Missing native consent support must fail closed.
@@ -91,8 +103,7 @@ func _on_consent_finished(can_request: bool, options_required: bool, _error: Str
 			host._reward_feedback_surface()._set_result("Ad privacy check unavailable. Try again.")
 
 func show_privacy_options() -> void:
-	if consent_busy or ad_showing:
-		return
+	if consent_busy or ad_showing: return
 	if not privacy_options_required or consent_bridge == null:
 		_request_consent()
 		return
@@ -109,8 +120,7 @@ func restore_seconds_from_save(data: Dictionary) -> void:
 	seconds_remaining = SaveStateNormalizers.clamped_float(data, "ad_bonus_seconds_remaining", 0.0, float(AD_BONUS_MAX_SECONDS))
 
 func _init_ads() -> void:
-	if ad_callbacks_configured:
-		return
+	if ad_callbacks_configured: return
 	ad_callbacks_configured = true
 	ad_reward_listener.on_user_earned_reward = _on_rewarded_ad_user_earned_reward
 	ad_load_callback.on_ad_loaded = _on_rewarded_ad_loaded
@@ -121,12 +131,9 @@ func _init_ads() -> void:
 
 func _ensure_ads_initialized() -> bool:
 	_init_ads()
-	if consent_busy or not consent_can_request_ads:
-		return false
-	if ads_initialized:
-		return true
-	if not _ads_supported() or _rewarded_ad_unit_id().is_empty():
-		return false
+	if consent_busy or not consent_can_request_ads: return false
+	if ads_initialized: return true
+	if not _ads_supported() or _rewarded_ad_unit_id().is_empty(): return false
 	MobileAds.initialize()
 	ads_initialized = true
 	return true
@@ -135,8 +142,7 @@ func _ads_supported() -> bool:
 	return OS.get_name() == "Android" and Engine.has_singleton("PoingGodotAdMob") and Engine.has_singleton("PoingGodotAdMobRewardedAd")
 
 func _rewarded_ad_unit_id() -> String:
-	if OS.get_name() != "Android":
-		return ""
+	if OS.get_name() != "Android": return ""
 	return AD_TEST_UNIT_ANDROID_REWARDED if OS.is_debug_build() else AD_LIVE_UNIT_ANDROID_REWARDED
 
 func _load_rewarded_ad(show_when_loaded: bool) -> void:
@@ -213,8 +219,7 @@ func _on_rewarded_ad_failed_to_load(error: LoadAdError) -> void:
 	var should_report := ad_show_after_load
 	ad_loading = false
 	ad_show_after_load = false
-	if not should_report:
-		return
+	if not should_report: return
 	preload("res://scripts/analytics/analytics_events.gd").event(host, "boost_ad_failed", {"stage": "load"})
 	var message := "Ad failed to load: %s" % error.message if error != null and not error.message.is_empty() else "Ad failed to load."
 	host._reward_feedback_surface()._set_result(message)
@@ -240,8 +245,7 @@ func _on_rewarded_ad_dismissed() -> void:
 	_load_rewarded_ad(false)
 
 func _on_rewarded_ad_user_earned_reward(_item: RewardedItem) -> void:
-	if not ad_showing or ad_reward_earned_for_show:
-		return
+	if not ad_showing or ad_reward_earned_for_show: return
 	ad_reward_earned_for_show = true
 	preload("res://scripts/analytics/analytics_events.gd").event(host, "boost_ad_rewarded")
 	_grant_ad_bonus("Added 2 hours of ad bonus.")
@@ -298,8 +302,7 @@ func _request_web_rewarded_ad() -> void:
 	web_bridge.request(web_request_id, sound_enabled)
 
 func _on_web_ad_event(args: Array) -> void:
-	if args.size() < 2 or not web_request_active or int(args[0]) != web_request_id:
-		return
+	if args.size() < 2 or not web_request_active or int(args[0]) != web_request_id: return
 	match str(args[1]):
 		"showing":
 			preload("res://scripts/analytics/analytics_events.gd").event(host, "boost_ad_watched")
@@ -325,8 +328,7 @@ func _on_web_ad_event(args: Array) -> void:
 			host._shop_surface().sync_bonus_display()
 
 func _resume_after_web_ad() -> void:
-	if not web_game_paused:
-		return
+	if not web_game_paused: return
 	web_game_paused = false
 	host.get_tree().paused = web_previous_pause
 	AudioServer.set_bus_mute(AudioServer.get_bus_index("Master"), web_previous_mute)

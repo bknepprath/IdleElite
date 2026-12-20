@@ -53,7 +53,10 @@ func drag(start: Vector2, end: Vector2, capture_label := "") -> void:
 	root.push_input(up, true)
 	await settle(120, true)
 	if not capture_label.is_empty(): await capture(capture_label + "-settled")
+
 func report(label: String) -> void:
+	if not scene._audio_director().sfx_muted or not scene._audio_director().music_muted or not AudioServer.is_bus_mute(0):
+		failures.append("Preview audio must remain muted")
 	if times.is_empty():
 		return
 	if scene._skill_swipe_activity_surface()._skill_detail_has_visible_lazy_placeholders():
@@ -83,6 +86,16 @@ func run() -> void:
 		push_error("Rendered navigation test requires --visible-game")
 		quit(1)
 		return
+	if AudioServer.get_driver_name() != "Dummy":
+		push_error("Rendered navigation test requires --audio-driver Dummy")
+		quit(1)
+		return
+	OS.set_environment("IDLE_ELITE_DISABLE_SAVE_WRITES", "1")
+	OS.set_environment("IDLE_ELITE_DISABLE_ONLINE_REQUESTS", "1")
+	AudioServer.set_bus_mute(0, true)
+	root.size = Vector2i(1080, 1920)
+	if not OS.get_environment("IDLE_ELITE_ART_AUDIT_OUTPUT").is_empty():
+		capture_dir = OS.get_environment("IDLE_ELITE_ART_AUDIT_OUTPUT")
 	DirAccess.make_dir_recursive_absolute(capture_dir)
 	scene = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	root.add_child(scene)
@@ -91,7 +104,18 @@ func run() -> void:
 		await frame(false)
 		if scene.startup_initialized and not scene.boot_detail_render_in_progress and not scene.boot_detail_scroll_locked and scene.boot_detail_render_queue.is_empty():
 			break
+	var audio = scene._audio_director()
+	audio.music_muted = true
+	audio.sfx_muted = true
+	# Both deferred startup and the first tap initialize the audio buses.
+	await frame(false)
+	audio._unlock_audio_for_gameplay()
+	AudioServer.set_bus_mute(0, true)
 	scene._test_state_runtime()._god_mode_unlock_onboarding_state()
+	scene._tutorial_overlay_surface()._update_tutorial_overlay()
+	scene._tutorial_overlay_surface()._dismiss_blocking_tip()
+	scene._temporary_event_runtime().temporary_event_next_roll_unix = scene._unix_now() + 86400
+	scene._temporary_event_runtime().temporary_event_active.clear()
 	scene._test_state_runtime()._god_mode_max_skills_state()
 	scene._test_state_runtime()._god_mode_unlock_actions_state()
 	for achievement in preload("res://scripts/achievements/state.gd").milestones(scene, false):
@@ -123,9 +147,23 @@ func run() -> void:
 			if scene.selected_skill_id != expected:
 				failures.append("Swipe expected %s got %s" % [expected, scene.selected_skill_id])
 			await capture("%s-%s" % [cycle, expected])
-			if expected == "fishing" or expected == "fight":
-				var before_scroll: float = scene._skill_detail_surface().detail_actions_scroll.scroll_vertical
-				if before_scroll > 500.0:
+			if expected in ["build", "fishing", "fight"]:
+				var detail = scene._skill_detail_surface()
+				if expected == "build":
+					detail._scroll_to_project_panel("build-repair-small-shack", false)
+					await settle(38)
+				var before_scroll: float = detail.detail_actions_scroll.scroll_vertical
+				if expected == "build":
+					var gate = detail.detail_actions_scroll.find_child("Project_build-repair-small-shack", true, false)
+					if not is_instance_valid(gate):
+						failures.append("Repair Small Shack was not mounted")
+						continue
+					var start: Vector2 = gate.tap.get_global_rect().get_center()
+					await drag(start, start + Vector2(0, 510))
+					var router = scene._input_routing_shell()
+					if is_instance_valid(router.feedback_help_button) or not scene._project_runtime().active_id.is_empty():
+						failures.append("Barrier retained the touch after scrolling")
+				elif before_scroll > 500.0:
 					await drag(Vector2(950, 570), Vector2(950, 1320))
 				else:
 					await drag(Vector2(950, 1320), Vector2(950, 570))
@@ -133,9 +171,11 @@ func run() -> void:
 				if absf(before_scroll - scene._skill_detail_surface().detail_actions_scroll.scroll_vertical) < 100.0:
 					failures.append("Scroll gesture did not move %s" % expected)
 				report("scroll-%s-%s" % [cycle, expected])
+				if expected == "build":
+					# Start the following horizontal swipe on the same barrier.
+					detail._scroll_to_project_panel("build-repair-small-shack", false)
+					await settle(38)
 	if OS.get_environment("IDLE_ELITE_RENDERED_CAPTURE") == "1":
 		await drag(Vector2(870, 900), Vector2(150, 900), "build-swipe")
 	print("RENDERED_TEST_DONE failures=%s" % str(failures))
 	quit(0 if failures.is_empty() else 1)
-
-

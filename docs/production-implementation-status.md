@@ -1,5 +1,7 @@
 # Production systems implementation
 
+October 26 owner revision: hide Explore Dark Passage and the unused Collect Beeswax, Make Candles and Assemble Lantern branch. Their source definitions remain disabled for future work. Prototype activity progress and unfinished jobs are discarded; no special preservation or refund migration is required. Glass links reach Melt Sand. Seven Building converters remain active. Evidence: `playtests/2026-10-26-hidden-light-branch.md`.
+
 October 24 layout revision: Shape Wooden Parts uses the regular activity layout with a compact recipe row. All nine Building recipe cards now have a centered inward V cut through the face, progress rail and rear plate; other authored building stages reserve space above it. [Current captures and checks](playtests/2026-10-24-production-building-shape.md)
 
 Owner revision: October 24, 2026, restore ordinary legacy activities such as Pocket Couch Coins. Retain special modules with actual production interactions. The earlier request for visual variety does not justify generic enlarged or bobbing replacements.
@@ -9,7 +11,8 @@ Owner revision: October 24, 2026, restore ordinary legacy activities such as Poc
 - [x] Author 14 production activities, 13 materials and 15 functional production presentations in the activity database
 - [x] Remove 32 cosmetic legacy presentations and restore their standard cards without changing rewards, requirements, art or saved IDs
 - [x] Implement safe recipe inputs, honey reservation, reusable bottles, activated duration and save compatibility
-- [x] Implement location scouting, targeted bait, wax exploration, finite waterwheel processing and tool attachments
+- [x] Implement location scouting, targeted bait, finite waterwheel processing and tool attachments
+- [x] Hide the unused wax, candle, lantern and exploration prototype branch
 - [x] Integrate animated stages into real activity cards while retaining XP, mastery, unlocks and navigation
 - [x] Keep existing activity order; no longer force a special presentation every third activity
 - [x] Validate live/offline production, interruption, saves, legacy components and material accounting

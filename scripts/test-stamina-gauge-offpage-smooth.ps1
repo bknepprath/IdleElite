@@ -87,8 +87,144 @@ func _run() -> void:
 		_fail("visible build regen ring updated too slowly while fight was running: changes=%s target=%.4f" % [str(changes), last_target])
 		return
 
+	for fps in [30, 60, 90, 120, 144]:
+		for full in [false, true]:
+			for speed in [1.0, 3.0, 9.6, 24.0]:
+				var failure := _check_regen_cycle(scene, circle, fps, full, speed)
+				if not failure.is_empty():
+					_fail("%s at %d fps, full %s, speed %.1f" % [failure, fps, full, speed])
+					return
+	# An immediate skill change must not carry a nearly complete lap or an
+	# old fade into the new header, even with no intervening frame.
+	_set_skill_stamina(scene, "build", 4.0)
+	scene.stamina_bank["build"] = 0.0
+	circle.sync_for_skill(scene, "build")
+	circle._process(1.0 / 60.0)
+	_set_skill_stamina(scene, "fight", 3.0)
+	scene.stamina_bank["fight"] = SkillState.STAMINA_REGEN_SECONDS * 0.25
+	circle.sync_for_skill(scene, "fight", true)
+	if circle._completed_ring_opacity() != 0.0 or circle.value != 0.25:
+		_fail("switching skills carried a stale stamina ring into the next header")
+		return
+	# Wrap Hands, a stamina spend and a fractional balance must each be
+	# legible on the award frame while the liquid moves independently.
+	circle.set_show_decimal(true)
+	for pair in [[6.0, "6.0"], [4.75, "4.7"], [0.0, "0.0"]]:
+		_set_skill_stamina(scene, "fight", float(pair[0]))
+		circle._process(1.0 / 60.0)
+		var parts: Dictionary = circle._stamina_display_number_parts()
+		if str(parts.main) + str(parts.suffix) != str(pair[1]) or is_equal_approx(circle.displayed_current, float(pair[0])):
+			_fail("the balance should update immediately while the liquid eases")
+			return
+	# Both values display the same whole number. The candy pattern uses the
+	# unrounded balance, even when the gauge was already at capacity.
+	var cap: int = SkillState.max_stamina(scene, "fight")
+	for extra in [0.0, 0.25, 0.0, 15.0, 0.5, 0.0]:
+		_set_skill_stamina(scene, "fight", cap + extra)
+		circle.sync_for_skill(scene, "fight")
+		circle._process(1.0 / 60.0)
+		if circle.candy_overfilled != (extra > 0.0) or circle.value != 1.0 or circle.current != cap + floori(extra):
+			_fail("candy overfill should follow the unrounded balance")
+			return
+	# Allow the preceding Building-to-Fighting color transition to settle.
+	for tick in range(90): circle._process(1.0 / 60.0)
+	if circle.is_processing():
+		_fail("full gauge did not return to idle")
+		return
+	_set_skill_stamina(scene, "fight", cap - 0.96)
+	scene.stamina_bank["fight"] = 0.0
+	circle.sync_for_skill(scene, "fight")
+	if circle.value != 0.0 or circle._completed_ring_opacity() != 1.0:
+		_fail("a sleeping full gauge must begin the handoff on the spend frame")
+		return
+	circle._process(1.0 / 60.0)
+	if circle._completed_ring_opacity() >= 1.0:
+		_fail("the completed lap held for an extra frame after waking up")
+		return
+	circle.set_value(0.0, true)
+	circle.set_value(0.0005)
+	for i in range(120): circle._process(1.0 / 120.0)
+	if circle.value != 0.0005:
+		_fail("the first fraction of a pixel was dropped")
+		return
+	circle.set_value(1.0, true)
+	circle.set_value(0.005)
+	circle._process(0.05)
+	circle.set_value(1.0)
+	for i in range(120): circle._process(1.0 / 60.0)
+	if circle.value != 1.0 or circle.is_processing():
+		_fail("a refill during a reset must settle at full and stop processing")
+		return
+	print("stamina-ring-motion-ok")
 	print("stamina-gauge-offpage-smooth-ok changes=%s target=%.4f" % [str(changes), last_target])
 	quit(0)
+
+
+func _check_regen_cycle(scene: Node, circle, fps: int, start_full: bool, speed: float) -> String:
+	# The real bank runs every frame. UI refreshes, including a forced
+	# refresh at a reward, must not stop or restart either part of the reset.
+	var dt := 1.0 / fps
+	var period := SkillState.STAMINA_REGEN_SECONDS
+	var capacity: int = SkillState.max_stamina(scene, "build")
+	var elapsed := 0.0
+	var last_opacity := 1.0
+	var fading_frames := 0
+	var amount := 4.0
+	circle.set_value(0.0, true)
+	_set_skill_stamina(scene, "build", capacity if start_full else amount)
+	scene.stamina_bank["build"] = 0.0 if start_full else period - 0.5 * dt * speed
+	circle.sync_for_skill(scene, "build", true)
+	var last_phase: float = circle.value
+	var last_liquid: float = circle.displayed_current
+	if start_full:
+		_set_skill_stamina(scene, "build", amount)
+	var refresh := 0.0
+	var laps := 0
+	for frame in range(fps + 1):
+		var step := dt if frame != (fps >> 2) else dt * 2.25
+		elapsed += step
+		refresh += step
+		scene._action_runtime()._bank_stamina_regen("build", speed * step, capacity)
+		var phase: float = scene.stamina_bank["build"] / period
+		var crossed: bool = phase < last_phase
+		if refresh >= 0.05 or frame == 1:
+			circle.sync_for_skill(scene, "build", frame == 1)
+			refresh = 0.0
+		circle._process(step)
+		var opacity: float = circle._completed_ring_opacity()
+		if not is_equal_approx(float(circle.value), phase): return "the moving tip diverged from live progress"
+		if opacity < 0.0 or opacity > 1.0: return "fade left its range"
+		var balance: float = scene.stamina["build"]
+		if circle._stamina_display_number_parts().main != str(floori(balance)):
+			return "stamina count did not change with the crossing"
+		var liquid: float = circle.displayed_current
+		if liquid < minf(last_liquid, balance) or liquid > maxf(last_liquid, balance):
+			return "liquid overshot the current balance"
+		if frame <= 1 and (liquid == balance or liquid == last_liquid):
+			return "liquid snapped or stalled during a reset"
+		last_liquid = liquid
+		if crossed:
+			laps += 1
+			if opacity != 1.0: return "the completed ring did not reach full coverage"
+		else:
+			if circle.value <= last_phase: return "the new stroke stalled or moved backward"
+			if opacity > last_opacity: return "the old lap flashed back on"
+			if last_opacity > 0.0 and opacity == last_opacity: return "fade paused"
+			if last_opacity - opacity > 1.51 * step / circle.REGEN_FADE_SECONDS: return "abrupt change in coverage"
+			if opacity > 0.0: fading_frames += 1
+		if not circle.is_processing(): return "the live ring went to sleep between samples"
+		last_phase = phase
+		last_opacity = opacity
+		if elapsed >= 0.42:
+			if laps != 1 or fading_frames < 3 or opacity > 0.0: return "incomplete ring handoff"
+			break
+	_set_skill_stamina(scene, "build", capacity)
+	scene.stamina_bank["build"] = 0.0
+	circle.sync_for_skill(scene, "build", true)
+	circle._process(dt)
+	if circle.value != 1.0 or circle._completed_ring_opacity() > 0.0 or circle.is_processing():
+		return "a full stamina gauge must stay solid and sleep"
+	return ""
 
 
 func _wait_for_regen_circle(scene: Node, skill_id: String) -> Control:

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const UiLayout = preload("res://scripts/ui/ui_layout.gd")
 const MobileScrollContainer = preload("res://scripts/ui/mobile_scroll_container.gd")
 
 const DESKTOP_TARGET_FRAME_RATE := 120
@@ -13,6 +14,8 @@ var host
 var battery_governor_last_activity_msec := 0
 var battery_governor_applied_fps := -1
 var battery_governor_low_processor_applied := false
+var _mobile_refresh_check_msec := 0
+var _mobile_frame_cap := MOBILE_TARGET_FRAME_RATE
 var ui_static_refresh_elapsed := 0.0
 var performance_monitor: Node
 
@@ -27,7 +30,12 @@ func _mobile_battery_governor_enabled() -> bool:
 	return OS.get_environment(BATTERY_GOVERNOR_FORCE_ENV) == "1" or OS.get_name() in ["Android", "iOS"]
 
 func _mobile_active_frame_rate() -> int:
-	return _screen_capped_frame_rate(MOBILE_TARGET_FRAME_RATE)
+	# Poll occasionally for a display mode change, not on every frame and touch.
+	var now := Time.get_ticks_msec()
+	if now >= _mobile_refresh_check_msec:
+		_mobile_frame_cap = _screen_capped_frame_rate(MOBILE_TARGET_FRAME_RATE)
+		_mobile_refresh_check_msec = now + 2000
+	return _mobile_frame_cap
 
 func _mobile_idle_frame_rate() -> int:
 	return mini(_mobile_active_frame_rate(), MOBILE_IDLE_FRAME_RATE)
@@ -49,16 +57,12 @@ func _record_battery_governor_activity() -> void:
 		_apply_performance_cap(_mobile_active_frame_rate(), false)
 
 func _input_event_wakes_battery_governor(event: InputEvent) -> bool:
-	if event is InputEventMouseButton:
-		return true
-	if event is InputEventScreenTouch:
-		return true
-	if event is InputEventScreenDrag:
-		return true
+	if event is InputEventMouseButton: return true
+	if event is InputEventScreenTouch: return true
+	if event is InputEventScreenDrag: return true
 	if event is InputEventKey:
 		return event.pressed and not event.echo
-	if event is InputEventJoypadButton:
-		return event.pressed
+	if event is InputEventJoypadButton: return event.pressed
 	if event is InputEventJoypadMotion:
 		var joy_motion := event as InputEventJoypadMotion
 		return absf(joy_motion.axis_value) >= 0.2
@@ -75,26 +79,24 @@ func _battery_governor_visual_work_active() -> bool:
 		return true
 	if host._skill_detail_surface().detail_scroll_visual_work_this_frame or host._skill_detail_surface().detail_lazy_mounted_this_frame:
 		return true
-	if host._skill_swipe_loading_transition_active():
-		return true
+	if host._skill_swipe_loading_transition_active(): return true
 	if host._action_stop_hold().active() or not host._skill_detail_surface().action_card_press_key.is_empty():
 		return true
 	if host._hub_surface().hub_drag_module_id != "" or host._hub_surface().hub_hotspot_hold_module_id != "":
 		return true
-	if host._profile_chat_overlay_surface().keyboard_lift_active():
-		return true
-	if host._achievement_toast_surface().transient_work_active():
-		return true
-	if host._navigation_shell()._page_switch_pending_transition_queued() or host.module_ui_animating_collapse_key != "":
+	if host._profile_chat_overlay_surface().keyboard_lift_active(): return true
+	if host._achievement_toast_surface().transient_work_active(): return true
+	if host._navigation_shell()._page_switch_pending_transition_queued():
 		return true
 	if host.current_screen == "pinned" and host._navigation_shell()._pinned_active_shelf_has_jailed_action():
 		return true
 	var navigation_shell = host._navigation_shell()
 	if navigation_shell.pin_transition_blocker != null and is_instance_valid(navigation_shell.pin_transition_blocker) and navigation_shell.pin_transition_blocker.visible:
 		return true
-	if host._skill_detail_surface()._detail_jump_arrows_need_processing():
-		return true
-	return _skill_detail_has_fishing_camera_returning()
+	if host._skill_detail_surface()._detail_jump_arrows_need_processing(): return true
+	# A running fishing method stays zoomed until the player stops it. Only
+	# the short return animation needs to wake an otherwise idle phone.
+	return _skill_detail_has_fishing_camera_returning(false)
 
 func _skill_detail_needs_high_frequency_ui_update() -> bool:
 	# All visible desktop columns share the same animation clock. Stopped bars
@@ -109,8 +111,7 @@ func _skill_detail_needs_high_frequency_ui_update() -> bool:
 	var temporary_events = host._temporary_event_runtime()
 	if host.current_screen == "menu":
 		return not host.running_action_id.is_empty() or not temporary_events.event_running_action_id.is_empty()
-	if host.current_screen == "queue":
-		return true
+	if host.current_screen == "queue": return true
 	if host.current_screen == "pinned":
 		var pinned_scroll := host.content_scroll as MobileScrollContainer
 		return (
@@ -123,8 +124,7 @@ func _skill_detail_needs_high_frequency_ui_update() -> bool:
 			or (pinned_scroll != null and is_instance_valid(pinned_scroll) and (pinned_scroll.drag_scrolling or absf(pinned_scroll.velocity) >= 4.0))
 			or absf(host._skill_detail_surface().detail_shelf_shadow_alpha - host._skill_detail_surface()._skill_detail_shadow_target_alpha()) > 0.01
 		)
-	if host.current_screen != "skill":
-		return false
+	if host.current_screen != "skill": return false
 	if host.running_skill_id == host.selected_skill_id and not host.running_action_id.is_empty():
 		return true
 	if temporary_events.event_running_skill_id == host.selected_skill_id and not temporary_events.event_running_action_id.is_empty():
@@ -135,26 +135,22 @@ func _skill_detail_needs_high_frequency_ui_update() -> bool:
 		return true
 	if host._activity_unlock_runtime().has_pending_readiness_for_skill(host.selected_skill_id) or host._activity_unlock_ceremony_surface().ceremony_count > 0:
 		return true
-	if host._skill_detail_surface()._detail_jump_arrows_need_processing():
-		return true
-	if _skill_detail_has_fishing_camera_returning():
-		return true
+	if host._skill_detail_surface()._detail_jump_arrows_need_processing(): return true
+	if _skill_detail_has_fishing_camera_returning(): return true
 	if absf(host._skill_detail_surface().detail_shelf_shadow_alpha - host._skill_detail_surface()._skill_detail_shadow_target_alpha()) > 0.01:
 		return true
 	return false
 
-func _skill_detail_has_fishing_camera_returning() -> bool:
-	if host.current_screen != "skill" and host.current_screen != "pinned":
-		return false
+func _skill_detail_has_fishing_camera_returning(include_pending := true) -> bool:
+	if host.current_screen != "skill" and host.current_screen != "pinned": return false
 	for raw_card in host.action_cards.values():
 		var card := raw_card as Dictionary
-		if card.is_empty():
-			continue
-		if bool(card.get("is_fishing_area", false)) and host._fishing_ui_surface()._fishing_area_has_active_camera_return(card):
+		if card.is_empty(): continue
+		if bool(card.get("is_fishing_area", false)) and host._fishing_ui_surface()._fishing_area_has_active_camera_return(card, include_pending):
 			return true
 		if float(card.get("active_camera_zoom", 0.0)) > 1.0 and (
 			bool(card.get("active_camera_returning", false))
-			or bool(card.get("active_camera_was_running", false))
+			or (include_pending and bool(card.get("active_camera_was_running", false)))
 		):
 			return true
 	return false
@@ -172,16 +168,13 @@ func _consume_ui_static_refresh(delta: float, instant: bool) -> bool:
 		return false
 	if host.current_screen == "skill" and host._fishing_rework_active_for_skill(host.selected_skill_id) and host._skill_detail_surface().detail_scroll_visual_work_this_frame:
 		return false
-	if host._skill_swipe_loading_transition_active():
-		return false
-	if ui_static_refresh_elapsed < host.UI_STATIC_REFRESH_INTERVAL_SECONDS:
-		return false
+	if host._skill_swipe_loading_transition_active(): return false
+	if ui_static_refresh_elapsed < host.UI_STATIC_REFRESH_INTERVAL_SECONDS: return false
 	ui_static_refresh_elapsed = 0.0
 	return true
 
 func _process_battery_governor() -> void:
-	if not _mobile_battery_governor_enabled():
-		return
+	if not _mobile_battery_governor_enabled(): return
 	var now_msec := Time.get_ticks_msec()
 	if _battery_governor_visual_work_active():
 		battery_governor_last_activity_msec = now_msec
@@ -191,6 +184,7 @@ func _process_battery_governor() -> void:
 
 func _configure_performance_mode() -> void:
 	battery_governor_last_activity_msec = Time.get_ticks_msec()
+	_mobile_refresh_check_msec = 0
 	if _mobile_battery_governor_enabled():
 		_apply_performance_cap(_mobile_active_frame_rate(), false)
 	else:
@@ -201,22 +195,20 @@ func _performance_overlay_enabled_on_boot() -> bool:
 	return OS.is_debug_build() and OS.get_environment("IDLE_ELITE_PERF_OVERLAY") == "1"
 
 func _performance_overlay_active() -> bool:
-	return performance_monitor != null and is_instance_valid(performance_monitor) and performance_monitor.has_method("is_overlay_visible") and bool(performance_monitor.call("is_overlay_visible"))
+	return is_instance_valid(performance_monitor) and performance_monitor.has_method("is_overlay_visible") and bool(performance_monitor.call("is_overlay_visible"))
 
 func _performance_overlay_toggle_text() -> String:
 	return "Performance Overlay: %s" % ("ON" if _performance_overlay_active() else "OFF")
 
 func _ensure_performance_monitor() -> Node:
-	if performance_monitor != null and is_instance_valid(performance_monitor):
-		return performance_monitor
+	if is_instance_valid(performance_monitor): return performance_monitor
 	performance_monitor = _PerfMonitor.new()
 	host.add_child(performance_monitor)
 	return performance_monitor
 
 func _set_performance_overlay_enabled(enabled: bool) -> void:
 	var monitor := _ensure_performance_monitor()
-	if monitor == null or not monitor.has_method("set_overlay_visible"):
-		return
+	if monitor == null or not monitor.has_method("set_overlay_visible"): return
 	monitor.call("set_overlay_visible", enabled)
 	host._settings_surface()._refresh_god_mode_controls()
 
@@ -276,14 +268,14 @@ class _PerfMonitor extends Node:
 		if overlay_enabled:
 			_ensure_overlay()
 			_sync_overlay()
-		if _overlay_layer != null and is_instance_valid(_overlay_layer):
+		if is_instance_valid(_overlay_layer):
 			_overlay_layer.visible = overlay_enabled
 
 	func is_overlay_visible() -> bool:
 		return overlay_enabled and _overlay_layer != null and is_instance_valid(_overlay_layer) and _overlay_layer.visible
 
 	func has_overlay() -> bool:
-		return _overlay_layer != null and is_instance_valid(_overlay_layer) and _overlay_label != null and is_instance_valid(_overlay_label)
+		return is_instance_valid(_overlay_layer) and _overlay_label != null and is_instance_valid(_overlay_label)
 
 	func current_report() -> Dictionary:
 		_last_report = _build_frame_report()
@@ -327,8 +319,7 @@ class _PerfMonitor extends Node:
 
 	func _print_frame_report() -> void:
 		var report := current_report()
-		if int(report.get("sample_frames", 0)) <= 0:
-			return
+		if int(report.get("sample_frames", 0)) <= 0: return
 		print("=== PERF MONITOR - FRAME REPORT ===")
 		print("  Measured FPS:  ", "%.1f" % float(report.get("measured_fps", 0.0)))
 		print("  Avg delta:     ", "%.2f" % float(report.get("avg_ms", 0.0)), " ms")
@@ -398,8 +389,7 @@ class _PerfMonitor extends Node:
 		}
 
 	func _ensure_overlay() -> void:
-		if has_overlay():
-			return
+		if has_overlay(): return
 		_overlay_layer = CanvasLayer.new()
 		_overlay_layer.layer = 1000
 		add_child(_overlay_layer)
@@ -413,10 +403,7 @@ class _PerfMonitor extends Node:
 		_overlay_layer.add_child(_overlay_panel)
 
 		var margin := MarginContainer.new()
-		margin.add_theme_constant_override("margin_left", 14)
-		margin.add_theme_constant_override("margin_top", 11)
-		margin.add_theme_constant_override("margin_right", 14)
-		margin.add_theme_constant_override("margin_bottom", 11)
+		UiLayout.padding(margin, 14, 11, 14, 11)
 		_overlay_panel.add_child(margin)
 
 		_overlay_label = Label.new()
@@ -429,23 +416,12 @@ class _PerfMonitor extends Node:
 		margin.add_child(_overlay_label)
 
 	func _sync_overlay() -> void:
-		if not overlay_enabled:
-			return
+		if not overlay_enabled: return
 		_ensure_overlay()
 		_overlay_label.text = report_text()
 
 	func _overlay_style() -> StyleBoxFlat:
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color(0.03, 0.03, 0.03, 0.84)
-		style.border_color = Color(1.0, 1.0, 1.0, 0.55)
-		style.border_width_left = 2
-		style.border_width_top = 2
-		style.border_width_right = 2
-		style.border_width_bottom = 2
-		style.corner_radius_top_left = 9
-		style.corner_radius_top_right = 9
-		style.corner_radius_bottom_left = 9
-		style.corner_radius_bottom_right = 9
+		var style := UiLayout.panel_style(Color(0.03, 0.03, 0.03, 0.84), Color(1.0, 1.0, 1.0, 0.55), 2, 9)
 		return style
 
 	func _vsync_name(mode: int) -> String:

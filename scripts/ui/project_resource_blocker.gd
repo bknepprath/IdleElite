@@ -22,7 +22,7 @@ func setup(host, row: Dictionary, material_id := "stone") -> void:
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	for key in ["normal", "hover", "pressed", "focus", "disabled"]: add_theme_stylebox_override(key, StyleBoxEmpty.new())
 	var body := TextureRect.new()
-	body.texture = load("res://assets/content/ui/unlock-holder-%s.png" % material_id)
+	body.texture = host.visual_texture_cache._texture("res://assets/content/ui/unlock-holder-%s.png" % material_id)
 	body.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	body.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -47,6 +47,15 @@ func setup(host, row: Dictionary, material_id := "stone") -> void:
 	progress.position = Vector2(60, 150)
 	progress.size = Vector2(100, 28)
 	add_child(progress)
+	if row.has("task_name"):
+		var task_name: Label = host._label(str(row.task_name), 48, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+		task_name.add_theme_color_override("font_outline_color", Color.BLACK)
+		task_name.add_theme_constant_override("outline_size", host.ACTION_CARD_TITLE_OUTLINE_SIZE)
+		task_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		task_name.position = Vector2(-100, 220)
+		task_name.size = Vector2(420, 130)
+		task_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(task_name)
 	update_requirement(row)
 
 func update_requirement(row: Dictionary) -> void:

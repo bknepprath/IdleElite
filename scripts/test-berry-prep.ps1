@@ -116,7 +116,11 @@ func _run() -> void:
 	var leave_position := leave_button.get_global_rect().get_center()
 	_send_primary_click(scene, leave_position)
 	_expect(not bool(material_surface.get("berry_mode_enabled")), "Leave button should disable Berry mode")
+	built.card_root.free()
+	rebuilt.card_root.free()
+	await scene._app_lifecycle_runtime().shutdown()
 	scene.queue_free()
+	await process_frame
 	if test_failed:
 		quit(1)
 		return
@@ -177,6 +181,7 @@ func _fail(message: String) -> void:
     if ($LASTEXITCODE -ne 0) {
         throw "Berry Prep test failed with exit code $LASTEXITCODE."
     }
+    Assert-NoUnexpectedGodotErrors $output "Berry Prep" -RequireCleanShutdown
     Assert-True (($output | Out-String) -match "berry-prep-ok") "Berry Prep test did not report success."
 }
 finally {

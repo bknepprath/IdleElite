@@ -19,8 +19,7 @@ static func total(host, skill_id: String) -> int:
 	return int(host.material_runtime.wisdom_by_skill.get(skill_id, 0))
 
 static func requirement_met(host, skill_id: String, action: Dictionary) -> bool:
-	if total(host, skill_id) >= int(action.get("wisdom_required", 0)):
-		return true
+	if total(host, skill_id) >= int(action.get("wisdom_required", 0)): return true
 	# Preserve activities the player unlocked before Wisdom was introduced.
 	return host._activity_unlock_runtime()._manual_activity_unlock_flag_is_trusted(skill_id, str(action.get("id", "")))
 
@@ -46,12 +45,10 @@ static func applicable(host, skill_id: String) -> bool:
 static func award(host, action: Dictionary) -> int:
 	var skill_id := str(action.get("wisdom_skill", ""))
 	var reward := maxi(0, int(action.get("wisdom_reward", 0)))
-	if reward <= 0 or not SKILL_NAMES.has(skill_id):
-		return 0
+	if reward <= 0 or not SKILL_NAMES.has(skill_id): return 0
 	var before := total(host, skill_id)
 	var after := mini(MAX_BALANCE, before + reward)
-	if after == before:
-		return 0
+	if after == before: return 0
 	host.material_runtime.wisdom_by_skill[skill_id] = after
 	host._mark_save_dirty("wisdom earned")
 	var ready_ids := []

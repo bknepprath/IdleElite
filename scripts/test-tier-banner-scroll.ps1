@@ -86,6 +86,9 @@ func _run() -> void:
 		print("tier-banner-scroll swipe landed=%s expanded=%s" % [str(scene.get("selected_skill_id")), str(detail.get("expanded_tier_banner_key"))])
 		if str(scene.get("selected_skill_id")) == "thieving":
 			failures.append("a sideways swipe that starts on a tier banner did not change pages")
+	await scene._app_lifecycle_runtime().shutdown()
+	scene.queue_free()
+	await process_frame
 	_finish(failures)
 
 
@@ -203,7 +206,10 @@ $previousUserData = $env:IDLE_ELITE_TEST_USER_DATA_DIR
 try {
     $env:IDLE_ELITE_TEST_USER_DATA_DIR = if ($previousUserData) { $previousUserData } else { Join-Path ([IO.Path]::GetTempPath()) ("idle-elite-tier-banner-" + [guid]::NewGuid().ToString("N")) }
     $output = & $runner --headless --path $projectRoot --script "res://.codex-tmp/tier-banner-scroll/tier_banner_scroll_test.gd" 2>&1
+    $runExit = $LASTEXITCODE
     $output | ForEach-Object { Write-Host $_ }
+    Assert-True ($runExit -eq 0) "Tier banner test exited with $runExit."
+    Assert-NoUnexpectedGodotErrors $output "tier banner scroll" -RequireCleanShutdown
     Assert-True (($output | Out-String) -match "tier-banner-scroll-ok") "Dragging the page from an open tier menu must scroll without closing it."
 } finally {
     if ($null -eq $previousUserData) {

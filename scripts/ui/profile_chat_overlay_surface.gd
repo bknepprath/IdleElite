@@ -1,5 +1,6 @@
 extends RefCounted
 
+const UiLayout = preload("res://scripts/ui/ui_layout.gd")
 const LeaderboardProfile = preload("res://scripts/leaderboard/profile.gd")
 const InputRoutingShell = preload("res://scripts/ui/input_routing_shell.gd")
 const NavigationShell = preload("res://scripts/ui/navigation_shell.gd")
@@ -110,14 +111,8 @@ static func _chat_world_tab_style(ink_color: Color) -> StyleBoxFlat:
 	style.bg_color = Color("#3f5068")
 	style.border_color = ink_color
 	style.set_border_width_all(5)
-	style.corner_radius_top_left = 12
-	style.corner_radius_top_right = 12
-	style.corner_radius_bottom_left = 12
-	style.corner_radius_bottom_right = 12
-	style.content_margin_left = 13
-	style.content_margin_right = 13
-	style.content_margin_top = 12
-	style.content_margin_bottom = 12
+	style.set_corner_radius_all(12)
+	UiLayout.content_margins(style, 13, 12, 13, 12)
 	return style
 
 static func chat_unread_dot_style() -> StyleBoxFlat:
@@ -140,10 +135,7 @@ static func _chat_expanded_message_style(deleted := false, is_self := false) -> 
 	style.corner_radius_top_right = 9
 	style.corner_radius_bottom_left = 9
 	style.corner_radius_bottom_right = 5 if is_self and not deleted else 9
-	style.content_margin_left = 16
-	style.content_margin_right = 16
-	style.content_margin_top = 4
-	style.content_margin_bottom = 4
+	UiLayout.content_margins(style, 16, 4, 16, 4)
 	return style
 
 static func _chat_back_button_style(pressed := false, ink_color := Color.BLACK) -> StyleBoxFlat:
@@ -151,66 +143,37 @@ static func _chat_back_button_style(pressed := false, ink_color := Color.BLACK) 
 	style.bg_color = Color("#ef3f55").darkened(0.08 if pressed else 0.0)
 	style.border_color = ink_color
 	style.set_border_width_all(4)
-	style.corner_radius_top_left = 8
-	style.corner_radius_top_right = 8
-	style.corner_radius_bottom_left = 8
-	style.corner_radius_bottom_right = 8
-	style.content_margin_left = 9
-	style.content_margin_right = 9
-	style.content_margin_top = 5 + (2.5 if pressed else 0.0)
-	style.content_margin_bottom = 5 - (1.5 if pressed else 0.0)
+	style.set_corner_radius_all(8)
+	UiLayout.content_margins(style, 9, 5 + (2.5 if pressed else 0.0), 9, 5 - (1.5 if pressed else 0.0))
 	return style
 
 static func _chat_input_style(focused := false, ink_color := Color.BLACK, focus_color := Color.BLUE) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color.WHITE
-	style.border_color = focus_color if focused else ink_color
-	style.set_border_width_all(4)
-	style.corner_radius_top_left = 9
-	style.corner_radius_top_right = 9
-	style.corner_radius_bottom_left = 9
-	style.corner_radius_bottom_right = 9
-	style.content_margin_left = 23
-	style.content_margin_right = 23
-	style.content_margin_top = 12
-	style.content_margin_bottom = 12
+	var style := UiLayout.panel_style(Color.WHITE, focus_color if focused else ink_color, 4, 9)
+	UiLayout.content_margins(style, 23, 12, 23, 12)
 	return style
 
 static func _chat_keyboard_preview_style(focus_color: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color.WHITE
-	style.border_color = focus_color
-	style.set_border_width_all(4)
-	style.corner_radius_top_left = 11
-	style.corner_radius_top_right = 11
-	style.corner_radius_bottom_left = 11
-	style.corner_radius_bottom_right = 11
-	style.content_margin_left = 22
-	style.content_margin_right = 22
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
+	var style := UiLayout.panel_style(Color.WHITE, focus_color, 4, 11)
+	UiLayout.content_margins(style, 22, 8, 22, 8)
 	style.shadow_color = Color(0, 0, 0, 0.24)
 	style.shadow_size = 9
 	style.shadow_offset = Vector2(0, 4)
 	return style
 
-static func _chat_strip_style() -> StyleBoxFlat:
+static func _chat_strip_style(background := Color(0.725, 0.725, 0.725)) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.725, 0.725, 0.725, 1.0)
+	style.bg_color = background
 	style.draw_center = true
 	style.border_color = Color.TRANSPARENT
 	style.set_border_width_all(0)
-	style.content_margin_left = 0
-	style.content_margin_right = 0
-	style.content_margin_top = 0
-	style.content_margin_bottom = 0
+	UiLayout.content_margins(style, 0, 0, 0, 0)
 	return style
 
 func chat_strip_control() -> Control:
 	return chat_strip
 
 func chat_overlay_visible() -> bool:
-	return chat_overlay != null and is_instance_valid(chat_overlay) and chat_overlay.visible
+	return is_instance_valid(chat_overlay) and chat_overlay.visible
 
 func keyboard_lift_active() -> bool:
 	return chat_keyboard_lift_active
@@ -223,7 +186,7 @@ func keyboard_lift_pixels() -> float:
 
 func set_chat_draft_message(text: String) -> void:
 	chat_draft_message = text
-	if chat_message_edit != null and is_instance_valid(chat_message_edit):
+	if is_instance_valid(chat_message_edit):
 		chat_message_edit.text = text
 	_update_chat_keyboard_preview()
 
@@ -246,20 +209,17 @@ func _chat_strip_visible_on_current_screen() -> bool:
 	return host.current_screen == "menu" or host.current_screen == "skill" or host.current_screen == "pinned" or host.current_screen == "queue"
 
 func _ensure_chat_strip() -> void:
-	if chat_strip != null and is_instance_valid(chat_strip):
-		return
+	if is_instance_valid(chat_strip): return
 	host._online_runtime().ensure_leaderboard_http()
 	_build_chat_strip()
 
 func _ensure_chat_overlay() -> void:
-	if host._app_lifecycle_runtime().lazy_overlay_built("chat"):
-		return
+	if host._app_lifecycle_runtime().lazy_overlay_built("chat"): return
 	host._app_lifecycle_runtime().mark_lazy_overlay_built("chat")
 	_build_chat_overlay()
 
 func _ensure_profile_overlay() -> void:
-	if host._app_lifecycle_runtime().lazy_overlay_built("profile"):
-		return
+	if host._app_lifecycle_runtime().lazy_overlay_built("profile"): return
 	host._app_lifecycle_runtime().mark_lazy_overlay_built("profile")
 	_build_profile_overlay()
 
@@ -286,8 +246,7 @@ func _reset_profile_overlay_refs() -> void:
 	profile_avatar_texture_cache.clear()
 
 func _sync_chat_unread_dot() -> void:
-	if chat_unread_dot == null or not is_instance_valid(chat_unread_dot):
-		return
+	if not is_instance_valid(chat_unread_dot): return
 	var should_show = chat_strip != null and is_instance_valid(chat_strip) and chat_strip.visible and host._online_runtime()._chat_has_unread_messages()
 	host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(chat_unread_dot, should_show)
 
@@ -296,8 +255,7 @@ func _render_chat_if_visible() -> void:
 		host._online_runtime().mark_chat_opened_to_latest(false)
 	_update_chat_strip()
 	_refresh_chat_status_labels()
-	if chat_overlay == null or not chat_overlay.visible:
-		return
+	if chat_overlay == null or not chat_overlay.visible: return
 	_ensure_chat_overlay_shell()
 	_sync_chat_overlay_rows()
 	# This runs for every stream update and status change. Jumping to the end each
@@ -306,14 +264,13 @@ func _render_chat_if_visible() -> void:
 		_chat_scroll_to_latest_deferred()
 
 func _on_chat_overlay_scroll_value_changed(value: float) -> void:
-	if chat_overlay_scroll == null or not is_instance_valid(chat_overlay_scroll):
-		return
+	if not is_instance_valid(chat_overlay_scroll): return
 	chat_follow_latest = value >= float(chat_overlay_scroll.get_max_scroll_vertical()) - CHAT_FOLLOW_LATEST_SLOP_PIXELS
 
 func _track_chat_status_labels(title: Label, detail: Label) -> void:
-	if title != null and is_instance_valid(title):
+	if is_instance_valid(title):
 		chat_status_title_labels.append(title)
-	if detail != null and is_instance_valid(detail):
+	if is_instance_valid(detail):
 		chat_status_detail_labels.append(detail)
 
 func _refresh_chat_status_labels() -> void:
@@ -321,7 +278,7 @@ func _refresh_chat_status_labels() -> void:
 	var detail_text = _chat_status_detail()
 	for i in range(chat_status_title_labels.size() - 1, -1, -1):
 		var raw_title_label = chat_status_title_labels[i]
-		if raw_title_label == null or not is_instance_valid(raw_title_label):
+		if not is_instance_valid(raw_title_label):
 			chat_status_title_labels.remove_at(i)
 		else:
 			var title_label = raw_title_label as Label
@@ -331,7 +288,7 @@ func _refresh_chat_status_labels() -> void:
 			title_label.text = title_text
 	for i in range(chat_status_detail_labels.size() - 1, -1, -1):
 		var raw_detail_label = chat_status_detail_labels[i]
-		if raw_detail_label == null or not is_instance_valid(raw_detail_label):
+		if not is_instance_valid(raw_detail_label):
 			chat_status_detail_labels.remove_at(i)
 		else:
 			var detail_label = raw_detail_label as Label
@@ -351,8 +308,7 @@ func _destroy_chat_overlay_shell() -> void:
 	chat_message_edit = null
 	chat_profile_button = null
 	chat_overlay_scroll = null
-	if chat_overlay_body == null or not is_instance_valid(chat_overlay_body):
-		return
+	if not is_instance_valid(chat_overlay_body): return
 	for child in chat_overlay_body.get_children():
 		chat_overlay_body.remove_child(child)
 		child.queue_free()
@@ -361,8 +317,7 @@ func _ensure_chat_overlay_shell() -> void:
 	var desktop_shell: bool = host.desktop_layout.enabled() and host.desktop_layout.social_tab == "chat"
 	if chat_overlay_shell_ready and chat_overlay_desktop_shell != desktop_shell:
 		_destroy_chat_overlay_shell()
-	if chat_overlay == null or chat_overlay_body == null:
-		return
+	if chat_overlay == null or chat_overlay_body == null: return
 	if (
 		chat_overlay_shell_ready
 		and chat_overlay_list != null
@@ -390,10 +345,7 @@ func _ensure_chat_overlay_shell() -> void:
 	if host.desktop_layout.enabled() and host.desktop_layout.social_tab == "chat":
 		viewport_width = host.desktop_layout.SOCIAL_WIDTH - host.desktop_layout.EDGE - 48
 	list_margin.custom_minimum_size = Vector2(viewport_width, 0)
-	list_margin.add_theme_constant_override("margin_left", 32)
-	list_margin.add_theme_constant_override("margin_right", 24)
-	list_margin.add_theme_constant_override("margin_top", 29)
-	list_margin.add_theme_constant_override("margin_bottom", 17)
+	UiLayout.padding(list_margin, 32, 29, 24, 17)
 	scroll.add_child(list_margin)
 	var list = VBoxContainer.new()
 	chat_overlay_list = list
@@ -417,12 +369,11 @@ func _chat_overlay_row_signature(row_data: Dictionary) -> String:
 	]
 
 func _sync_chat_overlay_notice() -> void:
-	if chat_overlay_list == null or not is_instance_valid(chat_overlay_list):
-		return
+	if not is_instance_valid(chat_overlay_list): return
 	var should_show = _chat_expanded_notice_visible()
 	if should_show:
 		var fresh = _chat_expanded_notice()
-		if chat_overlay_notice != null and is_instance_valid(chat_overlay_notice):
+		if is_instance_valid(chat_overlay_notice):
 			var notice_index = chat_overlay_notice.get_index()
 			chat_overlay_notice.queue_free()
 			chat_overlay_list.add_child(fresh)
@@ -431,13 +382,12 @@ func _sync_chat_overlay_notice() -> void:
 			chat_overlay_list.add_child(fresh)
 			chat_overlay_list.move_child(fresh, 0)
 		chat_overlay_notice = fresh
-	elif chat_overlay_notice != null and is_instance_valid(chat_overlay_notice):
+	elif is_instance_valid(chat_overlay_notice):
 		chat_overlay_notice.queue_free()
 		chat_overlay_notice = null
 
 func _sync_chat_overlay_rows() -> void:
-	if chat_overlay == null or not chat_overlay.visible or chat_overlay_list == null:
-		return
+	if chat_overlay == null or not chat_overlay.visible or chat_overlay_list == null: return
 	_sync_chat_overlay_notice()
 	var row_start_index = 0
 	var desired_ids: Array[String] = []
@@ -447,7 +397,7 @@ func _sync_chat_overlay_rows() -> void:
 		var message_id = str(raw_message_id)
 		if message_id not in desired_ids:
 			var stale = chat_overlay_row_nodes.get(message_id) as Control
-			if stale != null and is_instance_valid(stale):
+			if is_instance_valid(stale):
 				stale.queue_free()
 			chat_overlay_row_nodes.erase(message_id)
 			chat_overlay_row_signatures.erase(message_id)
@@ -455,13 +405,12 @@ func _sync_chat_overlay_rows() -> void:
 	for i in range(visible_rows.size()):
 		var row_data = visible_rows[i] as Dictionary
 		var message_id = str(row_data.get("message_id", ""))
-		if message_id.is_empty():
-			continue
+		if message_id.is_empty(): continue
 		var target_index = row_start_index + i
 		var signature = _chat_overlay_row_signature(row_data)
 		var row_widget = chat_overlay_row_nodes.get(message_id) as Control
-		if row_widget == null or not is_instance_valid(row_widget) or str(chat_overlay_row_signatures.get(message_id, "")) != signature:
-			if row_widget != null and is_instance_valid(row_widget):
+		if not is_instance_valid(row_widget) or str(chat_overlay_row_signatures.get(message_id, "")) != signature:
+			if is_instance_valid(row_widget):
 				row_widget.queue_free()
 			row_widget = _chat_expanded_row(row_data)
 			chat_overlay_list.add_child(row_widget)
@@ -483,15 +432,12 @@ func _build_chat_strip() -> void:
 	chat_strip.visible = false
 	chat_strip.clip_contents = true
 	chat_strip.mouse_filter = Control.MOUSE_FILTER_STOP
-	chat_strip.add_theme_stylebox_override("panel", _chat_strip_style())
+	chat_strip.add_theme_stylebox_override("panel", _chat_strip_style(Color("#50596b")))
 	chat_strip.gui_input.connect(_on_chat_strip_gui_input)
 	host.add_child(chat_strip)
 
 	var margin = MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 10)
-	margin.add_theme_constant_override("margin_right", 10)
-	margin.add_theme_constant_override("margin_top", 4)
-	margin.add_theme_constant_override("margin_bottom", 4)
+	UiLayout.padding(margin, 10, 4, 10, 4)
 	chat_strip.add_child(margin)
 	var row = HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -506,10 +452,7 @@ func _build_chat_strip() -> void:
 	icon.set_anchors_preset(Control.PRESET_FULL_RECT)
 	icon_holder.add_child(icon)
 	chat_unread_dot = PanelContainer.new()
-	chat_unread_dot.anchor_left = 1.0
-	chat_unread_dot.anchor_right = 1.0
-	chat_unread_dot.anchor_top = 0.0
-	chat_unread_dot.anchor_bottom = 0.0
+	chat_unread_dot.set_anchors_preset(Control.PRESET_TOP_RIGHT, true)
 	chat_unread_dot.offset_left = -CHAT_UNREAD_DOT_DIAMETER - CHAT_UNREAD_DOT_EDGE_INSET
 	chat_unread_dot.offset_right = -CHAT_UNREAD_DOT_EDGE_INSET
 	chat_unread_dot.offset_top = CHAT_UNREAD_DOT_EDGE_INSET
@@ -525,28 +468,20 @@ func _build_chat_strip() -> void:
 	copy.add_theme_constant_override("separation", 2)
 	row.add_child(copy)
 	chat_strip_line_one = host._label("", CHAT_STRIP_TEXT_FONT_SIZE, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
-	chat_strip_line_one.add_theme_font_override("font", _chat_strip_font())
-	chat_strip_line_one.add_theme_color_override("font_outline_color", Color("#9d9d9d"))
-	chat_strip_line_one.add_theme_constant_override("outline_size", 2.5)
-	chat_strip_line_one.autowrap_mode = TextServer.AUTOWRAP_OFF
-	chat_strip_line_one.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	chat_strip_line_one.clip_text = true
-	chat_strip_line_one.custom_minimum_size = Vector2(0, CHAT_STRIP_TEXT_LINE_HEIGHT)
-	copy.add_child(chat_strip_line_one)
 	chat_strip_line_two = host._label("", CHAT_STRIP_TEXT_FONT_SIZE, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
-	chat_strip_line_two.add_theme_font_override("font", _chat_strip_font())
-	chat_strip_line_two.add_theme_color_override("font_outline_color", Color("#9d9d9d"))
-	chat_strip_line_two.add_theme_constant_override("outline_size", 2.5)
-	chat_strip_line_two.autowrap_mode = TextServer.AUTOWRAP_OFF
-	chat_strip_line_two.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	chat_strip_line_two.clip_text = true
-	chat_strip_line_two.custom_minimum_size = Vector2(0, CHAT_STRIP_TEXT_LINE_HEIGHT)
-	copy.add_child(chat_strip_line_two)
+	var strip_font := _chat_strip_font()
+	for line in [chat_strip_line_one, chat_strip_line_two]:
+		line.add_theme_font_override("font", strip_font)
+		line.add_theme_constant_override("outline_size", 0)
+		line.autowrap_mode = TextServer.AUTOWRAP_OFF
+		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		line.clip_text = true
+		line.custom_minimum_size = Vector2(0, CHAT_STRIP_TEXT_LINE_HEIGHT)
+		copy.add_child(line)
 	_update_chat_strip()
 
 func _chat_strip_font() -> Font:
-	if host.app_bold_font != null:
-		return host.app_bold_font
+	if host.app_bold_font != null: return host.app_bold_font
 	return host.app_font if host.app_font != null else ThemeDB.fallback_font
 
 func _build_chat_overlay() -> void:
@@ -577,14 +512,8 @@ func _build_chat_overlay() -> void:
 	chat_overlay_body.add_theme_constant_override("separation", 0)
 	chat_overlay.add_child(chat_overlay_body)
 	chat_keyboard_preview = PanelContainer.new()
-	chat_keyboard_preview.anchor_left = 0.0
-	chat_keyboard_preview.anchor_right = 1.0
-	chat_keyboard_preview.anchor_top = 1.0
-	chat_keyboard_preview.anchor_bottom = 1.0
-	chat_keyboard_preview.offset_left = 23.0
-	chat_keyboard_preview.offset_right = -23.0
-	chat_keyboard_preview.offset_top = -CHAT_KEYBOARD_PREVIEW_HEIGHT
-	chat_keyboard_preview.offset_bottom = 0.0
+	chat_keyboard_preview.set_anchors_preset(Control.PRESET_BOTTOM_WIDE, true)
+	UiLayout.offsets(chat_keyboard_preview, 23.0, -CHAT_KEYBOARD_PREVIEW_HEIGHT, -23.0, 0.0)
 	chat_keyboard_preview.z_index = host.MODAL_OVERLAY_Z
 	chat_keyboard_preview.visible = false
 	chat_keyboard_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -599,8 +528,7 @@ func _build_chat_overlay() -> void:
 	chat_keyboard_preview.add_child(chat_keyboard_preview_label)
 
 func _on_chat_strip_gui_input(event: InputEvent) -> void:
-	if chat_overlay != null and chat_overlay.visible:
-		return
+	if chat_overlay != null and chat_overlay.visible: return
 	if host._skill_detail_surface()._event_points_inside_detail_jump_arrow(event, chat_strip):
 		chat_strip.accept_event()
 		return
@@ -615,12 +543,9 @@ func _on_chat_strip_gui_input(event: InputEvent) -> void:
 		chat_strip.accept_event()
 
 func _route_chat_strip_input(event: InputEvent) -> bool:
-	if chat_overlay != null and chat_overlay.visible:
-		return false
-	if chat_strip == null or not is_instance_valid(chat_strip) or not chat_strip.visible:
-		return false
-	if host._skill_detail_surface()._event_points_inside_detail_jump_arrow(event):
-		return false
+	if chat_overlay != null and chat_overlay.visible: return false
+	if not is_instance_valid(chat_strip) or not chat_strip.visible: return false
+	if host._skill_detail_surface()._event_points_inside_detail_jump_arrow(event): return false
 	if host._achievement_toast_surface()._event_points_inside_achievement_toast(event):
 		return false
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
@@ -634,8 +559,7 @@ func _route_chat_strip_input(event: InputEvent) -> bool:
 	return false
 
 func _position_inside_chat_strip_interactive_ui(event_position: Vector2) -> bool:
-	if chat_strip == null or not is_instance_valid(chat_strip) or not chat_strip.is_visible_in_tree():
-		return false
+	if not is_instance_valid(chat_strip) or not chat_strip.is_visible_in_tree(): return false
 	return chat_strip.get_global_rect().has_point(event_position)
 
 func _open_chat_overlay() -> void:
@@ -662,9 +586,9 @@ func _close_chat_overlay(play_sfx := true) -> void:
 		chat_overlay.color = Color.WHITE
 		chat_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_reset_chat_keyboard_lift()
-	if chat_overlay_body != null and is_instance_valid(chat_overlay_body):
+	if is_instance_valid(chat_overlay_body):
 		chat_overlay_body.offset_bottom = 0.0
-	if chat_keyboard_fill != null and is_instance_valid(chat_keyboard_fill):
+	if is_instance_valid(chat_keyboard_fill):
 		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(chat_keyboard_fill, false)
 		chat_keyboard_fill.offset_top = 0.0
 	_hide_chat_keyboard_preview()
@@ -703,10 +627,7 @@ func _chat_expanded_header() -> Control:
 	header.add_child(shelf)
 	var top = MarginContainer.new()
 	top.set_anchors_preset(Control.PRESET_FULL_RECT)
-	top.add_theme_constant_override("margin_left", 32)
-	top.add_theme_constant_override("margin_right", 32)
-	top.add_theme_constant_override("margin_top", 28)
-	top.add_theme_constant_override("margin_bottom", 32)
+	UiLayout.padding(top, 32, 28, 32, 32)
 	header.add_child(top)
 	var tabs = HBoxContainer.new()
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -729,8 +650,7 @@ func _chat_expanded_notice_visible() -> bool:
 	return _chat_status_actionable() or host._online_runtime().visible_chat_rows().is_empty()
 
 func _chat_status_actionable() -> bool:
-	if not host._online_runtime().chat_send_status_message.is_empty():
-		return true
+	if not host._online_runtime().chat_send_status_message.is_empty(): return true
 	return not host._online_runtime().chat_status_message.is_empty() and host._online_runtime().chat_status_message != "Chat loaded." and host._online_runtime().chat_status_message != "Global chat is live."
 
 func _chat_expanded_notice() -> Control:
@@ -818,8 +738,7 @@ func _chat_expanded_row(row_data: Dictionary) -> Control:
 # Transparent hit targets preserve the existing avatar/name layout. Buttons fire
 # on release; the scrolling container suppresses presses after a drag.
 func _chat_profile_target(control: Control, row_data: Dictionary) -> void:
-	if str(row_data.get("sender_id", "")).is_empty():
-		return
+	if str(row_data.get("sender_id", "")).is_empty(): return
 	var target := Button.new()
 	target.name = "PlayerProfileTarget"
 	target.flat = true
@@ -838,8 +757,7 @@ func _chat_profile_target(control: Control, row_data: Dictionary) -> void:
 
 func _chat_time_text(row_data: Dictionary) -> String:
 	var created := maxi(0, int(row_data.get("created_at_unix", 0)))
-	if created <= 0:
-		return ""
+	if created <= 0: return ""
 	var timestamp := _chat_central_datetime_from_unix_time(created)
 	return "%02d:%02d" % [int(timestamp.get("hour", 0)), int(timestamp.get("minute", 0))]
 
@@ -890,10 +808,7 @@ func _chat_expanded_composer() -> Control:
 	bar.add_theme_stylebox_override("panel", _chat_strip_style())
 	stack.add_child(bar)
 	var margin = MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 22)
-	margin.add_theme_constant_override("margin_right", 28)
-	margin.add_theme_constant_override("margin_top", 12)
-	margin.add_theme_constant_override("margin_bottom", 12)
+	UiLayout.padding(margin, 22, 12, 28, 12)
 	bar.add_child(margin)
 	var column = VBoxContainer.new()
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -993,15 +908,12 @@ func _chat_expanded_composer() -> Control:
 	var chat_skills = navigation_shell._nav_button(host.TOTAL_LEVEL_BARGRAPH_TEXTURE)
 	chat_skills.pressed.connect(_on_chat_skills_nav_pressed)
 	ribbon_row.add_child(chat_skills)
-	var chat_settings = navigation_shell._nav_button(host.SETTINGS_GEAR_ICON_TEXTURE)
-	chat_settings.pressed.connect(_on_chat_settings_nav_pressed)
-	ribbon_row.add_child(chat_settings)
-	navigation_shell.chat_shop_tab = navigation_shell._nav_button(host.SHOP_ICON_TEXTURE)
-	navigation_shell._register_nav_new_symbol_dot(navigation_shell.chat_shop_tab, "shop")
-	navigation_shell.chat_shop_tab.modulate = Color.WHITE if host._navigation_shell()._shop_unlocked() else NavigationShell.HUB_NAV_LOCKED_MODULATE
-	navigation_shell.chat_shop_tab.tooltip_text = ""
-	navigation_shell.chat_shop_tab.pressed.connect(_on_chat_shop_nav_pressed)
-	ribbon_row.add_child(navigation_shell.chat_shop_tab)
+	var inventory: Button = navigation_shell._nav_button(NavigationShell.INVENTORY_ICON)
+	inventory.pressed.connect(_on_chat_inventory_nav_pressed)
+	ribbon_row.add_child(inventory)
+	navigation_shell.chat_settings_tab = navigation_shell._nav_button(host.SETTINGS_GEAR_ICON_TEXTURE)
+	navigation_shell.chat_settings_tab.pressed.connect(_on_chat_settings_nav_pressed)
+	ribbon_row.add_child(navigation_shell.chat_settings_tab)
 	return stack
 
 func _on_chat_home_nav_pressed() -> void:
@@ -1026,10 +938,10 @@ func _on_chat_settings_nav_pressed() -> void:
 	host._settings_surface()._show_settings()
 
 
-func _on_chat_shop_nav_pressed() -> void:
+func _on_chat_inventory_nav_pressed() -> void:
 	_close_chat_overlay(false)
 	var navigation_shell: NavigationShell = host._navigation_shell()
-	navigation_shell._show_shop(navigation_shell.chat_shop_tab)
+	navigation_shell._show_inventory()
 
 
 func _update_chat_strip(force_visibility := false) -> void:
@@ -1039,11 +951,10 @@ func _update_chat_strip(force_visibility := false) -> void:
 			host._online_runtime()._chat_stream_disconnect(false)
 			host._online_runtime()._stop_chat_stream_poll_timer()
 		return
-	if chat_strip == null or not is_instance_valid(chat_strip):
+	if not is_instance_valid(chat_strip):
 		if _chat_strip_visible_on_current_screen() or force_visibility:
 			_ensure_chat_strip()
-		if chat_strip == null or not is_instance_valid(chat_strip):
-			return
+		if not is_instance_valid(chat_strip): return
 	var should_show_chat_strip := _chat_strip_committed_visible(force_visibility)
 	if chat_strip_last_visible != should_show_chat_strip:
 		chat_strip_last_visible = should_show_chat_strip
@@ -1054,8 +965,7 @@ func _update_chat_strip(force_visibility := false) -> void:
 	elif should_show_chat_strip and (host._online_runtime().chat_stream_connecting or host._online_runtime().chat_stream_request_sent) and not host._online_runtime().chat_stream_connected:
 		host._online_runtime()._start_chat_stream_poll_timer()
 	_sync_chat_unread_dot()
-	if chat_strip_line_one == null or chat_strip_line_two == null:
-		return
+	if chat_strip_line_one == null or chat_strip_line_two == null: return
 	var lines := _chat_strip_lines()
 	var line_one := str(lines[0])
 	var line_two := str(lines[1])
@@ -1081,8 +991,7 @@ func _chat_strip_committed_visible(force_visibility := false) -> bool:
 		if chat_strip_hide_started_msec <= 0:
 			chat_strip_hide_started_msec = now
 			return true
-		if now - chat_strip_hide_started_msec < CHAT_STRIP_HIDE_GRACE_MSEC:
-			return true
+		if now - chat_strip_hide_started_msec < CHAT_STRIP_HIDE_GRACE_MSEC: return true
 		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(chat_strip, false)
 		chat_strip_hide_started_msec = 0
 	return false
@@ -1096,8 +1005,7 @@ func _chat_strip_lines() -> Array:
 		else:
 			var display_name: String = _chat_sender_name(row)
 			var text: String = ChatState.sanitize_message(str(row.get("text", "")), host.CHAT_MESSAGE_MAX_CHARS, host.CHAT_CENSORED_WORDS)
-			if text.is_empty():
-				continue
+			if text.is_empty(): continue
 			messages.append("%s: %s" % [display_name, text])
 	if messages.size() >= 2:
 		return _chat_strip_remember_lines(messages[messages.size() - 2], messages[messages.size() - 1])
@@ -1108,8 +1016,6 @@ func _chat_strip_lines() -> Array:
 	chat_strip_stable_line_one = ""
 	chat_strip_stable_line_two = ""
 	chat_strip_empty_started_msec = 0
-	if not host._online_runtime()._leaderboard_firebase_enabled():
-		return ["Global Chat", "Tap to open chat."]
 	return ["Global Chat", "Tap to open chat."]
 
 func _chat_strip_remember_lines(line_one: String, line_two: String) -> Array:
@@ -1142,7 +1048,7 @@ func _chat_profile_button() -> Button:
 	return button
 
 func _refresh_chat_profile_button() -> void:
-	if chat_profile_button != null and is_instance_valid(chat_profile_button):
+	if is_instance_valid(chat_profile_button):
 		chat_profile_button.text = _chat_profile_button_text()
 
 func _chat_row_total_level(row_data: Dictionary) -> int:
@@ -1279,14 +1185,11 @@ func _chat_keyboard_height_canvas_units(raw_keyboard_height: float) -> float:
 	return maxf(height_from_keyboard, height_from_resize)
 
 func _update_chat_keyboard_preview() -> void:
-	if chat_keyboard_preview == null or not is_instance_valid(chat_keyboard_preview):
-		return
-	if chat_keyboard_preview_label == null or not is_instance_valid(chat_keyboard_preview_label):
-		return
+	if not is_instance_valid(chat_keyboard_preview): return
+	if not is_instance_valid(chat_keyboard_preview_label): return
 	var should_show: bool = chat_overlay != null and chat_overlay.visible and _chat_mobile_keyboard_platform() and chat_keyboard_preview_keyboard_visible
 	host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(chat_keyboard_preview, should_show)
-	if not should_show:
-		return
+	if not should_show: return
 	var preview_text: String = chat_draft_message.strip_edges()
 	if preview_text.is_empty():
 		chat_keyboard_preview_label.text = "Send a message..."
@@ -1298,12 +1201,11 @@ func _update_chat_keyboard_preview() -> void:
 	chat_keyboard_preview.offset_bottom = -chat_keyboard_lift_pixels - 22.0
 
 func _hide_chat_keyboard_preview() -> void:
-	if chat_keyboard_preview != null and is_instance_valid(chat_keyboard_preview):
+	if is_instance_valid(chat_keyboard_preview):
 		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(chat_keyboard_preview, false)
 
 func _process_chat_keyboard_lift(delta: float) -> void:
-	if chat_overlay_body == null or not is_instance_valid(chat_overlay_body):
-		return
+	if not is_instance_valid(chat_overlay_body): return
 	var target := 0.0
 	var is_mobile_keyboard := _chat_mobile_keyboard_platform()
 	var raw_keyboard_height := 0.0
@@ -1342,7 +1244,7 @@ func _process_chat_keyboard_lift(delta: float) -> void:
 	if absf(chat_keyboard_lift_pixels - target) < 1.0:
 		chat_keyboard_lift_pixels = target
 	chat_overlay_body.offset_bottom = -chat_keyboard_lift_pixels
-	if chat_keyboard_fill != null and is_instance_valid(chat_keyboard_fill):
+	if is_instance_valid(chat_keyboard_fill):
 		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(chat_keyboard_fill, chat_keyboard_lift_pixels > 1.0)
 		chat_keyboard_fill.offset_top = -chat_keyboard_lift_pixels - 8.0
 	_update_chat_keyboard_preview()
@@ -1357,7 +1259,7 @@ func _chat_scroll_to_latest_after_frame(attempts_remaining := 0) -> void:
 	_chat_scroll_to_latest(attempts_remaining)
 
 func _chat_scroll_to_latest(attempts_remaining := 0) -> void:
-	if chat_overlay_scroll == null or not is_instance_valid(chat_overlay_scroll):
+	if not is_instance_valid(chat_overlay_scroll):
 		if attempts_remaining > 0:
 			call_deferred("_chat_scroll_to_latest_after_frame", attempts_remaining - 1)
 		return
@@ -1367,10 +1269,8 @@ func _chat_scroll_to_latest(attempts_remaining := 0) -> void:
 		call_deferred("_chat_scroll_to_latest_after_frame", attempts_remaining - 1)
 
 func _route_chat_overlay_key_input(event: InputEvent) -> bool:
-	if chat_overlay == null or not chat_overlay.visible:
-		return false
-	if _chat_mobile_keyboard_platform() and not _chat_submit_event_pressed(event):
-		return false
+	if chat_overlay == null or not chat_overlay.visible: return false
+	if _chat_mobile_keyboard_platform() and not _chat_submit_event_pressed(event): return false
 	if _chat_submit_event_pressed(event):
 		_chat_submit_current_draft()
 		return true
@@ -1378,13 +1278,12 @@ func _route_chat_overlay_key_input(event: InputEvent) -> bool:
 
 func _on_chat_input_gui_input(event: InputEvent) -> void:
 	if _chat_submit_event_pressed(event):
-		if chat_message_edit != null and is_instance_valid(chat_message_edit):
+		if is_instance_valid(chat_message_edit):
 			chat_message_edit.accept_event()
 		_chat_submit_current_draft()
 
 func _chat_submit_key_pressed(key: InputEventKey) -> bool:
-	if key == null or not key.pressed or key.echo:
-		return false
+	if key == null or not key.pressed or key.echo: return false
 	return (
 		key.keycode == KEY_ENTER
 		or key.keycode == KEY_KP_ENTER
@@ -1395,13 +1294,12 @@ func _chat_submit_key_pressed(key: InputEventKey) -> bool:
 	)
 
 func _chat_submit_event_pressed(event: InputEvent) -> bool:
-	if not (event is InputEventKey):
-		return false
+	if not (event is InputEventKey): return false
 	var key := event as InputEventKey
 	return _chat_submit_key_pressed(key)
 
 func _chat_input_has_focus() -> bool:
-	return chat_message_edit != null and is_instance_valid(chat_message_edit) and chat_message_edit.has_focus() and chat_message_edit.is_visible_in_tree()
+	return is_instance_valid(chat_message_edit) and chat_message_edit.has_focus() and chat_message_edit.is_visible_in_tree()
 
 func _process_chat_enter_submit_poll() -> void:
 	if not _chat_input_has_focus():
@@ -1411,21 +1309,19 @@ func _process_chat_enter_submit_poll() -> void:
 	if not enter_down:
 		chat_enter_submit_armed = true
 		return
-	if not chat_enter_submit_armed:
-		return
+	if not chat_enter_submit_armed: return
 	chat_enter_submit_armed = false
 	_chat_submit_current_draft()
 
 func _chat_submit_current_draft() -> void:
 	var text: String = chat_draft_message
-	if chat_message_edit != null and is_instance_valid(chat_message_edit):
+	if is_instance_valid(chat_message_edit):
 		text = chat_message_edit.text
 	_chat_send_pressed(text)
 	_chat_finish_mobile_submit_attempt()
 
 func _chat_queue_submit_current_draft() -> void:
-	if chat_submit_deferred:
-		return
+	if chat_submit_deferred: return
 	chat_submit_deferred = true
 	call_deferred("_chat_submit_current_draft_deferred")
 
@@ -1441,29 +1337,26 @@ func _chat_mobile_keyboard_platform() -> bool:
 	return OS.get_name() == "Android" or OS.get_name() == "iOS" or _chat_web_mobile_keyboard_platform()
 
 func _chat_web_mobile_keyboard_platform() -> bool:
-	if not OS.has_feature("web"):
-		return false
+	if not OS.has_feature("web"): return false
 	return DisplayServer.is_touchscreen_available()
 
 func _chat_keyboard_done_submit_ready() -> bool:
 	if chat_keyboard_close_submit_done or host._online_runtime().chat_send_in_flight:
 		return false
 	var text: String = chat_draft_message
-	if chat_message_edit != null and is_instance_valid(chat_message_edit):
+	if is_instance_valid(chat_message_edit):
 		text = chat_message_edit.text
 	return not ChatState.sanitize_message(text, host.CHAT_MESSAGE_MAX_CHARS, host.CHAT_CENSORED_WORDS).is_empty()
 
 func _chat_submit_web_keyboard_done() -> void:
 	if not _chat_web_mobile_keyboard_platform() or not _chat_keyboard_done_submit_ready():
 		return
-	if chat_overlay == null or not chat_overlay.visible:
-		return
+	if chat_overlay == null or not chat_overlay.visible: return
 	_chat_submit_current_draft()
 
 func _chat_finish_mobile_submit_attempt() -> void:
-	if not _chat_mobile_keyboard_platform():
-		return
-	if chat_message_edit != null and is_instance_valid(chat_message_edit):
+	if not _chat_mobile_keyboard_platform(): return
+	if is_instance_valid(chat_message_edit):
 		chat_message_edit.release_focus()
 	if OS.get_name() == "Android" or OS.get_name() == "iOS":
 		DisplayServer.virtual_keyboard_hide()
@@ -1486,8 +1379,7 @@ func _chat_send_button() -> Button:
 	return button
 
 func _on_chat_send_button_gui_input(event: InputEvent, button: Button) -> void:
-	if button == null or not is_instance_valid(button) or button.disabled:
-		return
+	if not is_instance_valid(button) or button.disabled: return
 	if event is InputEventMouseButton:
 		var mouse := event as InputEventMouseButton
 		if mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT:
@@ -1503,8 +1395,7 @@ func open_profile_overlay() -> void:
 	host._online_runtime().ensure_leaderboard_http()
 	host._online_runtime().prepare_profile_recovery_on_open()
 	_ensure_profile_overlay()
-	if profile_overlay == null:
-		return
+	if profile_overlay == null: return
 	profile_avatar_picker_open = false
 	_rebuild_profile_overlay()
 	host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(profile_overlay, true)
@@ -1564,7 +1455,7 @@ func _create_leaderboard_account() -> void:
 	if host.leaderboard_profile.profile_claimed or host._online_runtime().leaderboard_name_transfer_required or host._online_runtime().leaderboard_legacy_username_recovery_required or host._online_runtime().legacy_authless_google_transition_required() or host._online_runtime().deleted_auth_google_transition_required() or host._online_runtime().leaderboard_name_claim_in_flight or host._online_runtime().profile_recovery_blocks_username_edit():
 		return
 	var chosen_name: String = host.leaderboard_profile.display_name
-	if profile_name_edit != null and is_instance_valid(profile_name_edit):
+	if is_instance_valid(profile_name_edit):
 		chosen_name = LeaderboardProfile.sanitize_display_name(profile_name_edit.text, host.PROFILE_DISPLAY_NAME_MAX_CHARS)
 	if LeaderboardProfile.is_guest_display_name(chosen_name, host.PROFILE_GUEST_NAME_PREFIX, host.PROFILE_DISPLAY_NAME_MAX_CHARS):
 		_set_profile_status_text("Choose a username first.")
@@ -1580,19 +1471,18 @@ func _recover_approved_legacy_username() -> void:
 
 
 func _copy_account_recovery_code(recovery_code: String) -> void:
-	if recovery_code.is_empty():
-		return
+	if recovery_code.is_empty(): return
 	DisplayServer.clipboard_set(recovery_code)
 	_set_profile_status_text("Recovery code copied.")
 
 
 func _set_profile_status_text(text: String) -> void:
-	if profile_status_label != null and is_instance_valid(profile_status_label):
+	if is_instance_valid(profile_status_label):
 		profile_status_label.text = text
 		profile_status_label.visible = not text.is_empty()
 
 func _focus_profile_name_edit() -> void:
-	if profile_name_edit != null and is_instance_valid(profile_name_edit):
+	if is_instance_valid(profile_name_edit):
 		profile_name_edit.grab_focus()
 
 func _build_profile_overlay() -> void:
@@ -1625,8 +1515,7 @@ func _build_profile_overlay() -> void:
 	profile_panel.add_child(profile_content_stack)
 
 func _rebuild_profile_overlay() -> void:
-	if profile_content_stack == null:
-		return
+	if profile_content_stack == null: return
 	var recovery_layout_active: bool = (
 		host._online_runtime().leaderboard_auth_recovery_required
 		or host._online_runtime().leaderboard_name_transfer_required
@@ -1800,10 +1689,7 @@ func _profile_avatar_change_button() -> Button:
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	art.set_anchors_preset(Control.PRESET_FULL_RECT)
 	art.custom_minimum_size = Vector2.ZERO
-	art.offset_left = 4
-	art.offset_top = 4
-	art.offset_right = -4
-	art.offset_bottom = -4
+	UiLayout.offsets(art, 4, 4, -4, -4)
 	button.add_child(art)
 	button.add_child(_profile_avatar_border_overlay(true))
 	return button
@@ -1825,10 +1711,7 @@ func _profile_avatar_picker_button(index: int) -> Button:
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	art.set_anchors_preset(Control.PRESET_FULL_RECT)
 	art.custom_minimum_size = Vector2.ZERO
-	art.offset_left = 4
-	art.offset_top = 4
-	art.offset_right = -4
-	art.offset_bottom = -4
+	UiLayout.offsets(art, 4, 4, -4, -4)
 	button.add_child(art)
 	button.add_child(_profile_avatar_border_overlay(selected))
 	return button
@@ -1969,10 +1852,7 @@ static func name_field(
 	style.border_color = focus_color if focused else theme_outline_color.call(ink_color, Color("#fffaf0"))
 	style.set_border_width_all(5)
 	style.set_corner_radius_all(18)
-	style.content_margin_left = 17
-	style.content_margin_right = 17
-	style.content_margin_top = 9
-	style.content_margin_bottom = 9
+	UiLayout.content_margins(style, 17, 9, 17, 9)
 	return style
 
 

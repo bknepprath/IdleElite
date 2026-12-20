@@ -180,6 +180,8 @@ $tests = @(
     New-TestCase "gameplay" "honey stamina regen" "scripts\test-honey-stamina-regen.ps1" @("full", "release") 360
     New-TestCase "gameplay" "battery governor" "scripts\test-battery-governor.ps1" @("full", "release") 240
     New-TestCase "fishing" "fishing click flow" "scripts\test-fishing-click-flow.ps1" @("full", "release") 900
+    New-TestCase "fishing" "fishing tool entry" "scripts\test-fishing-tool-entry.ps1" @("full", "release") 420
+    New-TestCase "fishing" "fishing tool rates and rewards" "scripts\test-fishing-tool-balance.ps1" @("full", "release") 420
     New-TestCase "fishing" "fishing net offer click" "scripts\test-fishing-net-offer-click.ps1" @("full", "release") 600
     New-TestCase "fishing" "fishing drag spike" "scripts\test-fishing-drag-spike.ps1" @("full", "release") 240
 

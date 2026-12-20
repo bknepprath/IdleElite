@@ -21,9 +21,7 @@ func audit_action_art() -> void:
 	check(ids.has("fell-skinny-pine"), "Next ordinary activity remains visible past an unclaimed grove")
 	check(not ids.has("chop-knotty-maple"), "Later ordinary activities retain sequential reveal")
 	check(not ids.has("grove-pine"), "Later groves retain sequential reveal")
-	check(projects.revealed_projects().has("woodcutting-fell-skinny-pine"), "Next Pine resource blocker is revealed")
-	projects.refresh_availability()
-	check(projects.needed_resources.has("trail-marks"), "Resin sources remain available for the next unlock")
+	check(projects.revealed_projects().has("woodcutting-fell-skinny-pine"), "Next Pine barrier is revealed")
 	await open_notes_skill("woodcutting")
 	var berries := await notes_card("prune-orchard-row")
 	if not berries.is_empty():
@@ -53,10 +51,11 @@ func audit_action_art() -> void:
 
 func verify_pine_unlock(unlocks, projects) -> void:
 	var pine: Dictionary = game._action_data("woodcutting", "fell-skinny-pine")
-	check(not unlocks._can_unlock_action("woodcutting", pine), "Pine keeps its resource and level requirements")
-	projects.record_success("woodcutting", "trim-overconfident-shrub", 1000)
-	check(projects.complete(pine), "Existing Resin-producing activity can complete the Pine blocker")
-	check(not unlocks._can_unlock_action("woodcutting", pine), "Resin alone does not bypass level fifteen")
+	check(not unlocks._can_unlock_action("woodcutting", pine), "Pine keeps its barrier and level requirements")
+	projects.toggle_barrier(str(pine.unlock_project.id))
+	projects.advance_barrier(120.0)
+	check(projects.complete(pine), "Direct work clears Pine")
+	check(not unlocks._can_unlock_action("woodcutting", pine), "Clearing the barrier alone does not bypass level fifteen")
 	game.skills.woodcutting.xp = SkillState.xp_for_level(15)
 	SkillState.recalculate_level(game, "woodcutting")
 	await settle(1.2)

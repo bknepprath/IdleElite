@@ -1,6 +1,9 @@
 class_name ThemeStyles
 extends RefCounted
 
+const UiLayout = preload("res://scripts/ui/ui_layout.gd")
+const CENTER_DECIMAL_SUFFIX_SCALE := 0.5
+const CENTER_DECIMAL_SUFFIX_ALPHA := 0.6
 const ActivityCardDepth = preload("res://scripts/ui/activity_card_depth.gd")
 const ActivityProgressRail = preload("res://scripts/ui/activity_progress_rail.gd")
 const PassiveModuleStyles = preload("res://scripts/ui/passive_module_styles.gd")
@@ -31,11 +34,9 @@ static func load_app_fonts(font_path := "res://assets/fonts/Fredoka.ttf", embold
 		"font": null,
 		"bold_font": null
 	}
-	if not ResourceLoader.exists(font_path):
-		return fonts
+	if not ResourceLoader.exists(font_path): return fonts
 	var loaded_font := load(font_path) as Font
-	if loaded_font == null:
-		return fonts
+	if loaded_font == null: return fonts
 	fonts["font"] = loaded_font
 	var bold := FontVariation.new()
 	bold.base_font = loaded_font
@@ -67,14 +68,10 @@ static func ink_color(dark_mode_enabled: bool, color_ink: Color, color_dark_ink:
 
 
 static func text_color(color: Color, dark_mode_enabled: bool, color_ink: Color, color_dark_ink: Color, color_muted: Color, color_dark_muted: Color, color_line: Color, color_dark_line: Color) -> Color:
-	if not dark_mode_enabled:
-		return color
-	if color_close(color, color_ink):
-		return color_dark_ink
-	if color_close(color, color_muted):
-		return color_dark_muted
-	if color_close(color, color_line):
-		return color_dark_line
+	if not dark_mode_enabled: return color
+	if color_close(color, color_ink): return color_dark_ink
+	if color_close(color, color_muted): return color_dark_muted
+	if color_close(color, color_line): return color_dark_line
 	return color
 
 
@@ -103,14 +100,10 @@ static func menu_button(text: String, app_font: Font, app_bold_font: Font, color
 
 
 static func surface_color(color: Color, dark_mode_enabled: bool, color_paper: Color, color_dark_paper: Color, color_panel: Color, color_dark_panel: Color, color_line: Color, color_dark_line: Color, color_dark_panel_alt: Color) -> Color:
-	if not dark_mode_enabled or color.a <= 0.0:
-		return color
-	if color_close(color, color_paper):
-		return color_dark_paper
-	if color_close(color, color_panel):
-		return color_dark_panel
-	if color_close(color, color_line):
-		return color_dark_line
+	if not dark_mode_enabled or color.a <= 0.0: return color
+	if color_close(color, color_paper): return color_dark_paper
+	if color_close(color, color_panel): return color_dark_panel
+	if color_close(color, color_line): return color_dark_line
 	if color.r >= 0.86 and color.g >= 0.82 and color.b >= 0.76:
 		var lightness := (color.r + color.g + color.b) / 3.0
 		return color_dark_panel_alt if lightness < 0.94 else color_dark_panel
@@ -118,8 +111,7 @@ static func surface_color(color: Color, dark_mode_enabled: bool, color_paper: Co
 
 
 static func outline_color(outline_color: Color, fill_color: Color, dark_mode_enabled: bool, color_ink: Color, color_dark_line: Color, color_paper: Color, color_dark_paper: Color, color_panel: Color, color_dark_panel: Color, color_line: Color, color_dark_panel_alt: Color) -> Color:
-	if not dark_mode_enabled:
-		return outline_color
+	if not dark_mode_enabled: return outline_color
 	if color_close(outline_color, color_ink) and surface_color(fill_color, dark_mode_enabled, color_paper, color_dark_paper, color_panel, color_dark_panel, color_line, color_dark_line, color_dark_panel_alt) != fill_color:
 		return color_dark_line
 	return outline_color
@@ -135,8 +127,7 @@ static func color_close(a: Color, b: Color, tolerance := 0.018) -> bool:
 
 
 static func apply_empty_button_style(button: Button) -> void:
-	if button == null:
-		return
+	if button == null: return
 	button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	button.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
 	button.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
@@ -172,11 +163,9 @@ static func skill_detail_xp_bar(skill_id: String, value := 0.0, fallback_color :
 
 
 static func set_progress_bar_value(bar, target: float, delta: float, instant: bool) -> void:
-	if bar == null:
-		return
+	if bar == null: return
 	var progress := bar as Control
-	if progress == null:
-		return
+	if progress == null: return
 	var current_value := 0.0
 	if progress is CleanProgressBar:
 		current_value = float((progress as CleanProgressBar).value)
@@ -212,13 +201,11 @@ static func activity_card_fill_color(theme_color: Color) -> Color:
 
 
 static func apply_activity_progress_rail_theme(bar: ActivityProgressRail, theme_color: Color, color_ink: Color) -> void:
-	if bar == null:
-		return
+	if bar == null: return
 	bar.set_color_segments([], [])
 	var fill := progress_fill_color(theme_color)
 	var empty := progress_empty_color(theme_color, color_ink)
-	if bar.fill_color == fill and bar.empty_color == empty:
-		return
+	if bar.fill_color == fill and bar.empty_color == empty: return
 	bar.fill_color = fill
 	bar.empty_color = empty
 	bar.queue_redraw()
@@ -226,8 +213,7 @@ static func apply_activity_progress_rail_theme(bar: ActivityProgressRail, theme_
 
 
 static func apply_activity_progress_rail_action_theme(bar: ActivityProgressRail, theme_color: Color, segment_theme_colors: Array[Color], color_ink: Color) -> void:
-	if bar == null:
-		return
+	if bar == null: return
 	if segment_theme_colors.size() <= 1:
 		apply_activity_progress_rail_theme(bar, theme_color, color_ink)
 		return
@@ -243,15 +229,13 @@ static func apply_activity_progress_rail_action_theme(bar: ActivityProgressRail,
 
 
 static func sync_action_card_progress_rail_theme(card: Dictionary, bar: ActivityProgressRail, skill_id: String, action: Dictionary, requirements_callable: Callable, fallback_color: Color, color_ink: Color) -> void:
-	if bar == null:
-		return
+	if bar == null: return
 	var theme_key := "%s|%s|%s" % [
 		skill_id,
 		str(action.get("id", "")),
 		hash(action.get("requirements", []))
 	]
-	if str(card.get("progress_rail_theme_key", "")) == theme_key:
-		return
+	if str(card.get("progress_rail_theme_key", "")) == theme_key: return
 	apply_activity_progress_rail_action_theme(bar, skill_theme_color(skill_id, fallback_color), combo_progress_segment_theme_colors(skill_id, action, requirements_callable, fallback_color), color_ink)
 	card["progress_rail_theme_key"] = theme_key
 
@@ -264,16 +248,14 @@ static func combo_progress_segment_theme_colors(skill_id: String, action: Dictio
 
 
 static func apply_activity_card_depth_action_theme(depth: ActivityCardDepth, skill_id: String, action: Dictionary, requirements_callable: Callable, fallback_color: Color) -> void:
-	if depth == null or not is_instance_valid(depth):
-		return
+	if not is_instance_valid(depth): return
 	depth.set_segment_theme_colors(combo_progress_segment_theme_colors(skill_id, action, requirements_callable, fallback_color))
 
 
 static func combo_progress_segment_skill_ids(skill_id: String, action: Dictionary, requirements_callable: Callable) -> Array:
 	var segment_skill_ids := []
 	for raw_requirement in requirements_callable.call(skill_id, action):
-		if typeof(raw_requirement) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_requirement) != TYPE_DICTIONARY: continue
 		var requirement := raw_requirement as Dictionary
 		var requirement_skill := str(requirement.get("skill", skill_id)).strip_edges()
 		if requirement_skill.is_empty():
@@ -283,18 +265,15 @@ static func combo_progress_segment_skill_ids(skill_id: String, action: Dictionar
 
 
 static func apply_mastery_progress_bar_theme(bar: CleanProgressBar, theme_color: Color, color_ink: Color) -> void:
-	if bar == null:
-		return
+	if bar == null: return
 	var track := theme_color.darkened(0.60).lerp(color_ink, 0.02)
-	if bar.track_color == track:
-		return
+	if bar.track_color == track: return
 	bar.track_color = track
 	bar.queue_redraw()
 
 
 static func apply_xp_progress_bar_theme(bar: CleanProgressBar, theme_color: Color, color_ink: Color) -> void:
-	if bar == null:
-		return
+	if bar == null: return
 	var fill := progress_fill_color(theme_color)
 	var track := progress_empty_color(theme_color, color_ink)
 	if (
@@ -315,20 +294,54 @@ static func surface_style(color: Color, radius: int, margin := 28, elevated := f
 	var style := StyleBoxFlat.new()
 	style.bg_color = surface_color(color, dark_mode_enabled, color_paper, color_dark_paper, color_panel, color_dark_panel, color_line, color_dark_line, color_dark_panel_alt)
 	style.border_color = Color(0, 0, 0, 0)
-	style.border_width_left = passive_border
-	style.border_width_right = passive_border
-	style.border_width_top = passive_border
-	style.border_width_bottom = passive_border
-	style.corner_radius_top_left = radius
-	style.corner_radius_top_right = radius
-	style.corner_radius_bottom_left = radius
-	style.corner_radius_bottom_right = radius
+	style.set_border_width_all(passive_border)
+	style.set_corner_radius_all(radius)
 	if elevated:
 		style.shadow_color = Color(0.0, 0.0, 0.0, 0.34 if dark_mode_enabled else 0.16)
 		style.shadow_size = 6
 		style.shadow_offset = Vector2(0, 4)
-	style.content_margin_left = margin
-	style.content_margin_right = margin
-	style.content_margin_top = margin
-	style.content_margin_bottom = margin
+	UiLayout.content_margins(style, margin, margin, margin, margin)
 	return style
+
+
+static func readout_font(compact := false) -> Font:
+	var font := load("res://assets/fonts/Fredoka.ttf") as Font if ResourceLoader.exists("res://assets/fonts/Fredoka.ttf") else null
+	if font == null: return ThemeDB.fallback_font
+	var bold := FontVariation.new()
+	bold.base_font = font
+	bold.variation_embolden = 1.05
+	if compact:
+		bold.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wdth"): 82}
+	return bold
+
+
+static func fit_font_size(font: Font, label_text: String, desired_size: int, minimum_size: int, max_width: float) -> int:
+	var fitted := desired_size
+	while fitted > minimum_size and font.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fitted).x > max_width:
+		fitted -= 2
+	return fitted
+
+
+static func draw_gauge_number(canvas: Control, font: Font, main_text: String, suffix_text: String, center: Vector2, font_size: int, fill_color: Color, stroke_size: int, max_width := 0.0) -> void:
+	# The fractional digits share the same circular opening as the whole number.
+	var suffix_size := maxi(48, roundi(font_size * CENTER_DECIMAL_SUFFIX_SCALE))
+	var suffix_gap := maxf(4.0, font_size * 0.075)
+	if not suffix_text.is_empty():
+		var extra := font.get_string_size(suffix_text, HORIZONTAL_ALIGNMENT_LEFT, -1, suffix_size).x + suffix_gap
+		if max_width > 0.0:
+			font_size = maxi(48, fit_font_size(font, main_text, font_size, 48, max_width - extra))
+		center.x -= extra * 0.5
+	var main_size := font.get_string_size(main_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	var main_baseline := center.y + (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5
+	var main_position := Vector2(center.x - main_size.x * 0.5, main_baseline)
+	canvas.draw_string_outline(font, main_position, main_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, stroke_size, Color("#171615"))
+	canvas.draw_string(font, main_position, main_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, fill_color)
+	if suffix_text.is_empty(): return
+	var suffix_stroke := maxi(6, int(round(float(stroke_size) * CENTER_DECIMAL_SUFFIX_SCALE)))
+	var suffix_baseline := center.y + (font.get_ascent(suffix_size) - font.get_descent(suffix_size)) * 0.5
+	var suffix_position := Vector2(main_position.x + main_size.x + suffix_gap, suffix_baseline)
+	var suffix_fill := fill_color
+	suffix_fill.a *= CENTER_DECIMAL_SUFFIX_ALPHA
+	var suffix_outline := Color("#171615", CENTER_DECIMAL_SUFFIX_ALPHA)
+	canvas.draw_string_outline(font, suffix_position, suffix_text, HORIZONTAL_ALIGNMENT_LEFT, -1, suffix_size, suffix_stroke, suffix_outline)
+	canvas.draw_string(font, suffix_position, suffix_text, HORIZONTAL_ALIGNMENT_LEFT, -1, suffix_size, suffix_fill)

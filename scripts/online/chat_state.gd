@@ -80,8 +80,7 @@ static func censored_message(raw_text: String, censored_words: Array) -> String:
 
 
 static func censored_token(token: String, censored_words: Array) -> String:
-	if token.is_empty():
-		return ""
+	if token.is_empty(): return ""
 	if censored_words.has(token.to_lower()):
 		var mask := ""
 		for _i in range(token.length()):
@@ -91,8 +90,7 @@ static func censored_token(token: String, censored_words: Array) -> String:
 
 
 static func is_word_char(ch: String) -> bool:
-	if ch.length() != 1:
-		return false
+	if ch.length() != 1: return false
 	var code := ch.unicode_at(0)
 	return (
 		(code >= 48 and code <= 57)

@@ -1,6 +1,12 @@
 extends Control
 
 
+# Keep the left/right decorations at their authored aspect. Only the middle
+# of a three-slice background grows to fill a wider activity column.
+const ProductionBuildingShape = preload("res://scripts/ui/production_building_shape.gd")
+const ASPECT_HORIZONTAL_SLICE := 4
+const SIDE_FRACTION := 0.18
+
 static var shared_mask_shader: Shader
 static var shared_fallback_texture: Texture2D
 
@@ -16,8 +22,6 @@ var crop_left := 0.0
 var crop_right := 0.0
 var crop_top := 0.0
 var crop_bottom := 0.0
-var art_height := 0.0
-var feather_height := 150.0
 var mask_inset := 6.0
 var corner_mask_mode := 0
 var bottom_shape := "round"
@@ -35,8 +39,6 @@ var mask_shader_params_crop_left := -1.0
 var mask_shader_params_crop_right := -1.0
 var mask_shader_params_crop_top := -1.0
 var mask_shader_params_crop_bottom := -1.0
-var mask_shader_params_feather_height := -1.0
-var mask_shader_params_art_height := -1.0
 var mask_shader_params_inset := -1.0
 var mask_shader_params_corner_mode := -1
 var mask_shader_params_bottom_shape := -1
@@ -51,8 +53,7 @@ func _ready() -> void:
 	_ensure_mask_material()
 
 func _draw() -> void:
-	if size.x < 1.0 or size.y < 1.0:
-		return
+	if size.x < 1.0 or size.y < 1.0: return
 	if fast_flat_render_enabled:
 		_draw_fast_flat_texture()
 		return
@@ -64,8 +65,7 @@ func _notification(what: int) -> void:
 		queue_redraw()
 
 func _ensure_mask_material() -> void:
-	if fast_flat_render_enabled:
-		return
+	if fast_flat_render_enabled: return
 	if material == null:
 		if shared_mask_shader == null:
 			shared_mask_shader = Shader.new()
@@ -79,8 +79,6 @@ uniform float crop_left = 0.0;
 uniform float crop_right = 0.0;
 uniform float crop_top = 0.0;
 uniform float crop_bottom = 0.0;
-uniform float feather_px = 150.0;
-uniform float art_height_px = 0.0;
 uniform float mask_inset_px = 0.0;
 uniform int corner_mask_mode = 0;
 uniform int bottom_shape = 0;
@@ -125,11 +123,9 @@ void fragment() {
 		float curve_x = clamp((mask_p.x - curve_left) / max(1.0, curve_right - curve_left), 0.0, 1.0);
 		float curve_weight = sin(curve_x * 3.14159265);
 		float curve_y = mix(side_y, mask_size.y, curve_weight * curve_weight);
-		if (mask_p.x < r) {
-			float corner_x = mask_p.x - r;
-			curve_y = side_y - r + sqrt(max(0.0, r * r - corner_x * corner_x));
-		} else if (mask_p.x > mask_size.x - r) {
-			float corner_x = mask_p.x - (mask_size.x - r);
+		float edge_x = min(mask_p.x, mask_size.x - mask_p.x);
+		if (edge_x < r) {
+			float corner_x = edge_x - r;
 			curve_y = side_y - r + sqrt(max(0.0, r * r - corner_x * corner_x));
 		}
 		alpha *= 1.0 - smoothstep(curve_y - 1.0, curve_y + 1.0, mask_p.y);
@@ -143,7 +139,15 @@ void fragment() {
 	vec4 color;
 
 	vec2 tex_size = vec2(textureSize(bg_texture, 0));
-	if (aspect_mode == 3) {
+	if (aspect_mode == 4) {
+		float natural_width = control_size.y * tex_size.x / max(tex_size.y, 1.0);
+		float edge = min(natural_width * SIDE_FRACTION, control_size.x * 0.45);
+		float x = min(p.x, control_size.x - p.x);
+		float inner = max(1.0, control_size.x - 2.0 * edge);
+		float u = x < edge ? SIDE_FRACTION * x / max(edge, 0.001)
+				: SIDE_FRACTION + (x - edge) * (1.0 - 2.0 * SIDE_FRACTION) / inner;
+		color = texture(bg_texture, vec2(UV.x < 0.5 ? u : 1.0 - u, UV.y));
+	} else if (aspect_mode == 3) {
 		color = texture(bg_texture, UV);
 	} else if (aspect_mode == 2) {
 		if (tex_size.x < 1.0 || tex_size.y < 1.0) {
@@ -170,41 +174,21 @@ void fragment() {
 		} else {
 			float crop_width = max(0.001, 1.0 - crop_left - crop_right);
 			float crop_height = max(0.001, 1.0 - crop_top - crop_bottom);
-			float u = UV.x;
-			float v_raw;
-			float art_top;
-			float art_bottom;
 			float eff_w = tex_size.x * crop_width;
 			float eff_h = tex_size.y * crop_height;
 			float scale = control_size.x / max(1.0, eff_w);
 			float natural_h = eff_h * scale;
 			float offset_y = (natural_h - control_size.y) * 0.5;
-			v_raw = (p.y + offset_y) / max(1.0, natural_h);
-			if (natural_h >= control_size.y) {
-				art_top = 0.0;
-				art_bottom = control_size.y;
-			} else {
-				art_top = (control_size.y - natural_h) * 0.5;
-				art_bottom = art_top + natural_h;
-			}
-			bool in_bounds = (v_raw >= 0.0 && v_raw <= 1.0);
-			float v = clamp(v_raw, 0.0, 1.0);
-			vec2 source_uv = vec2(crop_left + u * crop_width, crop_top + v * crop_height);
+			float v = clamp((p.y + offset_y) / max(1.0, natural_h), 0.0, 1.0);
+			vec2 source_uv = vec2(crop_left + UV.x * crop_width, crop_top + v * crop_height);
 			vec4 art_sample = texture(bg_texture, source_uv);
-			float top_fade = 1.0;
-			float bottom_fade = 1.0;
-			if (feather_px > 0.5) {
-				float top_feather_weight = (art_height_px < 1.0) ? 1.0 : smoothstep(art_height_px, art_height_px + feather_px, control_size.y);
-				top_fade = mix(1.0, smoothstep(art_top, min(art_top + feather_px, art_bottom), p.y), top_feather_weight);
-				bottom_fade = 1.0 - smoothstep(max(art_top, art_bottom - feather_px), art_bottom, p.y);
-			}
 			color = vec4(art_sample.rgb, 1.0);
 		}
 	}
 	color.a = alpha;
 	COLOR = color * item_modulate;
 }
-"""
+""".replace("SIDE_FRACTION", str(SIDE_FRACTION))
 		if mask_material == null:
 			var shader_material := ShaderMaterial.new()
 			shader_material.shader = shared_mask_shader
@@ -215,14 +199,21 @@ void fragment() {
 
 func _draw_fast_flat_texture() -> void:
 	var current_texture := _mask_texture()
-	if current_texture == null:
-		draw_rect(Rect2(Vector2.ZERO, size), fallback_color)
-		return
-	var texture_size := current_texture.get_size()
+	var texture_size := current_texture.get_size() if current_texture != null else Vector2.ZERO
 	if texture_size.x < 1.0 or texture_size.y < 1.0:
 		draw_rect(Rect2(Vector2.ZERO, size), fallback_color)
 		return
 	var source_rect := Rect2(Vector2.ZERO, texture_size)
+	if aspect_mode == ASPECT_HORIZONTAL_SLICE:
+		var source_edge := texture_size.x * SIDE_FRACTION
+		var edge := minf(size.y * source_edge / texture_size.y, size.x * 0.45)
+		var source_x := [0.0, source_edge, texture_size.x - source_edge, texture_size.x]
+		var target_x := [0.0, edge, size.x - edge, size.x]
+		for i in 3:
+			var source := Rect2(source_x[i], 0, source_x[i + 1] - source_x[i], texture_size.y)
+			var target := Rect2(target_x[i], 0, target_x[i + 1] - target_x[i], size.y)
+			draw_texture_rect_region(current_texture, target, source)
+		return
 	if aspect_mode == 3:
 		draw_texture_rect(current_texture,Rect2(Vector2.ZERO,size),false)
 		return
@@ -257,13 +248,10 @@ func _draw_fast_flat_texture() -> void:
 
 func _update_mask_params() -> void:
 	var shader_material := material as ShaderMaterial
-	if shader_material == null:
-		return
+	if shader_material == null: return
 	var current_texture := _mask_texture()
-	if current_texture == null:
-		return
-	if _mask_shader_params_unchanged():
-		return
+	if current_texture == null: return
+	if _mask_shader_params_unchanged(): return
 	var texture_changed := not mask_shader_params_initialized or mask_shader_params_texture != current_texture
 	if texture_changed:
 		shader_material.set_shader_parameter("bg_texture", current_texture)
@@ -273,13 +261,11 @@ func _update_mask_params() -> void:
 	shader_material.set_shader_parameter("crop_right", crop_right)
 	shader_material.set_shader_parameter("crop_top", crop_top)
 	shader_material.set_shader_parameter("crop_bottom", crop_bottom)
-	shader_material.set_shader_parameter("feather_px", feather_height)
-	shader_material.set_shader_parameter("art_height_px", art_height)
 	shader_material.set_shader_parameter("mask_inset_px", mask_inset)
 	shader_material.set_shader_parameter("corner_mask_mode", corner_mask_mode)
-	shader_material.set_shader_parameter("production_notch_depth", preload("res://scripts/ui/production_building_shape.gd").NOTCH_DEPTH)
-	shader_material.set_shader_parameter("production_notch_half_width", preload("res://scripts/ui/production_building_shape.gd").NOTCH_HALF_WIDTH)
-	shader_material.set_shader_parameter("bottom_shape", 2 if bottom_shape == "production_v" else 1 if bottom_shape == "wide_u" else 0)
+	shader_material.set_shader_parameter("production_notch_depth", ProductionBuildingShape.NOTCH_DEPTH)
+	shader_material.set_shader_parameter("production_notch_half_width", ProductionBuildingShape.NOTCH_HALF_WIDTH)
+	shader_material.set_shader_parameter("bottom_shape", _bottom_shape_id())
 	shader_material.set_shader_parameter("wide_u_bottom_rise_px", wide_u_bottom_rise)
 	shader_material.set_shader_parameter("wide_u_shoulder_ratio", wide_u_shoulder_ratio)
 	shader_material.set_shader_parameter("aspect_mode", aspect_mode)
@@ -298,11 +284,9 @@ func _mask_shader_params_unchanged() -> bool:
 		and absf(mask_shader_params_crop_right - crop_right) <= 0.001
 		and absf(mask_shader_params_crop_top - crop_top) <= 0.001
 		and absf(mask_shader_params_crop_bottom - crop_bottom) <= 0.001
-		and absf(mask_shader_params_feather_height - feather_height) <= 0.001
-		and absf(mask_shader_params_art_height - art_height) <= 0.001
 		and absf(mask_shader_params_inset - mask_inset) <= 0.001
 		and mask_shader_params_corner_mode == corner_mask_mode
-		and mask_shader_params_bottom_shape == (2 if bottom_shape == "production_v" else 1 if bottom_shape == "wide_u" else 0)
+		and mask_shader_params_bottom_shape == _bottom_shape_id()
 		and absf(mask_shader_params_wide_u_bottom_rise - wide_u_bottom_rise) <= 0.001
 		and absf(mask_shader_params_wide_u_shoulder_ratio - wide_u_shoulder_ratio) <= 0.001
 		and mask_shader_params_aspect_mode == aspect_mode
@@ -310,6 +294,11 @@ func _mask_shader_params_unchanged() -> bool:
 		and absf(mask_shader_params_sample_zoom - sample_zoom) <= 0.001
 		and mask_shader_params_sample_offset_px.is_equal_approx(sample_offset_px)
 	)
+
+func _bottom_shape_id() -> int:
+	if bottom_shape == "production_v": return 2
+	if bottom_shape == "wide_u": return 1
+	return 0
 
 func _mask_texture() -> Texture2D:
 	return texture if texture != null else _fallback_texture()
@@ -323,11 +312,9 @@ func _store_mask_shader_params(current_texture: Texture2D) -> void:
 	mask_shader_params_crop_right = crop_right
 	mask_shader_params_crop_top = crop_top
 	mask_shader_params_crop_bottom = crop_bottom
-	mask_shader_params_feather_height = feather_height
-	mask_shader_params_art_height = art_height
 	mask_shader_params_inset = mask_inset
 	mask_shader_params_corner_mode = corner_mask_mode
-	mask_shader_params_bottom_shape = 2 if bottom_shape == "production_v" else 1 if bottom_shape == "wide_u" else 0
+	mask_shader_params_bottom_shape = _bottom_shape_id()
 	mask_shader_params_wide_u_bottom_rise = wide_u_bottom_rise
 	mask_shader_params_wide_u_shoulder_ratio = wide_u_shoulder_ratio
 	mask_shader_params_aspect_mode = aspect_mode
@@ -336,8 +323,7 @@ func _store_mask_shader_params(current_texture: Texture2D) -> void:
 	mask_shader_params_sample_offset_px = sample_offset_px
 
 static func _fallback_texture() -> Texture2D:
-	if shared_fallback_texture != null:
-		return shared_fallback_texture
+	if shared_fallback_texture != null: return shared_fallback_texture
 	if DisplayServer.get_name() == "headless":
 		var placeholder := PlaceholderTexture2D.new()
 		placeholder.size = Vector2(4, 4)

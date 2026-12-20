@@ -1,5 +1,6 @@
 extends RefCounted
 
+const UiLayout = preload("res://scripts/ui/ui_layout.gd")
 const ActivityLockRig = preload("res://scripts/ui/activity_lock_rig.gd")
 const ActivityCardBorder = preload("res://scripts/ui/activity_card_border.gd")
 const ActivityCardStyles = preload("res://scripts/ui/activity_card_styles.gd")
@@ -64,11 +65,11 @@ const FISHING_METHOD_PADLOCK_SIZE := Vector2(168, 184)
 const FISHING_METHOD_PADLOCK_LEVEL_SIZE := Vector2(75, 65)
 const FISHING_METHOD_PADLOCK_LEVEL_FONT := 64
 const FISHING_METHOD_PADLOCK_LEVEL_OUTLINE := 7
-const FISHING_METHOD_TITLE_FONT_SIZE := 36
+const FISHING_METHOD_TITLE_FONT_SIZE := 48
 const FISHING_METHOD_TITLE_OUTLINE := 16
 const FISHING_METHOD_TITLE_LINE_SPACING := -10
 const FISHING_METHOD_TITLE_FADE_SECONDS := 0.18
-const FISHING_METHOD_TITLE_RECT := Rect2(15.0, 15.0, 175.0, 175.0)
+const FISHING_METHOD_TITLE_RECT := Rect2(8.0, 22.0, 234.0, 216.0)
 const FISHING_METHOD_TITLE_WIDTH_AXIS := 75
 const FISHING_METHOD_TITLE_WEIGHT_AXIS := 700
 const FISHING_METHOD_TITLE_EMBOLDEN := 1.2
@@ -77,8 +78,8 @@ const FISHING_MODULE_TITLE_FONT_SIZE := 48
 const FISHING_MODULE_TITLE_OUTLINE := 16
 const FISHING_MODULE_TITLE_TOP := 12
 const FISHING_MODULE_TITLE_BAND_HEIGHT := 60
-const FISHING_MODULE_TITLE_LEFT_INSET := 27.0
-const FISHING_MODULE_TITLE_RIGHT_INSET := 16.0
+const FISHING_MODULE_TITLE_SIDE_INSET := 27.0
+const FISHING_MODULE_TITLE_SAFE_WIDTH := 246.0
 const FISHING_EQUIPMENT_OFFER_TITLE_SIDE_INSET := 52.0
 const FISHING_AREA_MAX_BUTTONS_PER_MODULE := FishingState.METHODS_PER_AREA_MODULE
 const FISHING_AREA_CONTENT_TOP_MARGIN := 6
@@ -90,20 +91,26 @@ const FISHING_AREA_STAT_FONT_SIZE := 48
 const FISHING_AREA_METHOD_TOP_MARGIN := 0
 const FISHING_PADLOCK_UNLOCK_DROP_SECONDS := 0.96
 const FISHING_PADLOCK_UNLOCK_POP_SECONDS := 0.30
-const FISHING_LOCATION_TILE_SIZE := Vector2(205, 205)
-const FISHING_LOCATION_TOP_SPACER := 28.0
+const FISHING_LOCATION_TILE_SIZE := Vector2(250, 250)
+const FISHING_LOCATION_TOP_SPACER := 18.0
 # Unlock resources share the normal activity-art top-right corner placement.
 const FISHING_TILE_BADGE_OVERHANG := Vector2(30.0, 30.0)
 # How long a padlock may sit on a tile that is already unlocked before it is taken off.
 const FISHING_PADLOCK_LEFT_BEHIND_MSEC := 600
-const FISHING_NET_OFFER_HEIGHT := 400
-const FISHING_ROD_OFFER_HEIGHT := 400
-const FISHING_ROD_UPGRADE_OFFER_HEIGHT := 400
-const FISHING_BOAT_OFFER_HEIGHT := 400
-const FISHING_MIRROR_OFFER_HEIGHT := 400
+const FISHING_OFFER_HEIGHT := 400.0
+# Both the activity list and swipe preview insert offers in unlock order.
+const OFFER_LEVELS := {
+	"net": FishingState.FISHING_NET_OFFER_UNLOCK_LEVEL,
+	"rod": FishingState.FISHING_ROD_OFFER_UNLOCK_LEVEL,
+	"reinforced_rod": FishingState.FISHING_REINFORCED_ROD_UNLOCK_LEVEL,
+	"boat": FishingState.FISHING_BOAT_OFFER_UNLOCK_LEVEL,
+	"star_rod": FishingState.FISHING_STAR_ROD_UNLOCK_LEVEL,
+	"mirror": FishingState.FISHING_MIRROR_OFFER_UNLOCK_LEVEL,
+}
 const FISHING_OFFER_UNAVAILABLE_ART_MODULATE := Color(1, 1, 1, 0.52)
 
 var host
+var auto_eat_fish_shader: Shader
 var fishing_collection_canvas: CanvasLayer
 var fishing_method_title_font: Font
 var fishing_tool_entry_key := ""
@@ -173,8 +180,7 @@ func kill_wallet_pop_tween() -> void:
 
 
 func _load_fishing_debug_env_flags() -> void:
-	if fishing_ablation_flags_loaded:
-		return
+	if fishing_ablation_flags_loaded: return
 	fishing_ablation_flags_loaded = true
 	fishing_ablation_flags.clear()
 	fishing_ablation_label = OS.get_environment("IDLE_ELITE_FISHING_ABLATION").strip_edges()
@@ -191,8 +197,7 @@ func _load_fishing_debug_env_flags() -> void:
 			fishing_ablation_label = raw_label.replace("%2C", ",").replace("%2c", ",").replace("+", " ").strip_edges()
 		if search_text.find("trace_fishing_input=1") >= 0:
 			fishing_input_trace_requested = true
-	if fishing_ablation_label.is_empty():
-		return
+	if fishing_ablation_label.is_empty(): return
 	for raw_flag in fishing_ablation_label.split(",", false):
 		var flag := str(raw_flag).strip_edges().to_lower()
 		if not flag.is_empty():
@@ -201,8 +206,7 @@ func _load_fishing_debug_env_flags() -> void:
 
 func _fishing_ablation_enabled(flag: String) -> bool:
 	_load_fishing_debug_env_flags()
-	if fishing_ablation_flags.is_empty():
-		return false
+	if fishing_ablation_flags.is_empty(): return false
 	return fishing_ablation_flags.has(flag)
 
 
@@ -244,11 +248,9 @@ func _fishing_input_trace_enabled() -> bool:
 
 
 func _trace_fishing_input_duration(label: String, started_usec: int, event: InputEvent) -> void:
-	if started_usec <= 0:
-		return
+	if started_usec <= 0: return
 	var elapsed_usec := Time.get_ticks_usec() - started_usec
-	if elapsed_usec < 1000:
-		return
+	if elapsed_usec < 1000: return
 	print("FISHING_INPUT_TRACE label=%s event=%s us=%s ablation=%s" % [
 		label,
 		event.get_class(),
@@ -392,7 +394,7 @@ func _player_facing_action_art_path(skill_id: String, action: Dictionary) -> Str
 
 
 func _attach_auto_eat_fish_toggle(parent: Control, skill_id: String) -> TextureButton:
-	if parent == null or not is_instance_valid(parent) or host._fishing_rework_active_for_skill(skill_id):
+	if not is_instance_valid(parent) or host._fishing_rework_active_for_skill(skill_id):
 		return null
 	var button := TextureButton.new()
 	button.name = "AutoEatFishToggle"
@@ -430,8 +432,7 @@ func _auto_eat_fish_toggle_unlocked() -> bool:
 
 func _build_auto_eat_fish_toggle_visual(button: TextureButton) -> void:
 	var texture := _auto_eat_fish_icon_texture()
-	if button == null or texture == null:
-		return
+	if button == null or texture == null: return
 	var visual := Control.new()
 	visual.name = "AutoEatFishVisual"
 	visual.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -449,9 +450,11 @@ func _build_auto_eat_fish_toggle_visual(button: TextureButton) -> void:
 	visual.add_child(fish)
 
 
-func _auto_eat_fish_solid_material(texture: Texture2D) -> ShaderMaterial:
-	var shader := Shader.new()
-	shader.code = """
+func _auto_eat_fish_solid_material(_texture: Texture2D) -> ShaderMaterial:
+	# Share compiled code, but keep each button's tint independent.
+	if auto_eat_fish_shader == null:
+		auto_eat_fish_shader = Shader.new()
+		auto_eat_fish_shader.code = """
 shader_type canvas_item;
 
 uniform vec4 fill_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
@@ -463,18 +466,20 @@ void vertex() {
 
 void fragment() {
 	vec4 base = texture(TEXTURE, UV);
-	COLOR = vec4(fill_color.rgb, base.a * fill_color.a * parent_alpha);
+	// Preserve the dark outer edge and the markings through the inactive tint.
+	float luma = dot(base.rgb, vec3(0.299, 0.587, 0.114));
+	vec3 tint = fill_color.rgb * (0.16 + 1.14 * luma);
+	COLOR = vec4(tint, base.a * fill_color.a * parent_alpha);
 }
 """
 	var material := ShaderMaterial.new()
-	material.shader = shader
+	material.shader = auto_eat_fish_shader
 	material.set_shader_parameter("fill_color", Color.WHITE)
 	return material
 
 
 func _sync_auto_eat_fish_toggle_button(button: TextureButton) -> void:
-	if button == null or not is_instance_valid(button):
-		return
+	if not is_instance_valid(button): return
 	var unlocked := _auto_eat_fish_toggle_unlocked()
 	button.visible = unlocked
 	button.disabled = not unlocked
@@ -482,9 +487,9 @@ func _sync_auto_eat_fish_toggle_button(button: TextureButton) -> void:
 	button.modulate = Color.WHITE
 	button.scale = Vector2.ONE
 	var fish := button.find_child("AutoEatFishIcon", true, false) as TextureRect
-	if fish != null and is_instance_valid(fish):
+	if is_instance_valid(fish):
 		var skill_id := str(button.get_meta("auto_eat_skill_id", host.selected_skill_id))
-		var fill: Color = ThemeStyles.skill_theme_color(skill_id, host.COLOR_BLUE) if host.fishing_runtime.auto_eat_fish_enabled_for_skill(host, skill_id) else Color("#77726d", 0.35)
+		var fill: Color = ThemeStyles.skill_theme_color(skill_id, host.COLOR_BLUE) if host.fishing_runtime.auto_eat_fish_enabled_for_skill(host, skill_id) else Color("#a09c97", 0.8)
 		var material := fish.material as ShaderMaterial
 		if material != null:
 			material.set_shader_parameter("fill_color", fill)
@@ -508,10 +513,8 @@ func _on_auto_eat_fish_toggle_pressed(skill_id: String) -> void:
 func _play_auto_eat_fish_toggle_pop(skill_id: String) -> void:
 	for node in host.get_tree().get_nodes_in_group("auto_eat_fish_toggle"):
 		var button := node as TextureButton
-		if button == null or not is_instance_valid(button) or not button.is_inside_tree():
-			continue
-		if str(button.get_meta("auto_eat_skill_id", "")) != skill_id:
-			continue
+		if not is_instance_valid(button) or not button.is_inside_tree(): continue
+		if str(button.get_meta("auto_eat_skill_id", "")) != skill_id: continue
 		host._app_lifecycle_runtime()._kill_meta_tween(button, "auto_eat_pop_tween")
 		button.pivot_offset = button.size * 0.5
 		button.scale = Vector2(1.0, 1.0)
@@ -541,8 +544,7 @@ func _web_fishing_perf_probe_requested() -> bool:
 
 
 func _focus_web_canvas_for_input() -> void:
-	if OS.get_name() != "Web" and not OS.has_feature("web"):
-		return
+	if OS.get_name() != "Web" and not OS.has_feature("web"): return
 	JavaScriptBridge.eval("""
 		(function () {
 			var canvas = document.getElementById('canvas');
@@ -557,14 +559,11 @@ func _focus_web_canvas_for_input() -> void:
 
 
 func _install_web_direct_wheel_scroll_bridge() -> void:
-	if OS.get_name() != "Web" and not OS.has_feature("web"):
-		return
-	if web_direct_wheel_callback != null:
-		return
+	if OS.get_name() != "Web" and not OS.has_feature("web"): return
+	if web_direct_wheel_callback != null: return
 	web_direct_wheel_callback = JavaScriptBridge.create_callback(_on_web_direct_wheel_scroll)
 	var window := JavaScriptBridge.get_interface("window")
-	if window == null:
-		return
+	if window == null: return
 	window.__idleEliteDirectWheelScroll = web_direct_wheel_callback
 	JavaScriptBridge.eval("""
 		(function() {
@@ -630,11 +629,9 @@ func _route_web_wheel(delta_y: float, delta_mode: int, point: Vector2) -> void:
 # On a skill page the wheel is still not for the list when a panel is open over
 # it, or when the pointer is over Chat or High Scores docked beside the pages.
 func _web_wheel_belongs_elsewhere(point: Vector2) -> bool:
-	if host._input_routing_shell()._any_modal_overlay_visible():
-		return true
+	if host._input_routing_shell()._any_modal_overlay_visible(): return true
 	var desktop = host.desktop_layout
-	if not desktop.enabled():
-		return false
+	if not desktop.enabled(): return false
 	return is_instance_valid(desktop.selector_root) or (not desktop.social_tab.is_empty() and point.x >= desktop.gameplay_width())
 
 
@@ -649,14 +646,12 @@ func _web_wheel_list_under_pointer() -> MobileScrollContainer:
 
 
 func _forward_web_wheel(pixels: float, point: Vector2) -> void:
-	if is_zero_approx(pixels):
-		return
+	if is_zero_approx(pixels): return
 	if signf(pixels) != signf(web_wheel_forward_remainder):
 		web_wheel_forward_remainder = 0.0
 	web_wheel_forward_remainder += pixels
 	var notches := mini(int(absf(web_wheel_forward_remainder) / WEB_WHEEL_NOTCH_PIXELS), 6)
-	if notches <= 0:
-		return
+	if notches <= 0: return
 	web_wheel_forward_remainder = fmod(web_wheel_forward_remainder, WEB_WHEEL_NOTCH_PIXELS)
 	var viewport: Viewport = host.get_viewport()
 	for notch in range(notches):
@@ -670,8 +665,7 @@ func _forward_web_wheel(pixels: float, point: Vector2) -> void:
 
 
 func _run_web_fishing_perf_probe_setup() -> void:
-	if web_fishing_perf_probe_setup_started:
-		return
+	if web_fishing_perf_probe_setup_started: return
 	web_fishing_perf_probe_setup_started = true
 	_focus_web_canvas_for_input()
 	JavaScriptBridge.eval("window.__idleEliteFishingPerf = {ready:false, setupStarted:true};", false)
@@ -679,9 +673,7 @@ func _run_web_fishing_perf_probe_setup() -> void:
 	host._test_state_runtime()._god_mode_unlock_onboarding_state()
 	host._test_state_runtime()._god_mode_max_skills_state()
 	host._test_state_runtime()._god_mode_unlock_actions_state()
-	host.running_skill_id = ""
-	host.running_action_id = ""
-	host.action_progress = 0.0
+	host._action_runtime().clear_running_action()
 	host.current_screen = "skill"
 	host.selected_skill_id = "fishing"
 	host._passive_modules_runtime().sync_passive_module_unlocks(host._unix_now())
@@ -691,8 +683,7 @@ func _run_web_fishing_perf_probe_setup() -> void:
 	host._skill_detail_surface()._detail_lazy_mount_initial_window_sync(true, 999)
 	host._skill_detail_surface()._sync_detail_actions_scroll_limit()
 	for _frame in range(180):
-		if host._skill_detail_surface().detail_card_texture_prewarm_idle():
-			break
+		if host._skill_detail_surface().detail_card_texture_prewarm_idle(): break
 		await host.get_tree().process_frame
 	for _frame in range(45):
 		await host.get_tree().process_frame
@@ -709,12 +700,10 @@ func _run_web_fishing_perf_probe_setup() -> void:
 func _publish_web_fishing_perf_probe_state(force := false) -> void:
 	if not host.web_fishing_perf_probe_enabled or (OS.get_name() != "Web" and not OS.has_feature("web")):
 		return
-	if not force and not web_fishing_perf_probe_ready:
-		return
+	if not force and not web_fishing_perf_probe_ready: return
 	if not force:
 		var now_msec := Time.get_ticks_msec()
-		if now_msec - web_fishing_perf_probe_last_publish_msec < 80:
-			return
+		if now_msec - web_fishing_perf_probe_last_publish_msec < 80: return
 	var scroll_y := -1
 	var max_scroll := -1
 	var drag_active := false
@@ -770,6 +759,28 @@ func _publish_web_fishing_perf_probe_state(force := false) -> void:
 	web_fishing_perf_probe_last_publish_msec = Time.get_ticks_msec()
 
 
+func _add_fishing_landing_textures(paths: Array, action_id: String) -> void:
+	var warmup = host._boot_warmup_runtime()
+	warmup._add_boot_warmup_texture_path(paths, FishCircle.FISH_CURRENCY_ICON_TEXTURE)
+	warmup._add_boot_warmup_texture_path(paths, FishCircle.DEFAULT_TOOL_ICON_PATH)
+	var areas: Array = host.fishing_runtime.area_definitions
+	var target := FishingState.area_id_for_action(host, action_id)
+	for i in areas.size():
+		if areas[i].get("id", "") != target: continue
+		for index in [i, i - 1, i - 2]:
+			if index < 0: continue
+			var area := areas[index] as Dictionary
+			var id := str(area.get("id", ""))
+			warmup._add_boot_warmup_texture_path(paths, str(area.get("bg", "")))
+			for method_id in area.get("methods", []):
+				var method: Dictionary = host._action_data("fishing", str(method_id))
+				var tool: String = host.fishing_runtime.tool_id_for_action(str(method_id))
+				warmup._add_boot_warmup_texture_path(paths, _fishing_small_tool_icon_path(tool))
+			for location in host.fishing_runtime.locations_for_area(id, FishingState.FISHING_LOCATION_DEFS):
+				warmup._add_boot_warmup_texture_path(paths, _fishing_location_thumbnail_path(id, str(location.get("id", ""))))
+		break
+
+
 func _add_fishing_detail_visual_texture_paths(paths: Array) -> void:
 	var boot_warmup = host._boot_warmup_runtime()
 	boot_warmup._add_boot_warmup_texture_path(paths, FishCircle.FISH_CURRENCY_ICON_TEXTURE)
@@ -793,8 +804,7 @@ func _add_fishing_detail_visual_texture_paths(paths: Array) -> void:
 
 
 func _process_fishing_scroll_perf_probe(delta: float, scroll_active: bool) -> void:
-	if not OS.is_debug_build() and not host.web_fishing_perf_probe_enabled:
-		return
+	if not OS.is_debug_build() and not host.web_fishing_perf_probe_enabled: return
 	if host.current_screen != "skill" or not host._fishing_rework_active_for_skill(host.selected_skill_id):
 		if fishing_scroll_perf_active:
 			_finish_fishing_scroll_perf_probe("left_page")
@@ -838,11 +848,9 @@ func _sync_fishing_detail_visible_viewport_cards(max_mounts: int = -1) -> int:
 	var previous_mount_context: String = host._skill_detail_surface().detail_lazy_mount_trace_context
 	host._skill_detail_surface().detail_lazy_mount_trace_context = "visible_viewport_fill"
 	for raw_lazy_entry in host._skill_detail_surface().detail_lazy_plan:
-		if max_mounts >= 0 and mounted_count >= max_mounts:
-			break
+		if max_mounts >= 0 and mounted_count >= max_mounts: break
 		var lazy_entry := raw_lazy_entry as Dictionary
-		if bool(lazy_entry.get("mounted", false)):
-			continue
+		if bool(lazy_entry.get("mounted", false)): continue
 		if not host._skill_detail_surface()._detail_lazy_entry_in_visible_viewport(lazy_entry):
 			continue
 		if host._skill_detail_surface()._detail_lazy_mount_item(lazy_entry, host.selected_skill_id, content_width, actions_width, false):
@@ -917,8 +925,7 @@ func _fishing_detail_scroll_is_actively_moving() -> bool:
 	if host.current_screen != "skill" or not host._fishing_rework_active_for_skill(host.selected_skill_id):
 		return false
 	var scroll := host._app_lifecycle_runtime().valid_control_ref(host._skill_detail_surface().detail_actions_scroll) as MobileScrollContainer
-	if scroll == null:
-		return false
+	if scroll == null: return false
 	return (
 		fishing_detail_primary_pointer_down
 		or scroll.drag_tracking
@@ -929,10 +936,8 @@ func _fishing_detail_scroll_is_actively_moving() -> bool:
 
 
 func _fishing_detail_scroll_frame_can_skip_ui_update() -> bool:
-	if host.current_screen != "skill" or host.selected_skill_id != "fishing":
-		return false
-	if not host._skill_detail_surface().detail_scroll_visual_work_this_frame:
-		return false
+	if host.current_screen != "skill" or host.selected_skill_id != "fishing": return false
+	if not host._skill_detail_surface().detail_scroll_visual_work_this_frame: return false
 	if host.running_skill_id == host.selected_skill_id and not host.running_action_id.is_empty():
 		return false
 	var temporary_events = host._temporary_event_runtime()
@@ -944,8 +949,7 @@ func _fishing_detail_scroll_frame_can_skip_ui_update() -> bool:
 		return false
 	if host._activity_unlock_runtime().has_pending_readiness_for_skill(host.selected_skill_id) or host._activity_unlock_ceremony_surface().ceremony_count > 0:
 		return false
-	if host._performance_runtime()._skill_detail_has_fishing_camera_returning():
-		return false
+	if host._performance_runtime()._skill_detail_has_fishing_camera_returning(): return false
 	return true
 
 
@@ -956,16 +960,13 @@ func _fishing_detail_should_defer_action_process_for_scroll() -> bool:
 	if host.running_skill_id != "fishing" and host._temporary_event_runtime().event_running_skill_id != "fishing":
 		return false
 	var scroll := host._app_lifecycle_runtime().valid_control_ref(host._skill_detail_surface().detail_actions_scroll) as MobileScrollContainer
-	if scroll == null:
-		return false
+	if scroll == null: return false
 	return fishing_detail_primary_pointer_down or fishing_scroll_mode_active or scroll.drag_tracking or scroll.drag_scrolling
 
 
 func _fishing_detail_can_defer_scroll_bounds_work(detail_lazy_mounted_count: int) -> bool:
-	if host.current_screen != "skill" or host.selected_skill_id != "fishing":
-		return false
-	if not host._skill_detail_surface().detail_scroll_visual_work_this_frame:
-		return false
+	if host.current_screen != "skill" or host.selected_skill_id != "fishing": return false
+	if not host._skill_detail_surface().detail_scroll_visual_work_this_frame: return false
 	if detail_lazy_mounted_count > 0 or host._skill_detail_surface().detail_lazy_mounted_this_frame:
 		return false
 	if host._skill_detail_surface().detail_actions_scroll == null or not is_instance_valid(host._skill_detail_surface().detail_actions_scroll):
@@ -982,24 +983,19 @@ func _fishing_detail_can_defer_scroll_bounds_work(detail_lazy_mounted_count: int
 
 
 func _fishing_detail_can_defer_scroll_tail_work() -> bool:
-	if host.current_screen != "skill" or host.selected_skill_id != "fishing":
-		return false
-	if not host._skill_detail_surface().detail_scroll_visual_work_this_frame:
-		return false
+	if host.current_screen != "skill" or host.selected_skill_id != "fishing": return false
+	if not host._skill_detail_surface().detail_scroll_visual_work_this_frame: return false
 	if host._skill_swipe_activity_surface().skill_swipe_tracking or host._skill_swipe_activity_surface().skill_swipe_animating:
 		return false
-	if host._skill_detail_surface().detail_lazy_plan.is_empty():
-		return false
+	if host._skill_detail_surface().detail_lazy_plan.is_empty(): return false
 	if host._activity_unlock_ceremony_surface().ceremony_count > 0 or host.boot_detail_render_in_progress:
 		return false
-	if host._skill_detail_surface()._detail_jump_arrows_need_processing():
-		return false
+	if host._skill_detail_surface()._detail_jump_arrows_need_processing(): return false
 	return true
 
 
 func _set_fishing_scroll_mode_active(active: bool) -> void:
-	if fishing_scroll_mode_active == active:
-		return
+	if fishing_scroll_mode_active == active: return
 	var was_active: bool = fishing_scroll_mode_active
 	fishing_scroll_mode_active = active
 	_sync_fishing_scroll_mouse_pick_suspension(active)
@@ -1009,20 +1005,17 @@ func _set_fishing_scroll_mode_active(active: bool) -> void:
 
 
 func _maybe_end_fishing_scroll_mode_for_new_press(event: InputEvent) -> void:
-	if not fishing_scroll_mode_active:
-		return
+	if not fishing_scroll_mode_active: return
 	if host.current_screen != "skill" or not host._fishing_rework_active_for_skill(host.selected_skill_id):
 		_set_fishing_scroll_mode_active(false)
 		return
-	if not host._input_routing_shell()._is_primary_press_event(event):
-		return
-	var event_position: Vector2 = host._input_routing_shell()._fishing_detail_event_position(event)
-	if event_position == Vector2.INF:
-		return
+	if not host._input_routing_shell()._is_primary_press_event(event): return
+	var event_position: Vector2 = ModuleUiRuntime.press_event_position(event)
+	if event_position == Vector2.INF: return
 	if host._input_routing_shell()._position_inside_bottom_interactive_ui(event_position) or not host._input_routing_shell()._position_inside_detail_actions_viewport(event_position):
 		return
 	var active_scroll: MobileScrollContainer = host._skill_detail_surface()._active_action_scroll_container()
-	if active_scroll != null and is_instance_valid(active_scroll):
+	if is_instance_valid(active_scroll):
 		active_scroll.prepare_child_tap()
 	_set_fishing_scroll_mode_active(false)
 
@@ -1072,8 +1065,7 @@ func _sync_fishing_detail_render_culling(force := false) -> void:
 		var cull_elapsed_msec: int = Time.get_ticks_msec() - host._skill_detail_surface().detail_lazy_render_cull_last_msec
 		if absf(scroll_y - host._skill_detail_surface().detail_lazy_render_cull_last_scroll) < cull_scroll_step:
 			return
-		if cull_min_msec > 0 and cull_elapsed_msec < cull_min_msec:
-			return
+		if cull_min_msec > 0 and cull_elapsed_msec < cull_min_msec: return
 	host._skill_detail_surface().detail_lazy_render_cull_last_scroll = scroll_y
 	host._skill_detail_surface().detail_lazy_render_cull_last_msec = Time.get_ticks_msec()
 	var viewport_height: float = host._skill_detail_surface()._detail_lazy_viewport_height()
@@ -1088,17 +1080,13 @@ func _sync_fishing_detail_render_culling(force := false) -> void:
 	var visible_culled_count := 0
 	for raw_lazy_entry in host._skill_detail_surface().detail_lazy_plan:
 		var lazy_entry := raw_lazy_entry as Dictionary
-		if not bool(lazy_entry.get("mounted", false)):
-			continue
+		if not bool(lazy_entry.get("mounted", false)): continue
 		var kind := str(lazy_entry.get("kind", ""))
-		if kind not in ["action", "passive", "fishing_area", "fishing_offer"]:
-			continue
+		if kind not in ["action", "passive", "fishing_area", "fishing_offer"]: continue
 		var stack_host: Control = host._app_lifecycle_runtime().valid_control_ref(lazy_entry.get("stack_host"))
-		if stack_host == null:
-			continue
+		if stack_host == null: continue
 		var content_root: Control = host._skill_detail_surface()._detail_lazy_primary_child_control(stack_host)
-		if content_root == null or content_root == stack_host:
-			continue
+		if content_root == null or content_root == stack_host: continue
 		var entry_top: float = float(lazy_entry.get("y", 0.0)) + host._skill_detail_surface()._detail_actions_top_spacer_height()
 		var entry_height := maxf(float(lazy_entry.get("height", 0.0)), stack_host.custom_minimum_size.y)
 		var entry_bottom: float = entry_top + entry_height
@@ -1124,15 +1112,13 @@ func _restore_fishing_detail_render_culling() -> void:
 	if host._skill_detail_surface().detail_lazy_plan.is_empty():
 		_reset_fishing_detail_render_cull_cache()
 		return
-	if host._skill_detail_surface().detail_lazy_render_cull_last_scroll <= -999998.0:
-		return
+	if host._skill_detail_surface().detail_lazy_render_cull_last_scroll <= -999998.0: return
 	host._skill_detail_surface().detail_lazy_render_cull_last_scroll = -999999.0
 	host._skill_detail_surface().detail_lazy_render_cull_last_msec = 0
 	for raw_lazy_entry in host._skill_detail_surface().detail_lazy_plan:
 		var lazy_entry := raw_lazy_entry as Dictionary
 		var stack_host: Control = host._app_lifecycle_runtime().valid_control_ref(lazy_entry.get("stack_host"))
-		if stack_host == null:
-			continue
+		if stack_host == null: continue
 		var content_root: Control = host._skill_detail_surface()._detail_lazy_primary_child_control(stack_host)
 		if content_root != null and content_root != stack_host:
 			_set_detail_lazy_render_culled(content_root, false)
@@ -1140,8 +1126,7 @@ func _restore_fishing_detail_render_culling() -> void:
 
 
 func _set_detail_lazy_render_culled(content_root: Control, culled: bool) -> void:
-	if content_root == null or not is_instance_valid(content_root):
-		return
+	if not is_instance_valid(content_root): return
 	if culled:
 		if not bool(content_root.get_meta("detail_lazy_render_culled", false)):
 			content_root.set_meta("detail_lazy_render_culled", true)
@@ -1201,9 +1186,11 @@ func _render_fishing_tool_popup_menu() -> void:
 		var method := _fishing_method_card_for_action("fishing", str(fishing_tool_wallet_action_ids[0]))
 		var rates: Control = method.get("rate_panel")
 		if is_instance_valid(rates):
+			# A tap can arrive before the first stat refresh after a fling.
+			_update_fishing_method_rate_labels(method, method.action, bool(rates.get_meta("rate_unlocked", false)))
 			var rates_rect := rates.get_global_rect()
 			if Rect2(popup.position, panel_size).intersects(rates_rect.grow(12.0)):
-				popup.position.y = clampf(maxf(popup.position.y, rates_rect.end.y + 12.0), 24.0, maxf(24.0, safe_bottom - panel_size.y))
+				popup.position.y = clampf(minf(anchor_rect.get_center().y - padding, maxf(popup.position.y, rates_rect.end.y + padding)), 24.0, maxf(24.0, safe_bottom - panel_size.y))
 	popup.pivot_offset = (anchor_rect.get_center() - popup.position).clamp(Vector2.ZERO, panel_size)
 	popup.set_meta("wallet_base_rect", Rect2(popup.position, popup.size))
 	popup.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1229,11 +1216,8 @@ func _render_fishing_tool_popup_menu() -> void:
 		button.position = Vector2(index * (icon_size + gap), 0)
 		button.size = Vector2.ONE * icon_size
 		button.focus_mode = Control.FOCUS_NONE
-		var choice_style := StyleBoxFlat.new()
-		choice_style.bg_color = Color("#65cb64") if selected else Color("#fffdf8")
-		choice_style.border_color = host.COLOR_INK
-		choice_style.set_border_width_all(5 if selected else 3)
-		choice_style.set_corner_radius_all(56)
+		var fill := Color("#65cb64") if selected else Color("#fffdf8")
+		var choice_style := UiLayout.panel_style(fill, host.COLOR_INK, 5 if selected else 3, 56)
 		for state in ["normal", "hover", "pressed", "focus"]: button.add_theme_stylebox_override(state, choice_style)
 		grid.add_child(button)
 		var icon: TextureRect = host.visual_texture_cache._image_from_texture(_fishing_small_tool_icon_texture(tool_id), Vector2(92, 92))
@@ -1251,9 +1235,9 @@ func _render_fishing_tool_popup_menu() -> void:
 func _clear_fishing_tool_circle_menu() -> void:
 	fishing_rate_preview_animation_until_msec = Time.get_ticks_msec() + 220
 	fishing_tool_wallet_open = false
-	if fishing_tool_wallet_popup != null and is_instance_valid(fishing_tool_wallet_popup):
+	if is_instance_valid(fishing_tool_wallet_popup):
 		fishing_tool_wallet_popup.queue_free()
-	if fishing_tool_wallet_canvas != null and is_instance_valid(fishing_tool_wallet_canvas):
+	if is_instance_valid(fishing_tool_wallet_canvas):
 		fishing_tool_wallet_canvas.queue_free()
 	fishing_tool_wallet_canvas = null
 	fishing_tool_wallet_popup = null
@@ -1342,10 +1326,9 @@ func _play_fishing_wallet_circle_pop(delay := 0.0) -> void:
 
 func _show_fishing_tool_not_unlocked_feedback(anchor: Control = null) -> void:
 	var target := anchor
-	if target == null or not is_instance_valid(target) or not target.is_inside_tree():
+	if not is_instance_valid(target) or not target.is_inside_tree():
 		target = host._skill_detail_surface().detail_fish_circle
-	if target == null or not is_instance_valid(target) or not target.is_inside_tree():
-		return
+	if not is_instance_valid(target) or not target.is_inside_tree(): return
 	host._audio_director()._play_failure_sfx()
 	var feedback_parent: Control = host
 	if is_instance_valid(fishing_tool_wallet_popup) and fishing_tool_wallet_popup.is_ancestor_of(target):
@@ -1364,25 +1347,19 @@ func _show_fishing_tool_not_unlocked_feedback(anchor: Control = null) -> void:
 	)
 
 
-func _on_fishing_tool_wallet_pressed() -> void:
-	_set_fishing_tool_wallet_open(not fishing_tool_wallet_open)
-
-
 func _set_fish_circle_for_skill_bound(circle_id: int, skill_id: String, instant := false) -> void:
 	var circle := instance_from_id(circle_id) as FishCircle
 	_set_fish_circle_for_skill(circle, skill_id, instant)
 
 
 func _set_fish_circle_for_skill(circle: FishCircle, skill_id: String, instant := false) -> void:
-	if circle == null or not is_instance_valid(circle):
-		return
-	if not circle.is_inside_tree():
-		return
+	if not is_instance_valid(circle): return
+	if not circle.is_inside_tree(): return
 	circle.set_tool_icon_texture_resolver(Callable(self, "_fishing_tool_icon_texture"))
 	circle.set_theme_color(ThemeStyles.skill_theme_color(skill_id, host.COLOR_BLUE))
-	circle.set_fish_count(host.fishing_runtime.fish_currency, GameFormatting.compact_inventory_number(host.fishing_runtime.fish_currency), instant)
+	circle.set_fish_count(host.fishing_runtime.fish_currency, GameFormatting.fish_balance(host.fishing_runtime.fish_currency), instant)
 	circle.set_tool_text("")
-	circle.set_tool_icon("res://assets/content/icons/resources/fish-currency-icon.png")
+	circle.set_tool_icon(FishCircle.FISH_CURRENCY_ICON_TEXTURE)
 
 
 func _attach_fishing_fish_circle_button(circle: Control) -> void:
@@ -1391,8 +1368,7 @@ func _attach_fishing_fish_circle_button(circle: Control) -> void:
 		circle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func _connect_fishing_button(button: BaseButton, action: Callable) -> void:
-	if button.has_meta("native_fishing_button"):
-		return
+	if button.has_meta("native_fishing_button"): return
 	button.set_meta("native_fishing_button", true)
 	button.mouse_filter = Control.MOUSE_FILTER_STOP
 	button.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
@@ -1416,7 +1392,7 @@ func _refresh_fish_circle_currency_only() -> void:
 	if host._skill_detail_surface().detail_fish_circle == null or not is_instance_valid(host._skill_detail_surface().detail_fish_circle) or not host._skill_detail_surface().detail_fish_circle.is_inside_tree():
 		return
 	host._skill_detail_surface().detail_fish_circle.set_theme_color(ThemeStyles.skill_theme_color(host.selected_skill_id, host.COLOR_BLUE))
-	host._skill_detail_surface().detail_fish_circle.set_fish_count(host.fishing_runtime.fish_currency, GameFormatting.compact_inventory_number(host.fishing_runtime.fish_currency), true)
+	host._skill_detail_surface().detail_fish_circle.set_fish_count(host.fishing_runtime.fish_currency, GameFormatting.fish_balance(host.fishing_runtime.fish_currency), true)
 
 
 func _fishing_tool_wallet_popup_style(_panel_size: Vector2) -> StyleBoxFlat:
@@ -1431,39 +1407,17 @@ func _fishing_tool_wallet_popup_style(_panel_size: Vector2) -> StyleBoxFlat:
 	return style
 
 
-func _fishing_tool_circle_button_style(equipped: bool, unlocked: bool, pressed = false) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#b8e8df") if equipped else (Color("#fffdf8") if unlocked else Color("#e1dfd7"))
-	if pressed:
-		style.bg_color = style.bg_color.darkened(0.08)
-	style.border_color = host.COLOR_INK if equipped else Color("#777d74")
-	style.set_border_width_all(5 if equipped else 3)
-	style.set_corner_radius_all(16)
-	return style
-
-
-func _fishing_rod_offer_available() -> bool:
-	return not host.fishing_runtime.rod_collected and SkillState.host_skill_level(host, "fishing") >= FishingState.FISHING_ROD_OFFER_UNLOCK_LEVEL
-
-
-func _fishing_net_offer_available() -> bool:
-	return not host.fishing_runtime.net_collected and SkillState.host_skill_level(host, "fishing") >= FishingState.FISHING_NET_OFFER_UNLOCK_LEVEL
-
-
-func _fishing_reinforced_rod_offer_available() -> bool:
-	return host.fishing_runtime.rod_collected and not host.fishing_runtime.reinforced_rod_collected and SkillState.host_skill_level(host, "fishing") >= FishingState.FISHING_REINFORCED_ROD_UNLOCK_LEVEL
-
-
-func _fishing_star_rod_offer_available() -> bool:
-	return host.fishing_runtime.reinforced_rod_collected and not host.fishing_runtime.star_rod_collected and SkillState.host_skill_level(host, "fishing") >= FishingState.FISHING_STAR_ROD_UNLOCK_LEVEL
-
-
-func _fishing_boat_offer_available() -> bool:
-	return not host.fishing_runtime.boat_built and SkillState.host_skill_level(host, "fishing") >= FishingState.FISHING_BOAT_OFFER_UNLOCK_LEVEL
-
-
-func _fishing_mirror_offer_available() -> bool:
-	return not host.fishing_runtime.mirror_collected and SkillState.host_skill_level(host, "fishing") >= FishingState.FISHING_MIRROR_OFFER_UNLOCK_LEVEL
+func _fishing_offer_available(offer_id: String) -> bool:
+	if SkillState.host_skill_level(host, "fishing") < _fishing_offer_unlock_level(offer_id): return false
+	var fishing = host.fishing_runtime
+	match offer_id:
+		"net": return not fishing.net_collected
+		"rod": return not fishing.rod_collected
+		"reinforced_rod": return fishing.rod_collected and not fishing.reinforced_rod_collected
+		"boat": return not fishing.boat_built
+		"star_rod": return fishing.reinforced_rod_collected and not fishing.star_rod_collected
+		"mirror": return not fishing.mirror_collected
+	return false
 
 
 func method_should_show(skill_id: String, action_id: String) -> bool:
@@ -1475,13 +1429,11 @@ func render_area_modules(skill_id: String) -> Array:
 
 
 func render_area_module_for_action(skill_id: String, action_id: String) -> Dictionary:
-	if action_id.is_empty():
-		return {}
+	if action_id.is_empty(): return {}
 	for raw_area in render_area_modules(skill_id):
 		var area_def := raw_area as Dictionary
 		for raw_method_id in area_module_method_ids(skill_id, area_def):
-			if str(raw_method_id) == action_id:
-				return area_def
+			if str(raw_method_id) == action_id: return area_def
 	return {}
 
 
@@ -1489,14 +1441,14 @@ func render_module_unlock(area_def: Dictionary) -> int:
 	return host.fishing_runtime.render_module_unlock(host, area_def, FishingState.FISHING_LOCATION_DEFS, FishingState.FISHING_TOOL_LOCATION_ACTIONS)
 
 
-func area_module_method_ids(skill_id: String, area_def: Dictionary) -> Array:
+# Callers consume a fresh render_area_modules snapshot. Its locations
+# and methods have already passed the equipment and unlock checks.
+func area_module_method_ids(_skill_id: String, area_def: Dictionary) -> Array:
 	var method_ids: Array = []
 	var area_id := str(area_def.get("id", ""))
 	if host.fishing_runtime.area_uses_location_tiles(area_def, FishingState.FISHING_LOCATION_DEFS):
 		for raw_location in host.fishing_runtime.locations_for_area_module(area_def, FishingState.FISHING_LOCATION_DEFS):
 			var location := raw_location as Dictionary
-			if not host.fishing_runtime.location_should_show(host, area_id, location, FishingState.FISHING_LOCATION_DEFS, FishingState.FISHING_TOOL_LOCATION_ACTIONS):
-				continue
 			var action: Dictionary = host.fishing_runtime.location_display_action(host, area_id, location, FishingState.FISHING_LOCATION_DEFS, FishingState.FISHING_TOOL_LOCATION_ACTIONS)
 			var action_id := str(action.get("id", ""))
 			if not action_id.is_empty():
@@ -1504,8 +1456,7 @@ func area_module_method_ids(skill_id: String, area_def: Dictionary) -> Array:
 		return method_ids
 	for raw_method_id in area_def.get("methods", []):
 		var action_id := str(raw_method_id)
-		if method_should_show(skill_id, action_id):
-			method_ids.append(action_id)
+		method_ids.append(action_id)
 	return method_ids
 
 
@@ -1532,6 +1483,12 @@ func _fishing_detail_render_signature_state_key() -> int:
 		# rebuilt the whole list on every Softwood gained.
 		host.material_runtime.amount("softwood") >= float(FishingState.purchase_cost("boat")),
 		unlock_runtime.manual_activity_unlocks,
+		unlock_runtime.manual_unlock_revision,
+		unlock_runtime._manual_activity_unlocks_are_trusted(),
+		host._project_runtime()._completed_projects_signature(),
+		host.material_runtime.wisdom_by_skill,
+		host._fighting_runtime().completed_bosses,
+		host._production_runtime().state.get("wheel_clearance", 0),
 		unlock_runtime.pending_activity_unlock_ceremony,
 		event_runtime.temporary_event_active,
 		onboarding_runtime.tutorial_active,
@@ -1546,12 +1503,12 @@ func _fishing_detail_render_signature() -> Array:
 		return fishing_detail_render_signature_cache.duplicate()
 	var signature: Array = [
 		"tool:%s" % host.fishing_runtime.equipped_tool_id,
-		"net-offer:%s:%s" % [str(host.fishing_runtime.net_collected), str(_fishing_net_offer_available())],
-		"rod-offer:%s:%s" % [str(host.fishing_runtime.rod_collected), str(_fishing_rod_offer_available())],
-		"reinforced-rod-offer:%s:%s" % [str(host.fishing_runtime.reinforced_rod_collected), str(_fishing_reinforced_rod_offer_available())],
-		"star-rod-offer:%s:%s" % [str(host.fishing_runtime.star_rod_collected), str(_fishing_star_rod_offer_available())],
-		"boat-offer:%s:%s:%s:%s" % [str(host.fishing_runtime.boat_built), str(_fishing_boat_offer_available()), str(SkillState.host_skill_level(host, "build")), str(host.material_runtime.amount("softwood") >= float(FishingState.purchase_cost("boat")))],
-		"mirror-offer:%s:%s" % [str(host.fishing_runtime.mirror_collected), str(_fishing_mirror_offer_available())],
+		"net-offer:%s:%s" % [str(host.fishing_runtime.net_collected), str(_fishing_offer_available("net"))],
+		"rod-offer:%s:%s" % [str(host.fishing_runtime.rod_collected), str(_fishing_offer_available("rod"))],
+		"reinforced-rod-offer:%s:%s" % [str(host.fishing_runtime.reinforced_rod_collected), str(_fishing_offer_available("reinforced_rod"))],
+		"star-rod-offer:%s:%s" % [str(host.fishing_runtime.star_rod_collected), str(_fishing_offer_available("star_rod"))],
+		"boat-offer:%s:%s:%s:%s" % [str(host.fishing_runtime.boat_built), str(_fishing_offer_available("boat")), str(SkillState.host_skill_level(host, "build")), str(host.material_runtime.amount("softwood") >= float(FishingState.purchase_cost("boat")))],
+		"mirror-offer:%s:%s" % [str(host.fishing_runtime.mirror_collected), str(_fishing_offer_available("mirror"))],
 	]
 	for action in host._activity_unlock_runtime()._visible_actions_for_skill("fishing"):
 		if host._passive_modules_runtime().is_passive_action(action as Dictionary):
@@ -1570,14 +1527,12 @@ func _fishing_detail_render_signature() -> Array:
 				signature.append("area-module:%s:%s" % [area_id, int(area_def.get("module_index", 0))])
 			for raw_location in host.fishing_runtime.locations_for_area_module(area_def, FishingState.FISHING_LOCATION_DEFS):
 				var location := raw_location as Dictionary
-				if host.fishing_runtime.location_should_show(host, area_id, location, FishingState.FISHING_LOCATION_DEFS, FishingState.FISHING_TOOL_LOCATION_ACTIONS):
-					signature.append("location-tile:%s:%s" % [area_id, str(location.get("id", ""))])
+				signature.append("location-tile:%s:%s" % [area_id, str(location.get("id", ""))])
 			continue
 		if int(area_def.get("module_index", -1)) >= 0:
 			signature.append("area-module:%s:%s" % [str(area_def.get("id", "")), int(area_def.get("module_index", 0))])
 		for method_id in area_def.get("methods", []):
-			if method_should_show("fishing", str(method_id)):
-				signature.append(str(method_id))
+			signature.append(str(method_id))
 	while inserted_index < inserted_actions.size():
 		signature.append(str((inserted_actions[inserted_index] as Dictionary).get("id", "")))
 		inserted_index += 1
@@ -1593,35 +1548,16 @@ func _build_fishing_detail_lazy_plan(skill_id: String) -> Array:
 	var y = 0.0
 	for action in host._activity_unlock_runtime()._visible_actions_for_skill(skill_id):
 		var action_data = action as Dictionary
-		if not host._passive_modules_runtime().is_passive_action(action_data):
-			continue
+		if not host._passive_modules_runtime().is_passive_action(action_data): continue
 		var action_id = str(action_data.get("id", ""))
-		if action_id.is_empty():
-			continue
-		var passive_height = float(host.PASSIVE_MODULE_CARD_HEIGHT)
-		var passive_module_key = ModuleUiRuntime.action_for_record(skill_id, action_data, host.FISHING_ACTION_ID_ALIASES)
-		if host._skill_detail_surface()._module_ui_is_collapsed(passive_module_key):
-			passive_height = host._skill_detail_surface()._module_collapsed_squeeze_height()
-		var passive_entry = {
-			"kind": "passive",
-			"entry": {"action": action_data},
-			"track_id": action_id,
-			"y": y,
-			"height": passive_height,
-			"mounted": false,
-			"stack_host": null,
-			"placeholder": null,
-			"direct_stack_child": false
-		}
-		plan.append(passive_entry)
-		y += float(passive_entry["height"]) + host._skill_detail_surface().DETAIL_LAZY_STACK_SEPARATION
+		if action_id.is_empty(): continue
+		var passive_height := float(host.PASSIVE_MODULE_CARD_HEIGHT)
+		plan.append(SkillDetailSurface.planned_row({
+			"kind": "passive", "entry": {"action": action_data}, "track_id": action_id
+		}, y, passive_height))
+		y += passive_height + SkillDetailSurface.DETAIL_LAZY_STACK_SEPARATION
 
-	var net_offer_rendered = false
-	var rod_offer_rendered = false
-	var reinforced_rod_offer_rendered = false
-	var star_rod_offer_rendered = false
-	var boat_offer_rendered = false
-	var mirror_offer_rendered = false
+	var offers := OFFER_LEVELS.keys().filter(_fishing_offer_available)
 	var inserted_actions = host.fishing_runtime.standalone_and_event_actions_for_render(host, skill_id)
 	var inserted_index = 0
 	for area_def in render_area_modules(skill_id):
@@ -1629,58 +1565,19 @@ func _build_fishing_detail_lazy_plan(skill_id: String) -> Array:
 		while inserted_index < inserted_actions.size() and host.activity_data_catalog.activity_action_display_sort_level(inserted_actions[inserted_index] as Dictionary) <= unlock_level:
 			y = _append_fishing_action_lazy_entry(plan, y, inserted_actions[inserted_index] as Dictionary)
 			inserted_index += 1
-		if _fishing_net_offer_available() and not net_offer_rendered and unlock_level > FishingState.FISHING_NET_OFFER_UNLOCK_LEVEL:
-			y = _append_fishing_offer_lazy_entry(plan, y, "net")
-			net_offer_rendered = true
-		if _fishing_rod_offer_available() and not rod_offer_rendered and unlock_level > FishingState.FISHING_ROD_OFFER_UNLOCK_LEVEL:
-			y = _append_fishing_offer_lazy_entry(plan, y, "rod")
-			rod_offer_rendered = true
-		if _fishing_reinforced_rod_offer_available() and not reinforced_rod_offer_rendered and unlock_level > FishingState.FISHING_REINFORCED_ROD_UNLOCK_LEVEL:
-			y = _append_fishing_offer_lazy_entry(plan, y, "reinforced_rod")
-			reinforced_rod_offer_rendered = true
-		if _fishing_boat_offer_available() and not boat_offer_rendered and unlock_level > FishingState.FISHING_BOAT_OFFER_UNLOCK_LEVEL:
-			y = _append_fishing_offer_lazy_entry(plan, y, "boat")
-			boat_offer_rendered = true
-		if _fishing_star_rod_offer_available() and not star_rod_offer_rendered and unlock_level > FishingState.FISHING_STAR_ROD_UNLOCK_LEVEL:
-			y = _append_fishing_offer_lazy_entry(plan, y, "star_rod")
-			star_rod_offer_rendered = true
-		if _fishing_mirror_offer_available() and not mirror_offer_rendered and unlock_level > FishingState.FISHING_MIRROR_OFFER_UNLOCK_LEVEL:
-			y = _append_fishing_offer_lazy_entry(plan, y, "mirror")
-			mirror_offer_rendered = true
+		while not offers.is_empty() and unlock_level > _fishing_offer_unlock_level(offers.front()):
+			y = _append_fishing_offer_lazy_entry(plan, y, offers.pop_front())
 		var area_key = host.fishing_runtime.area_module_key(skill_id, area_def)
-		var area_height = FISHING_AREA_CARD_HEIGHT
-		var area_module_key = ModuleUiRuntime.fishing_area(host.fishing_runtime.area_module_key(skill_id, area_def))
-		if host._skill_detail_surface()._module_ui_is_collapsed(area_module_key):
-			area_height = host._skill_detail_surface()._module_collapsed_squeeze_height()
-		var area_entry = {
-			"kind": "fishing_area",
-			"area_def": area_def,
-			"track_id": area_key,
-			"method_ids": area_module_method_ids(skill_id, area_def),
-			"y": y,
-			"height": area_height,
-			"mounted": false,
-			"stack_host": null,
-			"placeholder": null,
-			"direct_stack_child": false
-		}
-		plan.append(area_entry)
-		y += float(area_entry["height"]) + host._skill_detail_surface().DETAIL_LAZY_STACK_SEPARATION
+		plan.append(SkillDetailSurface.planned_row({
+			"kind": "fishing_area", "area_def": area_def, "track_id": area_key,
+			"method_ids": area_module_method_ids(skill_id, area_def)
+		}, y, FISHING_AREA_CARD_HEIGHT))
+		y += FISHING_AREA_CARD_HEIGHT + SkillDetailSurface.DETAIL_LAZY_STACK_SEPARATION
 	while inserted_index < inserted_actions.size():
 		y = _append_fishing_action_lazy_entry(plan, y, inserted_actions[inserted_index] as Dictionary)
 		inserted_index += 1
-	if _fishing_net_offer_available() and not net_offer_rendered:
-		y = _append_fishing_offer_lazy_entry(plan, y, "net")
-	if _fishing_rod_offer_available() and not rod_offer_rendered:
-		y = _append_fishing_offer_lazy_entry(plan, y, "rod")
-	if _fishing_reinforced_rod_offer_available() and not reinforced_rod_offer_rendered:
-		y = _append_fishing_offer_lazy_entry(plan, y, "reinforced_rod")
-	if _fishing_boat_offer_available() and not boat_offer_rendered:
-		y = _append_fishing_offer_lazy_entry(plan, y, "boat")
-	if _fishing_star_rod_offer_available() and not star_rod_offer_rendered:
-		y = _append_fishing_offer_lazy_entry(plan, y, "star_rod")
-	if _fishing_mirror_offer_available() and not mirror_offer_rendered:
-		y = _append_fishing_offer_lazy_entry(plan, y, "mirror")
+	for offer_id in offers:
+		y = _append_fishing_offer_lazy_entry(plan, y, offer_id)
 	plan = host.module_ui_runtime.sort_fishing_lazy_plan(
 		plan,
 		skill_id,
@@ -1693,18 +1590,11 @@ func _build_fishing_detail_lazy_plan(skill_id: String) -> Array:
 		if not plan.is_empty():
 			var last_entry := plan[-1] as Dictionary
 			notice_y = float(last_entry.get("y", 0.0)) + float(last_entry.get("height", 0.0)) + host._skill_detail_surface().DETAIL_LAZY_STACK_SEPARATION
-		plan.append({
-			"kind": "beta_notice",
-			"entry": {"kind": "beta_notice"},
-			"track_id": "beta_notice",
-			"y": notice_y,
-			"height": host._skill_detail_surface().BETA_NOTICE_HEIGHT,
-			"mounted": false,
-			"stack_host": null,
-			"placeholder": null,
-			"direct_stack_child": false
-		})
-	return host._project_runtime().decorate_plan(plan, skill_id, SkillDetailSurface.DETAIL_LAZY_STACK_SEPARATION)
+		plan.append(SkillDetailSurface.planned_row({
+			"kind": "beta_notice", "entry": {"kind": "beta_notice"}, "track_id": "beta_notice"
+		}, notice_y, SkillDetailSurface.BETA_NOTICE_HEIGHT))
+	plan = host._project_runtime().decorate_plan(plan, skill_id, SkillDetailSurface.DETAIL_LAZY_STACK_SEPARATION)
+	return host._skill_detail_surface()._insert_fishing_tier_banners(plan)
 
 
 func render_area_modules_into_stack(stack: VBoxContainer, content_width: float) -> void:
@@ -1735,7 +1625,7 @@ func render_area_modules_into_stack_staged(stack: VBoxContainer, content_width: 
 	var detail = host._skill_detail_surface()
 	detail._clear_detail_lazy_cache_bin()
 	detail.detail_rendered_action_ids = _fishing_detail_render_signature()
-	await detail._render_frame_yield()
+	if not await detail._render_frame_yield(): return false
 	if host.selected_skill_id != skill_id or stack == null or not is_instance_valid(stack):
 		return false
 	detail.detail_lazy_plan = _build_fishing_detail_lazy_plan(skill_id)
@@ -1747,94 +1637,6 @@ func render_area_modules_into_stack_staged(stack: VBoxContainer, content_width: 
 	return true
 
 
-func _render_fishing_area_modules_preview(stack: VBoxContainer, content_width: float, state: Dictionary) -> void:
-	var skill_id = "fishing"
-	var net_offer_rendered = false
-	var rod_offer_rendered = false
-	var reinforced_rod_offer_rendered = false
-	var star_rod_offer_rendered = false
-	var boat_offer_rendered = false
-	var mirror_offer_rendered = false
-	for action in host._activity_unlock_runtime()._visible_actions_for_skill(skill_id):
-		if not host._passive_modules_runtime().is_passive_action(action as Dictionary):
-			continue
-		var passive_card = host._passive_firepit_surface()._build_passive_module_card(skill_id, action as Dictionary, content_width, false)
-		host._activity_unlock_ceremony_surface().sync_locked_preview_presence(passive_card["card"] as Dictionary, skill_id, action as Dictionary)
-		stack.add_child(passive_card["root"] as Control)
-		(state["host.action_cards"] as Array).append(passive_card["card"])
-
-	var inserted_actions = host.fishing_runtime.standalone_and_event_actions_for_render(host, skill_id)
-	var inserted_index = 0
-	for area_def in render_area_modules(skill_id):
-		var unlock_level = render_module_unlock(area_def)
-		while inserted_index < inserted_actions.size() and host.activity_data_catalog.activity_action_display_sort_level(inserted_actions[inserted_index] as Dictionary) <= unlock_level:
-			_add_fishing_preview_standalone_action(stack, skill_id, inserted_actions[inserted_index] as Dictionary, content_width, state)
-			inserted_index += 1
-		if _fishing_net_offer_available() and not net_offer_rendered and unlock_level > FishingState.FISHING_NET_OFFER_UNLOCK_LEVEL:
-			var net_offer = _build_fishing_net_offer_module(content_width)
-			_set_preview_controls_mouse_filter(net_offer)
-			stack.add_child(net_offer)
-			net_offer_rendered = true
-		if _fishing_rod_offer_available() and not rod_offer_rendered and unlock_level > FishingState.FISHING_ROD_OFFER_UNLOCK_LEVEL:
-			var rod_offer = _build_fishing_rod_offer_module(content_width)
-			_set_preview_controls_mouse_filter(rod_offer)
-			stack.add_child(rod_offer)
-			rod_offer_rendered = true
-		if _fishing_reinforced_rod_offer_available() and not reinforced_rod_offer_rendered and unlock_level > FishingState.FISHING_REINFORCED_ROD_UNLOCK_LEVEL:
-			var reinforced_offer = _build_fishing_rod_upgrade_offer_module(content_width, "reinforced_rod")
-			_set_preview_controls_mouse_filter(reinforced_offer)
-			stack.add_child(reinforced_offer)
-			reinforced_rod_offer_rendered = true
-		if _fishing_boat_offer_available() and not boat_offer_rendered and unlock_level > FishingState.FISHING_BOAT_OFFER_UNLOCK_LEVEL:
-			var boat_offer = _build_fishing_boat_offer_module(content_width)
-			_set_preview_controls_mouse_filter(boat_offer)
-			stack.add_child(boat_offer)
-			boat_offer_rendered = true
-		if _fishing_mirror_offer_available() and not mirror_offer_rendered and unlock_level > FishingState.FISHING_MIRROR_OFFER_UNLOCK_LEVEL:
-			var mirror_offer = _build_fishing_mirror_offer_module(content_width)
-			_set_preview_controls_mouse_filter(mirror_offer)
-			stack.add_child(mirror_offer)
-			mirror_offer_rendered = true
-		if _fishing_star_rod_offer_available() and not star_rod_offer_rendered and unlock_level > FishingState.FISHING_STAR_ROD_UNLOCK_LEVEL:
-			var star_offer = _build_fishing_rod_upgrade_offer_module(content_width, "star_rod")
-			_set_preview_controls_mouse_filter(star_offer)
-			stack.add_child(star_offer)
-			star_rod_offer_rendered = true
-		var built = _build_fishing_area_module(skill_id, area_def, content_width)
-		_mark_fishing_preview_module_cards(built)
-		var root = built["root"] as Control
-		_set_preview_controls_mouse_filter(root)
-		stack.add_child(root)
-		(state["fishing_built_modules"] as Array).append(built)
-	while inserted_index < inserted_actions.size():
-		_add_fishing_preview_standalone_action(stack, skill_id, inserted_actions[inserted_index] as Dictionary, content_width, state)
-		inserted_index += 1
-	if _fishing_net_offer_available() and not net_offer_rendered:
-		var net_offer = _build_fishing_net_offer_module(content_width)
-		_set_preview_controls_mouse_filter(net_offer)
-		stack.add_child(net_offer)
-	if _fishing_rod_offer_available() and not rod_offer_rendered:
-		var rod_offer = _build_fishing_rod_offer_module(content_width)
-		_set_preview_controls_mouse_filter(rod_offer)
-		stack.add_child(rod_offer)
-	if _fishing_reinforced_rod_offer_available() and not reinforced_rod_offer_rendered:
-		var reinforced_offer = _build_fishing_rod_upgrade_offer_module(content_width, "reinforced_rod")
-		_set_preview_controls_mouse_filter(reinforced_offer)
-		stack.add_child(reinforced_offer)
-	if _fishing_boat_offer_available() and not boat_offer_rendered:
-		var boat_offer = _build_fishing_boat_offer_module(content_width)
-		_set_preview_controls_mouse_filter(boat_offer)
-		stack.add_child(boat_offer)
-	if _fishing_star_rod_offer_available() and not star_rod_offer_rendered:
-		var star_offer = _build_fishing_rod_upgrade_offer_module(content_width, "star_rod")
-		_set_preview_controls_mouse_filter(star_offer)
-		stack.add_child(star_offer)
-	if _fishing_mirror_offer_available() and not mirror_offer_rendered:
-		var mirror_offer = _build_fishing_mirror_offer_module(content_width)
-		_set_preview_controls_mouse_filter(mirror_offer)
-		stack.add_child(mirror_offer)
-
-
 func _build_fishing_location_tile(
 	skill_id: String,
 	area_id: String,
@@ -1844,12 +1646,24 @@ func _build_fishing_location_tile(
 ) -> Dictionary:
 	var location_id = str(location.get("id", ""))
 	var action = host.fishing_runtime.location_display_action(host, area_id, location, FishingState.FISHING_LOCATION_DEFS, FishingState.FISHING_TOOL_LOCATION_ACTIONS)
-	if action.is_empty():
-		return {}
+	if action.is_empty(): return {}
 	var action_id = str(action.get("id", ""))
 	var location_unlocked = host.fishing_runtime.location_is_available(host, area_id, location)
 	var action_unlocked = host._activity_unlock_runtime()._is_action_unlocked(skill_id, action)
 	var unlocked = location_unlocked and action_unlocked
+	return _build_fishing_tile(
+		skill_id, area_key, action_id, action, method_row, unlocked,
+		str(location.get("name", location_id.capitalize())), null, "", area_id, location
+	)
+
+
+func _build_fishing_tile(
+	skill_id: String, area_key: String, action_id: String, action: Dictionary,
+	method_row: HBoxContainer, unlocked: bool, title: String, status: Label,
+	area_bg_path: String, area_id: String = "", location: Dictionary = {}
+) -> Dictionary:
+	var is_location := not location.is_empty()
+	var location_id := str(location.get("id", ""))
 	var unlock_ready_pending = host._activity_unlock_runtime()._action_has_pending_unlock_readiness(action_id)
 
 	var method_column = VBoxContainer.new()
@@ -1871,8 +1685,10 @@ func _build_fishing_location_tile(
 	art_panel.clip_contents = false
 	art_panel.add_theme_stylebox_override("panel", _fishing_location_tile_style(unlocked))
 	art_panel.mouse_filter = Control.MOUSE_FILTER_PASS
+	if not is_location:
+		art_panel.set_meta("fishing_area_method_ready_marker", true)
 	method_column.add_child(art_panel)
-	var method_title := _attach_fishing_method_title(art_panel, str(location.get("name", location_id.capitalize())))
+	var method_title := _attach_fishing_method_title(art_panel, title)
 
 	var tile_motion_root = Control.new()
 	tile_motion_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1894,16 +1710,19 @@ func _build_fishing_location_tile(
 	art_clip.z_index = 1
 	tile_frame_clip.add_child(art_clip)
 
+	var texture = _fishing_location_thumbnail_texture(area_id, location_id) if is_location else (
+		host.visual_texture_cache._texture_or_visual_fallback(str(action.get("background", area_bg_path)))
+	)
 	var location_art: Control
-	if _fishing_ablation_enabled("no_rounded_art"):
+	if is_location and _fishing_ablation_enabled("no_rounded_art"):
 		var flat_location_art = TextureRect.new()
-		flat_location_art.texture = _fishing_location_thumbnail_texture(area_id, location_id)
+		flat_location_art.texture = texture
 		flat_location_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		flat_location_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		location_art = flat_location_art
 	else:
 		var rounded_location_art = RoundedTextureRect.new()
-		rounded_location_art.texture = _fishing_location_thumbnail_texture(area_id, location_id)
+		rounded_location_art.texture = texture
 		rounded_location_art.radius = 28.0
 		rounded_location_art.mask_inset = 6.0
 		rounded_location_art.aspect_mode = 2
@@ -1923,19 +1742,7 @@ func _build_fishing_location_tile(
 	location_border.add_theme_stylebox_override("panel", _fishing_location_tile_style(unlocked))
 	tile_frame_clip.add_child(location_border)
 
-	var medal = TextureRect.new()
-	medal.anchor_left = 0.0
-	medal.anchor_right = 0.0
-	medal.anchor_top = 0.0
-	medal.anchor_bottom = 0.0
-	medal.offset_left = 0
-	medal.offset_right = 95
-	medal.offset_top = 0
-	medal.offset_bottom = 95
-	medal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	medal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	medal.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	medal.z_index = host.ACTION_CARD_FACE_BORDER_Z_INDEX + 1
+	var medal: TextureRect = host.activity_card_feedback.make_action_card_medal()
 	tile_motion_root.add_child(medal)
 
 	var mastery_widgets := _build_fishing_method_mastery_widgets(method_column, art_panel, skill_id)
@@ -1953,7 +1760,6 @@ func _build_fishing_location_tile(
 	method_button.flat = true
 	method_button.disabled = not unlocked
 	method_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	method_button.set_anchors_preset(Control.PRESET_FULL_RECT)
 	method_button.add_theme_stylebox_override("normal", host.empty_style_cache)
 	method_button.add_theme_stylebox_override("hover", host.empty_style_cache)
 	method_button.add_theme_stylebox_override("pressed", host.empty_style_cache)
@@ -1965,17 +1771,20 @@ func _build_fishing_location_tile(
 	method_button.set_meta("action_button_action_id", action_id)
 	method_button.add_to_group("fishing_method_buttons")
 	art_panel.add_child(method_button)
+	# The mastery ring extends past the tile on three sides of this column.
+	# Keep the full ring tappable without moving the tile or its tool selector.
+	method_column.sort_children.connect(func():
+		var hit_rect := Rect2(-art_panel.position, method_column.size).merge(mastery_ring.get_rect())
+		method_button.position = hit_rect.position
+		method_button.size = hit_rect.size
+	)
 
 	var method_card = {
 		"is_fishing_method": true,
-		"is_fishing_location": true,
 		"fishing_area_key": area_key,
 		"skill_id": skill_id,
 		"action": action,
 		"action_id": action_id,
-		"mastery_action_id": host.fishing_runtime.location_mastery_action_id(area_id, location_id, FishingState.FISHING_TOOL_LOCATION_ACTIONS),
-		"area_id": area_id,
-		"location_id": location_id,
 		"art_panel": art_panel,
 		"wiggle_root": tile_motion_root,
 		"art": location_art,
@@ -1995,7 +1804,7 @@ func _build_fishing_location_tile(
 		"method_hit_control": method_column,
 		"method_image_hit_control": art_panel,
 		"lock_root": lock_root,
-		"status": null,
+		"status": status,
 		"medal_destination": Vector2(medal.offset_left, medal.offset_top),
 		"last_mastery_level": -1,
 		"method_active_sway_phase": randf() * TAU,
@@ -2003,19 +1812,24 @@ func _build_fishing_location_tile(
 		"unlock_ceremony_pending": false,
 		"unlock_ready_pending": unlock_ready_pending,
 	}
-	_attach_fishing_method_rates(method_card)
+	if is_location:
+		method_card["is_fishing_location"] = true
+		method_card["area_id"] = area_id
+		method_card["location_id"] = location_id
+		method_card["mastery_action_id"] = host.fishing_runtime.location_mastery_action_id(
+			area_id, location_id, FishingState.FISHING_TOOL_LOCATION_ACTIONS
+		)
+	_attach_fishing_method_rates(method_card, unlocked)
 	method_button.set_meta("fishing_method_card", method_card)
 	return method_card
 
 
 func _fishing_method_title_font() -> Font:
-	if fishing_method_title_font != null:
-		return fishing_method_title_font
+	if fishing_method_title_font != null: return fishing_method_title_font
 	var base_font: Font = host.app_bold_font if host.app_bold_font != null else host.app_font
 	if host.app_font != null:
 		base_font = host.app_font
-	if base_font == null:
-		return ThemeDB.fallback_font
+	if base_font == null: return ThemeDB.fallback_font
 	var compact := FontVariation.new()
 	compact.base_font = base_font
 	compact.variation_opentype = {&"wdth": FISHING_METHOD_TITLE_WIDTH_AXIS, &"wght": FISHING_METHOD_TITLE_WEIGHT_AXIS}
@@ -2043,8 +1857,7 @@ func _attach_fishing_method_title(art_panel: Control, title_text: String) -> Lab
 
 func _fishing_method_title_text(title_text: String) -> String:
 	var words := title_text.strip_edges().split(" ", false)
-	if words.size() <= 1:
-		return title_text
+	if words.size() <= 1: return title_text
 	var split_index := int(ceil(float(words.size()) * 0.5))
 	return "%s\n%s" % [" ".join(words.slice(0, split_index)), " ".join(words.slice(split_index))]
 
@@ -2070,21 +1883,15 @@ func _fishing_active_tool_hit_at_position(area_card: Dictionary, event_position:
 	var art := area_card.get("active_tool_art") as TextureRect
 	if layer == null or art == null or not is_instance_valid(layer) or not is_instance_valid(art):
 		return false
-	if not layer.visible or not layer.is_visible_in_tree():
-		return false
+	if not layer.visible or not layer.is_visible_in_tree(): return false
 	if not art.visible: return false
 	return art.get_global_rect().grow(18.0).has_point(event_position)
 
 
 func _on_fishing_active_tool_pressed(anchor: Control) -> void:
-	if anchor == null or not is_instance_valid(anchor): return
+	if not is_instance_valid(anchor): return
 	var method := _fishing_method_card_for_action("fishing",host.running_action_id)
 	if not method.is_empty(): _on_fishing_area_tool_pressed(method,anchor)
-
-
-func _sync_fishing_active_tool_hit(area_card: Dictionary) -> void:
-	var stage = area_card.get("active_tool_layer")
-	if is_instance_valid(stage): stage.sync_hit()
 
 
 func _update_fishing_active_tool_animation(area_card: Dictionary, running: bool, delta: float, instant: bool) -> void:
@@ -2211,6 +2018,8 @@ func area_has_rate_preview(area_card: Dictionary) -> bool:
 func _update_fishing_rate_preview(area_card: Dictionary, delta: float, instant: bool) -> float:
 	var pop := area_card.pop as Control
 	var max_alpha := 0.0
+	var title := area_card.get("area_title") as Control
+	var title_covered := false
 	for raw_method in (area_card.method_slots as Dictionary).values():
 		var method := raw_method as Dictionary
 		var panel := method.get("rate_panel") as Control
@@ -2223,7 +2032,18 @@ func _update_fishing_rate_preview(area_card: Dictionary, delta: float, instant: 
 		panel.visible = panel.modulate.a > 0.001
 		panel.size = panel.get_combined_minimum_size()
 		panel.position = Vector2((pop.size.x - panel.size.x) * 0.5, FISHING_LOCATION_TOP_SPACER + 76.0)
+		# The first visible frame can have wider rates than the hidden panel.
+		# Use the resting picker bounds so the opening tween cannot move the text.
+		if choosing and panel.visible and is_instance_valid(fishing_tool_wallet_popup):
+			var picker: Rect2 = fishing_tool_wallet_popup.get_meta("wallet_base_rect")
+			var bounds := panel.get_global_rect()
+			if bounds.grow(12.0).intersects(picker):
+				panel.global_position.y -= maxf(0.0, bounds.end.y + 12.0 - picker.position.y)
+		if panel.visible and is_instance_valid(title) and panel.get_rect().intersects(title.get_rect()):
+			title_covered = true
 		max_alpha = maxf(max_alpha, panel.modulate.a)
+	if is_instance_valid(title):
+		title.visible = not title_covered
 	return max_alpha
 
 
@@ -2237,217 +2057,25 @@ func _build_fishing_active_tool_layer() -> Dictionary:
 
 func _fishing_method_short_label(action: Dictionary) -> String:
 	var action_id := str(action.get("id", ""))
-	var custom := {
-		"shallows": "Shallows",
-		"rocks": "Rocks",
-		"reef-pot": "Reef Pot",
-		"storm-ripple": "Storm Ripple",
-		"dock-edge": "Dock Edge",
-		"piling-line": "Piling Line",
-		"river-bend": "River Bend",
-		"rapids": "Rapids",
-		"drain-gate": "Drain Gate",
-		"tunnel-pool": "Tunnel Pool",
-		"ice-hole": "Ice Hole",
-		"reef-cage": "Reef Cage",
-		"night-reef": "Night Reef",
-		"pearl-bed": "Pearl Bed",
-		"rowboat": "Rowboat",
-		"open-water": "Open Water",
-		"chum-line": "Chum Line",
-		"storm-line": "Storm Line",
-		"wreck-drop": "Wreck Drop",
-		"abyss": "Abyss",
-		"deep-trench": "Deep Trench",
-		"starlight": "Starlight",
-		"reflection": "Reflection",
-	}
-	if custom.has(action_id):
-		return str(custom[action_id])
-	var words := str(action.get("name", "")).split(" ")
-	return words[0] if not words.is_empty() else action_id
-
-
-func _fishing_area_focused_method_label(action: Dictionary) -> String:
-	var action_id := str(action.get("id", ""))
-	var custom := {
-		"river-bend": "River Bend",
-		"rapids": "Rapids",
-		"drain-gate": "Drain Gate",
-		"tunnel-pool": "Tunnel Pool",
-		"ice-hole": "Ice Hole",
-		"reef-cage": "Reef Cage",
-		"night-reef": "Night Reef",
-		"pearl-bed": "Pearl Bed",
-		"rowboat": "Rowboat",
-		"open-water": "Open Water",
-		"chum-line": "Chum Line",
-		"storm-line": "Storm Line",
-		"wreck-drop": "Wreck Drop",
-		"abyss": "Abyss",
-		"deep-trench": "Deep Trench",
-		"starlight": "Starlight",
-		"reflection": "Reflection",
-		"reef-pot": "Reef Pot",
-		"storm-ripple": "Storm Ripple",
-	}
-	if custom.has(action_id):
-		return str(custom[action_id])
-	return _fishing_method_short_label(action)
+	var title := str(action.get("name", ""))
+	# Location names in the activity database already fit on the tiles.
+	if FishingState.LOCATION_ACTIONS.find_key(action_id) != null:
+		return title if not title.is_empty() else action_id.replace("-", " ").capitalize()
+	return title.get_slice(" ", 0)
 
 
 func _build_fishing_area_action_method_tile(skill_id: String, area_key: String, area_bg_path: String, action_id: String, action: Dictionary, method_row: HBoxContainer, status: Label) -> Dictionary:
 	var unlocked = host._activity_unlock_runtime()._is_action_unlocked(skill_id, action)
-	var unlock_ready_pending = host._activity_unlock_runtime()._action_has_pending_unlock_readiness(action_id)
-
-	var method_column = VBoxContainer.new()
-	method_column.add_theme_constant_override("separation", 6)
-	method_column.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	method_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	method_row.add_child(method_column)
-
-	var method_title_slot := Control.new()
-	method_title_slot.custom_minimum_size = Vector2(FISHING_METHOD_TITLE_WIDTH, FISHING_LOCATION_TOP_SPACER)
-	method_title_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	method_column.add_child(method_title_slot)
-
-	var art_panel = Panel.new()
-	art_panel.custom_minimum_size = FISHING_LOCATION_TILE_SIZE
-	art_panel.size = FISHING_LOCATION_TILE_SIZE
-	art_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	art_panel.set_meta("fishing_area_method_ready_marker", true)
-	art_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	art_panel.clip_contents = false
-	art_panel.add_theme_stylebox_override("panel", _fishing_location_tile_style(unlocked))
-	art_panel.mouse_filter = Control.MOUSE_FILTER_PASS
-	method_column.add_child(art_panel)
-	var method_title := _attach_fishing_method_title(art_panel, _fishing_area_focused_method_label(action))
-
-	var tile_motion_root = Control.new()
-	tile_motion_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	tile_motion_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tile_motion_root.pivot_offset = FISHING_LOCATION_TILE_SIZE * 0.5
-	art_panel.add_child(tile_motion_root)
-
-	var tile_frame_clip = Control.new()
-	tile_frame_clip.set_anchors_preset(Control.PRESET_FULL_RECT)
-	tile_frame_clip.clip_contents = true
-	tile_frame_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tile_frame_clip.z_index = 1
-	tile_motion_root.add_child(tile_frame_clip)
-
-	var art_clip = Control.new()
-	art_clip.set_anchors_preset(Control.PRESET_FULL_RECT)
-	art_clip.clip_contents = true
-	art_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	art_clip.z_index = 1
-	tile_frame_clip.add_child(art_clip)
-
-	var art = RoundedTextureRect.new()
-	art.texture = host.visual_texture_cache._texture_or_visual_fallback(str(action.get("background", area_bg_path)))
-	art.set_anchors_preset(Control.PRESET_FULL_RECT)
-	art.radius = 28.0
-	art.mask_inset = 6.0
-	art.aspect_mode = 2
-	art.fallback_color = Color("#224d45")
-	art.modulate = Color.WHITE if unlocked else Color(0.72, 0.72, 0.72, 0.82)
-	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	art.pivot_offset = FISHING_LOCATION_TILE_SIZE * 0.5
-	art.z_index = 1
-	art_clip.add_child(art)
-
-	var location_border = Panel.new()
-	location_border.set_anchors_preset(Control.PRESET_FULL_RECT)
-	location_border.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	location_border.z_index = 20
-	location_border.add_theme_stylebox_override("panel", _fishing_location_tile_style(unlocked))
-	tile_frame_clip.add_child(location_border)
-
-	var medal = TextureRect.new()
-	medal.anchor_left = 0.0
-	medal.anchor_right = 0.0
-	medal.anchor_top = 0.0
-	medal.anchor_bottom = 0.0
-	medal.offset_left = 0
-	medal.offset_right = 95
-	medal.offset_top = 0
-	medal.offset_bottom = 95
-	medal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	medal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	medal.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	medal.z_index = host.ACTION_CARD_FACE_BORDER_Z_INDEX + 1
-	tile_motion_root.add_child(medal)
-
-	var mastery_widgets := _build_fishing_method_mastery_widgets(method_column, art_panel, skill_id)
-	var mastery_progress := mastery_widgets.get("mastery") as CleanProgressBar
-	var mastery_ring := mastery_widgets.get("mastery_ring") as Control
-
-	var lock_root: Control = null
-	if not unlocked or unlock_ready_pending:
-		lock_root = _attach_fishing_method_padlock(art_panel, skill_id, action_id, int(action.get("unlock", 1)))
-
-	var method_button = Button.new()
-	method_button.text = ""
-	method_button.focus_mode = Control.FOCUS_NONE
-	method_button.flat = true
-	method_button.disabled = not unlocked
-	method_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	method_button.set_anchors_preset(Control.PRESET_FULL_RECT)
-	method_button.add_theme_stylebox_override("normal", host.empty_style_cache)
-	method_button.add_theme_stylebox_override("hover", host.empty_style_cache)
-	method_button.add_theme_stylebox_override("pressed", host.empty_style_cache)
-	method_button.add_theme_stylebox_override("disabled", host.empty_style_cache)
-	method_button.add_theme_stylebox_override("focus", host.empty_style_cache)
-	method_button.z_index = SkillDetailSurface.MODULE_ACTION_ZONE_Z_INDEX + 1
-	method_button.z_as_relative = false
-	method_button.set_meta("action_button_skill_id", skill_id)
-	method_button.set_meta("action_button_action_id", action_id)
-	method_button.add_to_group("fishing_method_buttons")
-	art_panel.add_child(method_button)
-
-	var method_card = {
-		"is_fishing_method": true,
-		"fishing_area_key": area_key,
-		"skill_id": skill_id,
-		"action": action,
-		"action_id": action_id,
-		"art_panel": art_panel,
-		"wiggle_root": tile_motion_root,
-		"art": art,
-		"active_rest_position": Vector2.ZERO,
-		"active_sway_offset": Vector2.ZERO,
-		"active_sway_rotation": 0.0,
-		"active_sway_scale_pulse": 0.0,
-		"active_camera_zoom": FISHING_LOCATION_ACTIVE_CAMERA_ZOOM,
-		"active_camera_pan": FISHING_LOCATION_ACTIVE_CAMERA_PAN,
-		"medal": medal,
-		"attempt_bar": null,
-		"mastery": mastery_progress,
-		"mastery_ring": mastery_ring,
-		"mastery_bar_instant_updates": false,
-		"method_button": method_button,
-		"method_title": method_title,
-		"method_hit_control": method_column,
-		"method_image_hit_control": art_panel,
-		"lock_root": lock_root,
-		"status": status,
-		"medal_destination": Vector2(medal.offset_left, medal.offset_top),
-		"last_mastery_level": -1,
-		"method_active_sway_phase": randf() * TAU,
-		"fixed_layout": true,
-		"unlock_ceremony_pending": false,
-		"unlock_ready_pending": unlock_ready_pending,
-	}
-	_attach_fishing_method_rates(method_card)
-	method_button.set_meta("fishing_method_card", method_card)
-	return method_card
+	return _build_fishing_tile(
+		skill_id, area_key, action_id, action, method_row, unlocked,
+		_fishing_method_short_label(action), status, area_bg_path
+	)
 
 
 func _attach_fishing_method_padlock(art_panel: Panel, skill_id: String, action_id: String, unlock_level: int) -> Control:
 	var padlock_source: Texture2D = host.visual_texture_cache._texture(ActivityLockRig.UNLOCK_PADLOCK_TEXTURE)
 	var padlock_texture = ActivityLockRig.cropped_padlock_texture(padlock_source)
-	if padlock_texture == null:
-		return null
+	if padlock_texture == null: return null
 	var padlock_size = FISHING_METHOD_PADLOCK_SIZE
 	var lock_root = Control.new()
 	lock_root.custom_minimum_size = padlock_size
@@ -2540,8 +2168,7 @@ func _attach_fishing_method_padlock(art_panel: Panel, skill_id: String, action_i
 
 
 func _play_padlock_click_shake(shake_body: Control) -> void:
-	if shake_body == null or not is_instance_valid(shake_body):
-		return
+	if not is_instance_valid(shake_body): return
 	host._audio_director()._play_padlock_cluster_sfx()
 	var pivot_size := shake_body.size
 	if pivot_size.length_squared() <= 1.0:
@@ -2566,8 +2193,7 @@ func _play_padlock_click_shake(shake_body: Control) -> void:
 
 func _apply_padlock_click_shake_frame(progress: float, shake_body_id: int, base_position: Vector2, base_rotation: float, shake_direction: float) -> void:
 	var body: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(shake_body_id))
-	if body == null:
-		return
+	if body == null: return
 	var shake_pct := 1.0 - progress
 	var shake_wave := sin((1.0 - shake_pct) * PI * 7.0) * shake_pct * shake_direction
 	body.position = base_position + Vector2(shake_wave * 10.0, absf(shake_wave) * 3.0)
@@ -2576,8 +2202,7 @@ func _apply_padlock_click_shake_frame(progress: float, shake_body_id: int, base_
 
 func _finish_padlock_click_shake(shake_body_id: int, base_position: Vector2, base_rotation: float, tween_meta_key: String) -> void:
 	var body: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(shake_body_id))
-	if body == null:
-		return
+	if body == null: return
 	body.position = base_position
 	body.rotation = base_rotation
 	if body.has_meta(tween_meta_key):
@@ -2592,24 +2217,21 @@ func _fishing_padlock_unlock_fall_progress(drop_progress: float) -> float:
 
 
 func _fishing_padlock_unlock_pop_scale(pop_progress: float) -> float:
-	if pop_progress >= 1.0:
-		return 1.0
+	if pop_progress >= 1.0: return 1.0
 	var pop := pow(1.0 - pop_progress, 1.35) * 0.14
 	var settle := sin(pop_progress * PI) * 0.018
 	return 1.0 + pop - settle
 
 
 func _fishing_padlock_unlock_pop_wiggle(pop_progress: float, direction: float) -> float:
-	if pop_progress >= 1.0:
-		return 0.0
+	if pop_progress >= 1.0: return 0.0
 	var damping := pow(1.0 - pop_progress, 1.55)
 	var wave := cos(pop_progress * TAU * 1.65)
 	return wave * damping * direction * 0.58
 
 
 func _apply_fishing_padlock_unlock_drop_frame(shake_body: Control, direction: float, progress: float) -> void:
-	if shake_body == null or not is_instance_valid(shake_body) or shake_body.is_queued_for_deletion():
-		return
+	if not is_instance_valid(shake_body) or shake_body.is_queued_for_deletion(): return
 	var padlock_size: Vector2 = FISHING_METHOD_PADLOCK_SIZE
 	var drop_progress := clampf(progress, 0.0, 1.0)
 	var elapsed: float = drop_progress * FISHING_PADLOCK_UNLOCK_DROP_SECONDS
@@ -2637,11 +2259,9 @@ func _apply_fishing_padlock_unlock_drop_frame_bound(progress: float, shake_body_
 
 
 func _float_eaten_fish_icon(skill_id: String, target: Control) -> void:
-	if target == null or not is_instance_valid(target) or not target.is_inside_tree():
-		return
+	if not is_instance_valid(target) or not target.is_inside_tree(): return
 	var texture = host.visual_texture_cache._texture("res://assets/content/fishing/catch-icons/00-minnow-cutout.png")
-	if texture == null:
-		return
+	if texture == null: return
 	var target_rect := target.get_global_rect()
 	var canvas = _fishing_collection_canvas()
 	var target_center := target_rect.get_center()
@@ -2698,8 +2318,7 @@ func _float_eaten_fish_icon(skill_id: String, target: Control) -> void:
 
 func _apply_fish_collection_fly_progress(progress: float, root_id: int, start: Vector2, control_point: Vector2, finish: Vector2, spin: float) -> void:
 	var node: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(root_id))
-	if node == null:
-		return
+	if node == null: return
 	var eased := progress * progress * (3.0 - 2.0 * progress)
 	var a := start.lerp(control_point, eased)
 	var b := control_point.lerp(finish, eased)
@@ -2715,8 +2334,7 @@ func _apply_fish_collection_fly_progress(progress: float, root_id: int, start: V
 
 
 func _float_fish_reward(parent: Control, anchor: Control, fish_amount: float) -> void:
-	if fish_amount <= 0.0:
-		return
+	if fish_amount <= 0.0: return
 	if parent == null or anchor == null or not is_instance_valid(parent) or not is_instance_valid(anchor) or parent.is_queued_for_deletion() or anchor.is_queued_for_deletion():
 		return
 	var texture = host.visual_texture_cache._texture("res://assets/content/fishing/catch-icons/00-minnow-cutout.png")
@@ -2775,15 +2393,21 @@ func _attach_fishing_area_module_title(pop_card: Control, title_text: String) ->
 	area_title.autowrap_mode = TextServer.AUTOWRAP_OFF
 	area_title.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	area_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	area_title.anchor_left = 0.0
-	area_title.anchor_right = 0.0
-	area_title.anchor_top = 0.0
-	area_title.anchor_bottom = 0.0
+	# Reserve the same space even before a player earns the wide medals.
+	# Changing rank should never move the title or the medal to another corner.
+	var title_font := area_title.get_theme_font("font")
+	if host.app_font != null and title_font.get_string_size(title_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FISHING_MODULE_TITLE_FONT_SIZE).x > FISHING_MODULE_TITLE_SAFE_WIDTH:
+		var compact := FontVariation.new()
+		compact.base_font = host.app_font
+		var server := TextServerManager.get_primary_interface()
+		compact.variation_opentype = {server.name_to_tag("wdth"): 82, server.name_to_tag("wght"): 450}
+		area_title.add_theme_font_override("font", compact)
+	area_title.set_anchors_preset(Control.PRESET_TOP_LEFT, true)
 	var card_root := pop_card.get_parent() as Control
 	var pop_card_width: float = float(card_root.custom_minimum_size.x) - float(host.ACTION_CARD_POP_GUTTER) * 2.0
-	area_title.position = Vector2(FISHING_MODULE_TITLE_LEFT_INSET, FISHING_MODULE_TITLE_TOP)
+	area_title.position = Vector2(FISHING_MODULE_TITLE_SIDE_INSET, FISHING_MODULE_TITLE_TOP)
 	area_title.size = Vector2(
-		maxf(0.0, pop_card_width - FISHING_MODULE_TITLE_LEFT_INSET - FISHING_MODULE_TITLE_RIGHT_INSET),
+		maxf(0.0, pop_card_width - 2.0 * FISHING_MODULE_TITLE_SIDE_INSET),
 		maxf(FISHING_MODULE_TITLE_BAND_HEIGHT, area_title.get_combined_minimum_size().y)
 	)
 	area_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2823,14 +2447,8 @@ func _fishing_area_module_shell(skill_id: String, area_def: Dictionary, area_id:
 	card_root.mouse_filter = Control.MOUSE_FILTER_PASS
 
 	var pop_card := Control.new()
-	pop_card.anchor_left = 0.0
-	pop_card.anchor_right = 1.0
-	pop_card.anchor_top = 0.0
-	pop_card.anchor_bottom = 1.0
-	pop_card.offset_left = host.ACTION_CARD_POP_GUTTER
-	pop_card.offset_right = -host.ACTION_CARD_POP_GUTTER
-	pop_card.offset_top = 0.0
-	pop_card.offset_bottom = 0.0
+	pop_card.set_anchors_preset(Control.PRESET_FULL_RECT, true)
+	UiLayout.offsets(pop_card, host.ACTION_CARD_POP_GUTTER, 0.0, -host.ACTION_CARD_POP_GUTTER, 0.0)
 	pop_card.clip_contents = false
 	pop_card.mouse_filter = Control.MOUSE_FILTER_PASS
 	pop_card.z_index = 1
@@ -2848,8 +2466,6 @@ func _fishing_area_module_shell(skill_id: String, area_def: Dictionary, area_id:
 		var rounded_bg := RoundedTextureRect.new()
 		rounded_bg.texture = host.visual_texture_cache._texture_or_visual_fallback(area_bg_path)
 		rounded_bg.radius = 33.0
-		rounded_bg.art_height = FISHING_AREA_CARD_HEIGHT
-		rounded_bg.feather_height = 0.0
 		rounded_bg.fallback_color = ThemeStyles.skill_theme_color(skill_id, host.COLOR_BLUE).darkened(0.12)
 		bg = rounded_bg
 	bg.modulate = Color.WHITE
@@ -2864,10 +2480,7 @@ func _fishing_area_module_shell(skill_id: String, area_def: Dictionary, area_id:
 func _fishing_area_module_layout(pop_card: Control, skill_id: String) -> Dictionary:
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 27)
-	margin.add_theme_constant_override("margin_right", 27)
-	margin.add_theme_constant_override("margin_top", FISHING_AREA_CONTENT_TOP_MARGIN)
-	margin.add_theme_constant_override("margin_bottom", FISHING_AREA_WATER_BOTTOM_MARGIN)
+	UiLayout.padding(margin, 27, FISHING_AREA_CONTENT_TOP_MARGIN, 27, FISHING_AREA_WATER_BOTTOM_MARGIN)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.z_index = 200
 	pop_card.add_child(margin)
@@ -2940,11 +2553,7 @@ func _fishing_area_module_layout(pop_card: Control, skill_id: String) -> Diction
 
 func _configure_fishing_area_stat_box(box: Control, value_label: Label) -> void:
 	box.custom_minimum_size = FISHING_AREA_STAT_BOX_SIZE
-	var style := StyleBoxFlat.new()
-	style.bg_color = ThemeStyles.skill_theme_color("fishing", host.COLOR_BLUE)
-	style.border_color = host.COLOR_INK
-	style.set_border_width_all(6)
-	style.set_corner_radius_all(16)
+	var style := UiLayout.panel_style(ThemeStyles.skill_theme_color("fishing", host.COLOR_BLUE), host.COLOR_INK, 6, 16)
 	style.content_margin_left = 8
 	style.content_margin_right = 8
 	box.add_theme_stylebox_override("panel", style)
@@ -3004,10 +2613,9 @@ func _mount_fishing_area_method_cards(skill_id: String, area_id: String, area_ke
 			if not host.fishing_runtime.location_should_show(host, area_id, location, FishingState.FISHING_LOCATION_DEFS, FishingState.FISHING_TOOL_LOCATION_ACTIONS):
 				continue
 			var location_card := _build_fishing_location_tile(skill_id, area_id, area_key, location, method_row)
-			if location_card.is_empty():
-				continue
+			if location_card.is_empty(): continue
 			var location_hit_control := location_card.get("method_hit_control") as Control
-			if location_hit_control != null and is_instance_valid(location_hit_control):
+			if is_instance_valid(location_hit_control):
 				location_hit_control.set_meta("fishing_area_method_ready_marker", true)
 			var location_action_id := str(location_card.get("action_id", ""))
 			var location_ui_key := "%s:location-%s-%s" % [skill_id, area_id, str(location.get("id", ""))]
@@ -3016,11 +2624,9 @@ func _mount_fishing_area_method_cards(skill_id: String, area_id: String, area_ke
 
 	for method_id in method_source_ids:
 		var action_id := str(method_id)
-		if not method_should_show(skill_id, action_id):
-			continue
+		if not method_should_show(skill_id, action_id): continue
 		var action: Dictionary = host._action_data(skill_id, action_id)
-		if action.is_empty():
-			continue
+		if action.is_empty(): continue
 		var method_card := _build_fishing_area_action_method_tile(skill_id, area_key, area_bg_path, action_id, action, method_row, status)
 		host._skill_detail_surface()._register_action_card(host._action_key(skill_id, action_id), method_card)
 		method_slots[action_id] = method_card
@@ -3036,8 +2642,7 @@ func _mount_fishing_area_method_cards(skill_id: String, area_id: String, area_ke
 
 func _fishing_area_queue_overlay_host(method_slots: Dictionary, selected_id: String) -> Control:
 	var selected_method_card := method_slots.get(selected_id, {}) as Dictionary
-	if selected_method_card.is_empty():
-		return null
+	if selected_method_card.is_empty(): return null
 	var queue_overlay_host: Control = host._app_lifecycle_runtime().valid_control_ref(selected_method_card.get("method_image_hit_control", null))
 	if queue_overlay_host == null:
 		queue_overlay_host = host._app_lifecycle_runtime().valid_control_ref(selected_method_card.get("art_panel", null))
@@ -3045,23 +2650,18 @@ func _fishing_area_queue_overlay_host(method_slots: Dictionary, selected_id: Str
 
 
 func _fishing_area_card_owns_action(area_card: Dictionary, action_id: String) -> bool:
-	if action_id.is_empty():
-		return false
+	if action_id.is_empty(): return false
 	for method_id in area_card.get("method_ids", []):
-		if str(method_id) == action_id:
-			return true
+		if str(method_id) == action_id: return true
 	return false
 
 
 func _fishing_area_card_for_action(skill_id: String, action_id: String) -> Dictionary:
 	for raw_card in host.action_cards.values():
-		if typeof(raw_card) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_card) != TYPE_DICTIONARY: continue
 		var card := raw_card as Dictionary
-		if not card.get("is_fishing_area"):
-			continue
-		if str(card.get("skill_id", "")) != skill_id:
-			continue
+		if not card.get("is_fishing_area"): continue
+		if str(card.get("skill_id", "")) != skill_id: continue
 		if _fishing_area_card_owns_action(card, action_id):
 			var action: Dictionary = host._action_data(skill_id, action_id)
 			if (
@@ -3076,24 +2676,19 @@ func _fishing_area_card_for_action(skill_id: String, action_id: String) -> Dicti
 
 
 func _fishing_area_card_for_pop_instance_id(pop_instance_id: int) -> Dictionary:
-	if pop_instance_id <= 0:
-		return {}
+	if pop_instance_id <= 0: return {}
 	for raw_card in host.action_cards.values():
-		if typeof(raw_card) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_card) != TYPE_DICTIONARY: continue
 		var card := raw_card as Dictionary
-		if not card.get("is_fishing_area"):
-			continue
+		if not card.get("is_fishing_area"): continue
 		var pop := card.get("pop") as Control
-		if pop != null and is_instance_valid(pop) and pop.get_instance_id() == pop_instance_id:
-			return card
+		if is_instance_valid(pop) and pop.get_instance_id() == pop_instance_id: return card
 	return {}
 
 
 func _activate_fishing_method_button(method_card: Dictionary, owner_area_pop_instance_id := 0) -> void:
 	var button := method_card.get("method_button") as Button
-	if button == null or not is_instance_valid(button) or button.is_queued_for_deletion():
-		return
+	if not is_instance_valid(button) or button.is_queued_for_deletion(): return
 	button.disabled = false
 	button.mouse_filter = Control.MOUSE_FILTER_STOP
 	# Decorative children ignore input; the medal button stays above the activity button.
@@ -3111,68 +2706,15 @@ func _activate_fishing_method_button(method_card: Dictionary, owner_area_pop_ins
 		medal.add_child(medal_button)
 		medal_button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_connect_fishing_button(medal_button, _on_native_fishing_medal_pressed.bind(method_card))
-	_attach_fishing_method_gives_badges(method_card)
 
 
 # Unlocked tiles show resources still needed by a lock at their top-right corner.
-func _attach_fishing_method_gives_badges(method_card: Dictionary) -> void:
-	var art_panel := method_card.get("art_panel") as Control
-	if art_panel == null or not is_instance_valid(art_panel) or art_panel.has_meta("gives_badges_attached"):
-		return
-	art_panel.set_meta("gives_badges_attached", true)
-	var skill_id := str(method_card.get("skill_id", ""))
-	var action := method_card.get("action", {}) as Dictionary
-	var badges: Array = []
-	for drop in host._project_runtime().drops_for(action):
-		# As on an activity card: not the resource every activity of a skill gives.
-		if host._project_runtime().skill_wide_resources.has(str(drop.id)):
-			continue
-		var item_badge := preload("res://scripts/ui/unlock_resource_badge.gd").new()
-		var badge_action: Dictionary = action.duplicate()
-		badge_action["unlock_drop"] = drop
-		item_badge.setup(host, skill_id, badge_action)
-		badges.append(item_badge)
-	if badges.is_empty():
-		return
-	# Keep resource badges attached to their own action artwork.
-	var badge_box := Control.new()
-	badge_box.name = SkillDetailSurface.FISHING_TILE_BADGES_NAME
-	badge_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	art_panel.add_child(badge_box)
-	badge_box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	badge_box.offset_left = 0
-	badge_box.offset_top = 0
-	badge_box.offset_right = 0
-	badge_box.offset_bottom = 0
-	badge_box.visible = not host._skill_detail_surface()._module_ui_is_collapsed(ModuleUiRuntime.fishing_area(str(method_card.get("fishing_area_key", ""))))
-	for index in badges.size():
-		var badge = badges[index]
-		badge.slot_index = index
-		badge.overhang = FISHING_TILE_BADGE_OVERHANG
-		badge_box.add_child(badge)
-		# The tile is a button; without one of its own a tap on the badge would
-		# start the activity.
-		var badge_button := Button.new()
-		badge_button.name = "BadgeButton"
-		badge_button.focus_mode = Control.FOCUS_NONE
-		for state in ["normal", "hover", "pressed", "disabled", "focus"]:
-			badge_button.add_theme_stylebox_override(state, host.empty_style_cache)
-		badge.add_child(badge_button)
-		badge_button.set_anchors_preset(Control.PRESET_FULL_RECT)
-		badge_button.offset_left = -badge.TAP_MARGIN
-		badge_button.offset_top = -badge.TAP_MARGIN
-		badge_button.offset_right = badge.TAP_MARGIN
-		badge_button.offset_bottom = badge.TAP_MARGIN
-		_connect_fishing_button(badge_button, Callable(badge, "open_target"))
-
-
 func _on_native_fishing_medal_pressed(card: Dictionary) -> void:
-	host._skill_swipe_activity_surface()._play_action_card_medal_tap_ceremony(card)
+	host.activity_card_feedback._play_action_card_medal_tap_ceremony(card)
 
 func _on_native_fishing_method_pressed(button: Button) -> void:
 	var card := button.get_meta("fishing_method_card", {}) as Dictionary
-	if card.is_empty():
-		return
+	if card.is_empty(): return
 	if host.queue_selection_mode or host.current_screen == "queue":
 		var area_id := str(card.get("area_id", ""))
 		var location_id := str(card.get("location_id", ""))
@@ -3182,9 +2724,9 @@ func _on_native_fishing_method_pressed(button: Button) -> void:
 	var owner_id := int(button.get_meta("fishing_method_owner_pop_instance_id", 0))
 	var owner := _fishing_area_card_for_pop_instance_id(owner_id)
 	if host.queue_selection_mode:
-		host._skill_swipe_activity_surface()._queue_selection_toggle_from_card(owner if not owner.is_empty() else card)
+		host.activity_queue_surface._queue_selection_toggle_from_card(owner if not owner.is_empty() else card)
 	elif host.current_screen == "queue":
-		var key: String = host._skill_swipe_activity_surface()._activity_queue_module_key_for_card(owner if not owner.is_empty() else card)
+		var key: String = host.activity_queue_surface._activity_queue_module_key_for_card(owner if not owner.is_empty() else card)
 		if not key.is_empty():
 			host._activity_queue_runtime()._start_activity_queue_from_key(key)
 	else:
@@ -3207,8 +2749,7 @@ func _clear_fishing_method_padlock_left_behind(card: Dictionary, skill_id: Strin
 	if not card.has("padlock_left_behind_msec"):
 		card["padlock_left_behind_msec"] = now
 		return
-	if now - int(card["padlock_left_behind_msec"]) < FISHING_PADLOCK_LEFT_BEHIND_MSEC:
-		return
+	if now - int(card["padlock_left_behind_msec"]) < FISHING_PADLOCK_LEFT_BEHIND_MSEC: return
 	card.erase("padlock_left_behind_msec")
 	lock_root.queue_free()
 	card["lock_root"] = null
@@ -3217,30 +2758,27 @@ func _clear_fishing_method_padlock_left_behind(card: Dictionary, skill_id: Strin
 
 
 func _sync_fishing_method_card_unlocked_live(method_card: Dictionary, owner_area_pop_instance_id := 0) -> void:
-	if method_card.is_empty():
-		return
+	if method_card.is_empty(): return
 	method_card["unlock_ready_pending"] = false
 	method_card["unlock_ceremony_pending"] = false
 	var art := method_card.get("art", null) as CanvasItem
-	if art != null and is_instance_valid(art):
+	if is_instance_valid(art):
 		art.modulate = Color.WHITE
 	var art_panel := method_card.get("art_panel", null) as Panel
-	if art_panel != null and is_instance_valid(art_panel):
+	if is_instance_valid(art_panel):
 		art_panel.add_theme_stylebox_override("panel", _fishing_location_tile_style(true))
 	var lock_root := method_card.get("lock_root", null) as Control
-	if lock_root != null and is_instance_valid(lock_root):
+	if is_instance_valid(lock_root):
 		var padlock_hit_area := lock_root.get_meta("padlock_button") as Control
-		if padlock_hit_area != null and is_instance_valid(padlock_hit_area):
+		if is_instance_valid(padlock_hit_area):
 			padlock_hit_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lock_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_activate_fishing_method_button(method_card, owner_area_pop_instance_id)
 
 
 func _queue_fishing_unlock_visible_mount(action_id: String) -> void:
-	if host.current_screen != "skill" or host.selected_skill_id != "fishing":
-		return
-	if not host._fishing_rework_active_for_skill("fishing"):
-		return
+	if host.current_screen != "skill" or host.selected_skill_id != "fishing": return
+	if not host._fishing_rework_active_for_skill("fishing"): return
 	var mount_ids := [str(action_id)]
 	var next_preview_id: String = host.fishing_runtime.first_locked_location_action_after_manual_unlock(host, str(action_id), "", host.fishing_runtime.FISHING_LOCATION_DEFS, host.fishing_runtime.FISHING_TOOL_LOCATION_ACTIONS)
 	if not next_preview_id.is_empty():
@@ -3249,22 +2787,19 @@ func _queue_fishing_unlock_visible_mount(action_id: String) -> void:
 			fishing_unlock_preview_fade_marker_ids.append(next_preview_id)
 	for raw_mount_id in mount_ids:
 		var mount_id := str(raw_mount_id)
-		if mount_id.is_empty() or fishing_unlock_visible_mount_ids.has(mount_id):
-			continue
+		if mount_id.is_empty() or fishing_unlock_visible_mount_ids.has(mount_id): continue
 		fishing_unlock_visible_mount_ids.append(mount_id)
 	_ensure_queued_fishing_unlock_entries_mounted()
 	call_deferred("_ensure_queued_fishing_unlock_entries_mounted")
 
 
 func _ensure_queued_fishing_unlock_entries_mounted() -> void:
-	if fishing_unlock_visible_mount_ids.is_empty():
-		return
+	if fishing_unlock_visible_mount_ids.is_empty(): return
 	if host.current_screen != "skill" or host.selected_skill_id != "fishing" or host._skill_detail_surface().detail_lazy_plan.is_empty():
 		return
 	for raw_mount_id in fishing_unlock_visible_mount_ids:
 		var mount_id := str(raw_mount_id)
-		if mount_id.is_empty():
-			continue
+		if mount_id.is_empty(): continue
 		host._skill_detail_surface()._ensure_detail_lazy_entry_mounted(mount_id)
 		var mount_action: Dictionary = host._action_data("fishing", mount_id)
 		if mount_action.is_empty() or host._activity_unlock_runtime()._is_action_unlocked("fishing", mount_action):
@@ -3276,32 +2811,25 @@ func _ensure_queued_fishing_unlock_entries_mounted() -> void:
 
 func _fishing_method_padlock_shake_body(skill_id: String, action_id: String, preferred_shake_body: Control = null) -> Control:
 	var preferred: Control = host._app_lifecycle_runtime().valid_control_ref(preferred_shake_body)
-	if preferred != null and preferred.is_inside_tree():
-		return preferred
+	if preferred != null and preferred.is_inside_tree(): return preferred
 	var method_card := _fishing_method_card_for_action(skill_id, action_id)
 	var lock_root: Control = host._app_lifecycle_runtime().valid_control_ref(method_card.get("lock_root", null)) if not method_card.is_empty() else null
 	var shake_body := _fishing_method_padlock_shake_body_from_root(lock_root)
-	if shake_body != null:
-		return shake_body
+	if shake_body != null: return shake_body
 	for raw_card in host.action_cards.values():
-		if typeof(raw_card) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_card) != TYPE_DICTIONARY: continue
 		var card := raw_card as Dictionary
-		if not bool(card.get("is_fishing_method", false)):
-			continue
+		if not bool(card.get("is_fishing_method", false)): continue
 		if str(card.get("skill_id", "")) != skill_id or str(card.get("action_id", "")) != action_id:
 			continue
 		shake_body = _fishing_method_padlock_shake_body_from_root(host._app_lifecycle_runtime().valid_control_ref(card.get("lock_root")))
-		if shake_body != null:
-			return shake_body
+		if shake_body != null: return shake_body
 	return null
 
 
 func _fishing_method_padlock_shake_body_from_root(lock_root: Control) -> Control:
-	if lock_root == null or not is_instance_valid(lock_root) or not lock_root.is_inside_tree():
-		return null
-	if not lock_root.visible or not lock_root.is_visible_in_tree():
-		return null
+	if not is_instance_valid(lock_root) or not lock_root.is_inside_tree(): return null
+	if not lock_root.visible or not lock_root.is_visible_in_tree(): return null
 	return host._app_lifecycle_runtime().valid_control_ref(lock_root.get_meta("padlock_shake_body"))
 
 
@@ -3311,27 +2839,20 @@ func _fishing_method_card_for_action(skill_id: String, action_id: String) -> Dic
 		return direct as Dictionary
 	for raw_key in host.action_cards.keys():
 		var raw_card = host.action_cards.get(raw_key)
-		if typeof(raw_card) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_card) != TYPE_DICTIONARY: continue
 		var card := raw_card as Dictionary
-		if not card.get("is_fishing_method"):
-			continue
+		if not card.get("is_fishing_method"): continue
 		if str(card.get("skill_id", "")) == skill_id and str(card.get("action_id", "")) == action_id:
 			return card
 	for raw_card in host.action_cards.values():
-		if typeof(raw_card) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_card) != TYPE_DICTIONARY: continue
 		var area_card := raw_card as Dictionary
-		if not bool(area_card.get("is_fishing_area", false)):
-			continue
-		if str(area_card.get("skill_id", "")) != skill_id:
-			continue
+		if not bool(area_card.get("is_fishing_area", false)): continue
+		if str(area_card.get("skill_id", "")) != skill_id: continue
 		for raw_method_card in (area_card.get("method_slots", {}) as Dictionary).values():
-			if typeof(raw_method_card) != TYPE_DICTIONARY:
-				continue
+			if typeof(raw_method_card) != TYPE_DICTIONARY: continue
 			var method_card := raw_method_card as Dictionary
-			if not bool(method_card.get("is_fishing_method", false)):
-				continue
+			if not bool(method_card.get("is_fishing_method", false)): continue
 			if str(method_card.get("skill_id", "")) == skill_id and str(method_card.get("action_id", "")) == action_id:
 				return method_card
 	return {}
@@ -3347,7 +2868,7 @@ func _finish_fishing_method_unlock_ceremony(method_card: Dictionary, refresh_det
 	if not host._activity_unlock_runtime()._finalize_manual_activity_unlock_for_card(method_card, "fishing method unlock"):
 		host._activity_unlock_runtime()._finalize_manual_activity_unlock(pending_skill_id, pending_action_id, "fishing method unlock")
 	var method_button := host._app_lifecycle_runtime().valid_control_ref(method_card.get("method_button")) as Button
-	if method_button != null and is_instance_valid(method_button):
+	if is_instance_valid(method_button):
 		_activate_fishing_method_button(method_card)
 	method_card["unlock_ceremony_active"] = false
 	host._activity_unlock_ceremony_surface().ceremony_count = maxi(0, host._activity_unlock_ceremony_surface().ceremony_count - 1)
@@ -3359,19 +2880,18 @@ func _finish_fishing_method_unlock_ceremony(method_card: Dictionary, refresh_det
 
 func _run_fishing_method_unlock_drop_motion(method_card: Dictionary) -> void:
 	await host.get_tree().create_timer(ActivityUnlockCeremonySurface.MOTION_START_DELAY).timeout
-	if not is_instance_valid(host) or host.is_queued_for_deletion():
-		return
+	if not is_instance_valid(host) or host.is_queued_for_deletion(): return
 	if method_card.is_empty() or bool(method_card.get("unlock_ceremony_finalized", false)):
 		return
 	if host.current_screen != "skill":
 		_finish_fishing_method_unlock_ceremony(method_card, false)
 		return
 	var lock_root: Control = host._app_lifecycle_runtime().valid_control_ref(method_card.get("lock_root"))
-	if lock_root == null or not is_instance_valid(lock_root) or lock_root.is_queued_for_deletion():
+	if not is_instance_valid(lock_root) or lock_root.is_queued_for_deletion():
 		_finish_fishing_method_unlock_ceremony(method_card, true)
 		return
 	var shake_body := lock_root.get_meta("padlock_shake_body") as Control
-	if shake_body == null or not is_instance_valid(shake_body) or shake_body.is_queued_for_deletion():
+	if not is_instance_valid(shake_body) or shake_body.is_queued_for_deletion():
 		_finish_fishing_method_unlock_ceremony(method_card, true)
 		return
 	host._app_lifecycle_runtime()._kill_meta_tween(shake_body, "padlock_shake_tween")
@@ -3415,15 +2935,14 @@ func _finish_fishing_method_unlock_ceremony_by_action(skill_id: String, action_i
 
 
 func _play_fishing_method_unlock_ceremony(method_card: Dictionary) -> void:
-	if method_card.is_empty() or bool(method_card.get("unlock_ceremony_active", false)):
-		return
+	if method_card.is_empty() or bool(method_card.get("unlock_ceremony_active", false)): return
 	method_card["unlock_ceremony_pending"] = false
 	method_card["unlock_ready_pending"] = false
 	method_card["unlock_ceremony_active"] = true
 	method_card["unlock_ceremony_finalized"] = false
 	host._activity_unlock_ceremony_surface().ceremony_count += 1
 	var method_button := host._app_lifecycle_runtime().valid_control_ref(method_card.get("method_button")) as Button
-	if method_button != null and is_instance_valid(method_button):
+	if is_instance_valid(method_button):
 		var skill_id := str(method_card.get("skill_id", "fishing"))
 		var action: Dictionary = host._action_data(skill_id, str(method_card.get("action_id", "")))
 		if not host._activity_unlock_runtime()._is_action_unlocked(skill_id, action):
@@ -3444,7 +2963,7 @@ func _on_fishing_method_lock_pressed(skill_id: String, action_id: String, prefer
 	var shake_body := _fishing_method_padlock_shake_body(skill_id, action_id, preferred_shake_body)
 	host._onboarding_runtime()._mark_lock_click_tip_seen()
 	if not host._activity_unlock_runtime()._can_unlock_action(skill_id, action):
-		if shake_body != null and is_instance_valid(shake_body):
+		if is_instance_valid(shake_body):
 			_play_padlock_click_shake(shake_body)
 		host._skill_detail_surface()._show_locked_activity_requirements(shake_body, skill_id, action)
 		host._reward_feedback_surface()._set_result("%s needs %s." % [str(action.get("name", "Method")), host._skill_detail_surface()._missing_action_requirements_text(skill_id, action)])
@@ -3483,10 +3002,9 @@ func _play_fishing_location_tile_wiggle(method_card: Dictionary) -> void:
 	if bool(method_card.get("is_fishing_location", false)) or bool(method_card.get("fixed_layout", false)):
 		return
 	var target := method_card.get("wiggle_root") as Control
-	if target == null or not is_instance_valid(target):
+	if not is_instance_valid(target):
 		target = method_card.get("art_panel") as Control
-	if target == null or not is_instance_valid(target):
-		return
+	if not is_instance_valid(target): return
 	target.pivot_offset = target.size * 0.5
 	host._app_lifecycle_runtime()._kill_meta_tween(target, "fishing_tile_wiggle_tween")
 	target.rotation = 0.0
@@ -3514,7 +3032,7 @@ func _finish_fishing_location_tile_wiggle(target_id: int) -> void:
 func _fishing_area_stat_fade_controls(area_card: Dictionary) -> Array:
 	var controls: Array = []
 	var stat_column := area_card.get("stat_column") as Control
-	if stat_column != null and is_instance_valid(stat_column):
+	if is_instance_valid(stat_column):
 		controls.append(stat_column)
 	return controls
 
@@ -3523,8 +3041,7 @@ func _set_fishing_area_stats_visible(area_card: Dictionary, should_show: bool, _
 	var target_alpha := 1.0 if should_show else 0.0
 	host._app_lifecycle_runtime()._kill_card_tween(area_card, "stat_fade_tween")
 	var controls := _fishing_area_stat_fade_controls(area_card)
-	if controls.is_empty():
-		return
+	if controls.is_empty(): return
 	if instant:
 		for control in controls:
 			host._app_lifecycle_runtime().set_canvas_item_alpha_if_changed(control, target_alpha)
@@ -3544,8 +3061,7 @@ func _set_fishing_area_stats_visible(area_card: Dictionary, should_show: bool, _
 
 func _finish_fishing_area_stats_visible(card_key: String, should_show: bool) -> void:
 	var area_card := host.action_cards.get(card_key, {}) as Dictionary
-	if area_card.is_empty():
-		return
+	if area_card.is_empty(): return
 	area_card.erase("stat_fade_tween")
 	area_card["stats_visible"] = should_show
 
@@ -3553,8 +3069,7 @@ func _finish_fishing_area_stats_visible(card_key: String, should_show: bool) -> 
 func _apply_fishing_area_selection(area_card: Dictionary, action_id: String, instant := false) -> void:
 	var skill_id := str(area_card.get("skill_id", "fishing"))
 	var action: Dictionary = host._action_data(skill_id, action_id)
-	if action.is_empty():
-		return
+	if action.is_empty(): return
 	var warning_text: String = host.fishing_runtime.tool_warning_text(action_id)
 	var xp_text := "+%s" % GameFormatting.info_chip_number(float(host.fishing_runtime.flat_xp_reward(host, action, skill_id)))
 	if not warning_text.is_empty():
@@ -3583,7 +3098,7 @@ func _apply_fishing_area_selection(area_card: Dictionary, action_id: String, ins
 	if xp_label != null:
 		if warning_text.is_empty():
 			host._skill_detail_surface()._sync_action_stat_chip_title(xp_label, "")
-			host._skill_detail_surface()._sync_action_stat_chip_label_style(xp_label, host._skill_swipe_activity_surface()._action_stat_chip_buffed(skill_id, action, "xp"), ThemeStyles.skill_theme_color(skill_id, host.COLOR_BLUE))
+			host._skill_detail_surface()._sync_action_stat_chip_label_style(xp_label, host.activity_card_surface._action_stat_chip_buffed(skill_id, action, "xp"), ThemeStyles.skill_theme_color(skill_id, host.COLOR_BLUE))
 		else:
 			host._skill_detail_surface()._sync_action_stat_chip_label_style(xp_label, false, ThemeStyles.skill_theme_color(skill_id, host.COLOR_BLUE))
 			xp_label.add_theme_color_override("font_color", Color("#b82121"))
@@ -3606,9 +3121,8 @@ func _apply_fishing_area_selection(area_card: Dictionary, action_id: String, ins
 		border.queue_redraw()
 
 
-func _update_fishing_area_module(area_card: Dictionary, skill_id: String, running: bool, delta: float, instant: bool) -> void:
-	if _fishing_ablation_enabled("no_fishing_updates"):
-		return
+func _update_fishing_area_module(area_card: Dictionary, skill_id: String, running: bool, delta: float, instant: bool, refresh_stats := true) -> void:
+	if _fishing_ablation_enabled("no_fishing_updates"): return
 	if (
 		host._skill_detail_surface().detail_scroll_visual_work_this_frame
 		and not running
@@ -3634,20 +3148,16 @@ func _update_fishing_area_module(area_card: Dictionary, skill_id: String, runnin
 	if host._skill_detail_surface().detail_scroll_visual_work_this_frame and not running and not area_has_rate_preview(area_card) and not _fishing_area_has_active_camera_return(area_card):
 		return
 	_update_fishing_active_tool_animation(area_card, running, delta, instant)
-	host._skill_swipe_activity_surface()._update_action_card_run_feedback(area_card, skill_id, running, delta, instant)
-	_update_fishing_area_method_slots(area_card, skill_id, delta, instant)
+	host.activity_card_surface._update_action_card_run_feedback(area_card, skill_id, running, delta, instant)
+	_update_fishing_area_method_slots(area_card, skill_id, delta, instant, refresh_stats or instant)
 
 
-func _update_fishing_area_method_slots(area_card: Dictionary, skill_id: String, delta: float, instant: bool) -> void:
+func _update_fishing_area_method_slots(area_card: Dictionary, skill_id: String, delta: float, instant: bool, refresh_stats := true) -> void:
 	for raw_method_card in (area_card.get("method_slots", {}) as Dictionary).values():
 		var method_card := raw_method_card as Dictionary
-		if method_card.is_empty():
-			continue
+		if method_card.is_empty(): continue
 		var action_id := str(method_card.get("action_id", ""))
-		if action_id.is_empty():
-			continue
-		var method_action: Dictionary = host._action_data(skill_id, action_id)
-		var method_unlocked: bool = host._activity_unlock_runtime()._is_action_unlocked(skill_id, method_action)
+		if action_id.is_empty(): continue
 		var method_running: bool = host.running_skill_id == skill_id and host.running_action_id == action_id
 		if bool(method_card.get("is_fishing_location", false)):
 			method_running = (
@@ -3659,24 +3169,31 @@ func _update_fishing_area_method_slots(area_card: Dictionary, skill_id: String, 
 		_update_fishing_method_title_visibility(method_card, method_running, delta, instant)
 		if host._skill_detail_surface().detail_scroll_visual_work_this_frame and not method_running and not bool(method_card.get("active_camera_returning", false)):
 			continue
-		_update_fishing_method_slot(method_card, skill_id, action_id, method_action, method_unlocked, method_running, delta, instant)
+		# Match the other cards' stat cadence without delaying tool changes,
+		# selection, mastery, camera motion or the attempt bar.
+		var tool: String = host.fishing_runtime.tool_id_for_action(action_id)
+		var update_stats: bool = refresh_stats or method_card.get("last_rate_tool") != tool or method_card.get("last_rate_action") != action_id
+		var method_action: Dictionary = {}
+		if update_stats:
+			method_action = host._action_data(skill_id, action_id)
+			method_card["last_rate_tool"] = tool
+			method_card["last_rate_action"] = action_id
+			method_card["method_unlocked"] = host._activity_unlock_runtime()._is_action_unlocked(skill_id, method_action)
+		_update_fishing_method_slot(method_card, skill_id, action_id, method_action, bool(method_card.method_unlocked), method_running, delta, instant, update_stats)
 
 
 func _update_fishing_method_title_visibility(card: Dictionary, running: bool, delta: float, instant: bool) -> void:
 	var method_title := card.get("method_title") as Label
-	if method_title == null or not is_instance_valid(method_title):
-		return
+	if not is_instance_valid(method_title): return
 	_fade_fishing_location_identity(method_title,running,FISHING_METHOD_TITLE_FADE_SECONDS,instant)
 
 
-func _fishing_area_has_active_camera_return(area_card: Dictionary) -> bool:
+func _fishing_area_has_active_camera_return(area_card: Dictionary, include_pending := true) -> bool:
 	for raw_method_card in (area_card.get("method_slots", {}) as Dictionary).values():
 		var method_card := raw_method_card as Dictionary
-		if method_card.is_empty():
-			continue
-		if bool(method_card.get("active_camera_returning", false)):
-			return true
-		if float(method_card.get("active_camera_zoom", 0.0)) > 1.0 and bool(method_card.get("active_camera_was_running", false)):
+		if method_card.is_empty(): continue
+		if bool(method_card.get("active_camera_returning", false)): return true
+		if include_pending and float(method_card.get("active_camera_zoom", 0.0)) > 1.0 and bool(method_card.get("active_camera_was_running", false)):
 			return true
 	return false
 
@@ -3689,7 +3206,8 @@ func _update_fishing_method_slot(
 	unlocked: bool,
 	running: bool,
 	delta: float,
-	instant: bool
+	instant: bool,
+	refresh_stats := true
 ) -> void:
 	if unlocked:
 		_clear_fishing_method_padlock_left_behind(card, skill_id, action_id)
@@ -3699,13 +3217,13 @@ func _update_fishing_method_slot(
 	var medal := card.get("medal") as TextureRect
 	var mastery_action_id := str(card.get("mastery_action_id", action_id))
 	var mastery_level := MasteryState.level(host.mastery, host._action_key(skill_id, mastery_action_id))
-	host._skill_swipe_activity_surface()._set_action_card_medal(card, medal, mastery_level, instant)
-	host._skill_swipe_activity_surface()._update_action_card_mastery_bar(card, skill_id, mastery_action_id, delta, instant)
+	host.activity_card_feedback._set_action_card_medal(card, medal, mastery_level, instant)
+	host.activity_card_feedback._update_action_card_mastery_bar(card, skill_id, mastery_action_id, delta, instant)
 	if not unlocked:
 		var ring := card.mastery_ring as Control
 		ring.show()
 		ring.call("show_mastery", host._action_key(skill_id, mastery_action_id), 0, 0.0, false)
-	_update_fishing_method_rate_labels(card, _action, unlocked)
+	if refresh_stats: _update_fishing_method_rate_labels(card, _action, unlocked)
 	var art_panel := card.get("art_panel") as CanvasItem
 	if art_panel != null:
 		host._app_lifecycle_runtime().set_canvas_item_modulate_if_changed(art_panel, Color.WHITE)
@@ -3717,7 +3235,19 @@ func _update_fishing_method_slot(
 	if typeof(area_card_variant) == TYPE_DICTIONARY:
 		var area_card := area_card_variant as Dictionary
 		if str(area_card.get("selected_action_id", "")) == action_id:
-			_apply_fishing_area_selection(area_card, action_id, instant)
+			# Recompute reward labels on the stat refresh, but never delay a
+			# start, stop, tool change or a partial net / boat haul.
+			var fishing = host.fishing_runtime
+			if (instant or refresh_stats
+				or area_card.get("selection_running") != running
+				or area_card.get("selection_tool") != fishing.equipped_tool_id
+				or area_card.get("selection_net") != fishing.net_stored_fish
+				or area_card.get("selection_boat") != fishing.boat_stored_fish):
+				area_card["selection_running"] = running
+				area_card["selection_tool"] = fishing.equipped_tool_id
+				area_card["selection_net"] = fishing.net_stored_fish
+				area_card["selection_boat"] = fishing.boat_stored_fish
+				_apply_fishing_area_selection(area_card, action_id, instant)
 
 
 func _finish_fishing_area_module_card(area_card: Dictionary, method_slots: Dictionary, pop_card: Control, skill_id: String, area_def: Dictionary, selected_id: String) -> void:
@@ -3726,13 +3256,12 @@ func _finish_fishing_area_module_card(area_card: Dictionary, method_slots: Dicti
 	area_card["module_action_zones"] = host._skill_detail_surface()._add_module_action_zones(pop_card, ModuleUiRuntime.fishing_area(host.fishing_runtime.area_module_key(skill_id, area_def)))
 	for raw_method_card in method_slots.values():
 		var method_card := raw_method_card as Dictionary
-		if method_card.is_empty():
-			continue
+		if method_card.is_empty(): continue
 		var method_button := method_card.get("method_button", null) as Button
-		if method_button != null and is_instance_valid(method_button):
+		if is_instance_valid(method_button):
 			method_button.set_meta("fishing_method_owner_pop_instance_id", pop_card.get_instance_id())
-		if host._activity_unlock_runtime()._is_action_unlocked(skill_id, method_card.get("action", {}) as Dictionary):
-			_activate_fishing_method_button(method_card, pop_card.get_instance_id())
+			if not method_button.disabled:
+				_activate_fishing_method_button(method_card, pop_card.get_instance_id())
 	_apply_fishing_area_selection(area_card, selected_id, true)
 	_set_fishing_area_stats_visible(area_card, false, 0.0, true)
 
@@ -3805,8 +3334,7 @@ func _fishing_catch_burst_visual_count(action_id: String, fish_count: int) -> in
 
 
 func _fishing_catch_burst_stagger_seconds(action_id: String, _fish_count: int) -> float:
-	if host.fishing_runtime.equipped_tool_id == "net":
-		return 0.018
+	if host.fishing_runtime.equipped_tool_id == "net": return 0.018
 	match FishingState.method_archetype(host, action_id):
 		"volume":
 			return 0.065
@@ -3821,8 +3349,7 @@ func _fishing_catch_burst_stagger_seconds(action_id: String, _fish_count: int) -
 
 
 func _fishing_catch_burst_rise_pixels(action_id: String, _fish_count: int) -> float:
-	if host.fishing_runtime.equipped_tool_id == "net":
-		return 156.0
+	if host.fishing_runtime.equipped_tool_id == "net": return 156.0
 	match FishingState.method_archetype(host, action_id):
 		"volume":
 			return 136.0
@@ -3833,27 +3360,23 @@ func _fishing_catch_burst_rise_pixels(action_id: String, _fish_count: int) -> fl
 
 
 func _clear_fishing_catch_burst(catch_burst: Control) -> void:
-	if catch_burst == null or not is_instance_valid(catch_burst):
-		return
+	if not is_instance_valid(catch_burst): return
 	for child in catch_burst.get_children():
-		if child != null and is_instance_valid(child):
+		if is_instance_valid(child):
 			child.queue_free()
 
 
 func _play_fishing_catch_burst_for_action(skill_id: String, action_id: String, fish_count: int) -> void:
-	if not is_instance_valid(host) or host.is_queued_for_deletion():
-		return
+	if not is_instance_valid(host) or host.is_queued_for_deletion(): return
 	var burst_area_card := _fishing_area_card_for_action(skill_id, action_id)
-	if burst_area_card.is_empty():
-		return
+	if burst_area_card.is_empty(): return
 	var stage = burst_area_card.get("active_tool_layer")
 	if not is_instance_valid(stage) or not stage.is_visible_in_tree() or host.running_action_id != action_id: return
 	burst_area_card["pending_catch"] = {"action_id":action_id,"fish_count":fish_count,"sequence":stage.splash_sequence}
 
 
 func _play_fishing_attempt_reveal(skill_id: String, action_id: String, success: bool) -> void:
-	if not host._fishing_rework_active_for_skill(skill_id):
-		return
+	if not host._fishing_rework_active_for_skill(skill_id): return
 	var area_id := FishingState.area_id_for_action(host, action_id)
 	var area_card := _fishing_area_card_for_action(skill_id, action_id) if not area_id.is_empty() else {}
 	if not area_card.is_empty():
@@ -3866,26 +3389,20 @@ func _play_fishing_attempt_reveal(skill_id: String, action_id: String, success: 
 
 
 func _play_fishing_catch_burst(area_card: Dictionary, action_id: String, fish_count: int) -> void:
-	if fish_count <= 0:
-		return
+	if fish_count <= 0: return
 	var catch_burst := area_card.get("catch_burst") as Control
 	var method_slots := area_card.get("method_slots", {}) as Dictionary
 	var method_card := method_slots.get(action_id) as Dictionary
-	if catch_burst == null or method_card == null:
-		return
+	if catch_burst == null or method_card == null: return
 	var art_panel := method_card.get("art_panel") as Control
-	if art_panel == null or not is_instance_valid(art_panel):
-		return
+	if not is_instance_valid(art_panel): return
 	var action := method_card.get("action") as Dictionary
-	if action.is_empty():
-		return
+	if action.is_empty(): return
 	_clear_fishing_catch_burst(catch_burst)
 	var catch_path = FishingState.catch_texture_path(action)
 	var texture = host.visual_texture_cache._texture(catch_path)
-	if texture == null:
-		return
-	var button := method_card.get("method_button") as Control
-	var anchor_rect := button.get_global_rect() if button != null and is_instance_valid(button) else art_panel.get_global_rect()
+	if texture == null: return
+	var anchor_rect := art_panel.get_global_rect()
 	var burst_origin := catch_burst.get_global_transform().affine_inverse() * Vector2(anchor_rect.position.x + anchor_rect.size.x * 0.5, anchor_rect.position.y + anchor_rect.size.y * 0.28)
 	var stage = area_card.get("active_tool_layer")
 	var stage_bounds := Rect2()
@@ -3946,12 +3463,13 @@ func _update_fishing_method_active_art(
 	delta: float,
 	instant: bool
 ) -> void:
-	if art == null or not is_instance_valid(art):
-		return
+	if not is_instance_valid(art): return
 	var rest_position := card.get("active_rest_position", ActionArtUi.ACTION_ART_OFFSET) as Vector2
 	var camera_zoom := float(card.get("active_camera_zoom", 0.0))
 	if camera_zoom > 1.0:
 		_update_fishing_location_active_camera(card, art, running, delta, instant, rest_position, camera_zoom)
+		return
+	if not running and art.position == rest_position and art.rotation == 0.0 and art.scale == Vector2.ONE:
 		return
 	var sway_offset := card.get("active_sway_offset", FISHING_METHOD_ACTIVE_SWAY_OFFSET) as Vector2
 	var sway_rotation := float(card.get("active_sway_rotation", FISHING_METHOD_ACTIVE_SWAY_ROTATION))
@@ -3996,8 +3514,7 @@ func _update_fishing_method_attempt_bar(
 	instant: bool
 ) -> void:
 	var attempt_bar := card.get("attempt_bar") as Control
-	if attempt_bar == null or not is_instance_valid(attempt_bar):
-		return
+	if not is_instance_valid(attempt_bar): return
 	if not attempt_bar.has_method("set_archetype") or not attempt_bar.has_method("set_attempt"):
 		return
 	var archetype := str(_fishing_tool_def("hands").get("archetype", FishingState.method_archetype(host, action_id)))
@@ -4132,23 +3649,14 @@ func _update_fishing_location_active_camera(
 
 func _prepare_fishing_control_tap() -> void:
 	var active_scroll: MobileScrollContainer = host._skill_detail_surface()._active_action_scroll_container()
-	if active_scroll != null and is_instance_valid(active_scroll):
+	if is_instance_valid(active_scroll):
 		active_scroll.prepare_child_tap()
-	host._skill_swipe_activity_surface().skill_swipe_tracking = false
-	host._skill_swipe_activity_surface().skill_swipe_horizontal = false
-	host._skill_swipe_activity_surface().skill_swipe_touch_index = -1
-
-
-func _motion_event_touch_index(event: InputEvent) -> int:
-	if event is InputEventScreenDrag:
-		return (event as InputEventScreenDrag).index
-	return -1
+	host._skill_swipe_activity_surface().reset_swipe_tracking()
 
 
 func _handoff_fishing_vertical_scroll(press_position: Vector2, event_position: Vector2, touch_index := -1) -> void:
 	var active_scroll: MobileScrollContainer = host._skill_detail_surface()._active_action_scroll_container()
-	if active_scroll == null or not is_instance_valid(active_scroll):
-		return
+	if not is_instance_valid(active_scroll): return
 	active_scroll.handoff_drag_scroll(press_position, event_position, touch_index)
 	_set_fishing_scroll_mode_active(true)
 	fishing_scroll_mode_release_msec = Time.get_ticks_msec() + host.FISHING_SCROLL_MODE_SETTLE_MSEC
@@ -4175,55 +3683,22 @@ func _on_fishing_method_pressed(skill_id: String, action_id: String, _area_key: 
 
 
 func _fishing_method_button_hit(event_position: Vector2) -> Dictionary:
-	if fishing_scroll_mouse_pick_suspended:
-		return {}
+	if fishing_scroll_mouse_pick_suspended: return {}
 	for hit in _fishing_method_button_hit_candidates():
 		var button := hit.button as Button
 		if not button.disabled and button.is_visible_in_tree() and button.get_global_rect().has_point(event_position):
 			return hit
 	return {}
 
-func _event_inside_fishing_location_image(event: InputEvent) -> bool:
-	var event_position := Vector2.ZERO
-	if event is InputEventMouseButton:
-		var mouse_event := event as InputEventMouseButton
-		event_position = host._input_routing_shell()._global_event_position(mouse_event.position, mouse_event.global_position)
-	elif event is InputEventScreenTouch:
-		var touch_event := event as InputEventScreenTouch
-		event_position = host._input_routing_shell()._global_event_position(touch_event.position, touch_event.position)
-	else:
-		return false
-	return _fishing_location_image_hit_at_position(event_position)
-
-
-func _fishing_location_image_hit_at_position(event_position: Vector2) -> bool:
-	var hit := _fishing_method_button_hit(event_position)
-	return not hit.is_empty() and bool(hit.method_card.get("is_fishing_location", false))
-
 func _fishing_method_button_hit_candidates() -> Array:
 	var hits: Array = []
 	for node in host.get_tree().get_nodes_in_group("fishing_method_buttons"):
 		var button := node as Button
-		if button == null or button.is_queued_for_deletion():
-			continue
+		if button == null or button.is_queued_for_deletion(): continue
 		var card := button.get_meta("fishing_method_card", {}) as Dictionary
 		if not card.is_empty():
 			hits.append({"method_card": card, "button": button})
 	return hits
-
-func _fishing_offer_height(offer_id: String) -> float:
-	match offer_id:
-		"net":
-			return float(FISHING_NET_OFFER_HEIGHT)
-		"rod":
-			return float(FISHING_ROD_OFFER_HEIGHT)
-		"reinforced_rod", "star_rod":
-			return float(FISHING_ROD_UPGRADE_OFFER_HEIGHT)
-		"boat":
-			return float(FISHING_BOAT_OFFER_HEIGHT)
-		"mirror":
-			return float(FISHING_MIRROR_OFFER_HEIGHT)
-	return float(FISHING_ROD_OFFER_HEIGHT)
 
 func _build_fishing_offer_module(offer_id: String, content_width: float) -> Control:
 	var root: Control = null
@@ -4238,78 +3713,30 @@ func _build_fishing_offer_module(offer_id: String, content_width: float) -> Cont
 			root = _build_fishing_boat_offer_module(content_width)
 		"mirror":
 			root = _build_fishing_mirror_offer_module(content_width)
-	if root != null and is_instance_valid(root):
-		host._skill_detail_surface()._add_module_action_zones(root, ModuleUiRuntime.fishing_offer(offer_id))
+	if not is_instance_valid(root): return null
+	host._skill_detail_surface()._add_module_action_zones(root, ModuleUiRuntime.fishing_offer(offer_id))
 	return root
 
 func _append_fishing_offer_lazy_entry(plan: Array, y: float, offer_id: String) -> float:
-	var height := _fishing_offer_height(offer_id)
-	var module_key: String = ModuleUiRuntime.fishing_offer(offer_id)
-	if host._skill_detail_surface()._module_ui_is_collapsed(module_key):
-		height = host._skill_detail_surface()._module_collapsed_squeeze_height()
-	plan.append({
-		"kind": "fishing_offer",
-		"offer_id": offer_id,
-		"track_id": "fishing_offer:%s" % offer_id,
-		"y": y,
-		"height": height,
-		"mounted": false,
-		"stack_host": null,
-		"placeholder": null,
-		"direct_stack_child": false
-	})
-	return y + height + host._skill_detail_surface().DETAIL_LAZY_STACK_SEPARATION
+	plan.append(SkillDetailSurface.planned_row({
+		"kind": "fishing_offer", "offer_id": offer_id, "track_id": "fishing_offer:%s" % offer_id
+	}, y, FISHING_OFFER_HEIGHT))
+	return y + FISHING_OFFER_HEIGHT + SkillDetailSurface.DETAIL_LAZY_STACK_SEPARATION
 
 
 func _append_fishing_action_lazy_entry(plan: Array, y: float, action: Dictionary) -> float:
 	var action_id := str(action.get("id", ""))
-	if action_id.is_empty():
-		return y
+	if action_id.is_empty(): return y
 	# The same height every other page plans for an activity, which is the height
 	# its card is built with. The plain card formula used here was 10 px short of
 	# the card and left out the room of a running activity's materials row, so the
 	# rows below moved each time the card was mounted or the list rebuilt.
-	var height: float = host._skill_detail_surface()._detail_lazy_entry_height({"kind": "action", "entry": {"kind": "action", "action": action}})
-	var module_key := ModuleUiRuntime.action_for_record("fishing", action, host.FISHING_ACTION_ID_ALIASES)
-	if host._skill_detail_surface()._module_ui_is_collapsed(module_key):
-		height = host._skill_detail_surface()._module_collapsed_squeeze_height()
-	plan.append({
-		"kind": "action",
-		"entry": {"kind": "action", "action": action},
-		"track_id": action_id,
-		"y": y,
-		"height": height,
-		"mounted": false,
-		"stack_host": null,
-		"placeholder": null,
-		"direct_stack_child": false
-	})
-	return y + height + host._skill_detail_surface().DETAIL_LAZY_STACK_SEPARATION
-
-
-func _add_fishing_preview_standalone_action(stack: VBoxContainer, skill_id: String, action: Dictionary, content_width: float, state: Dictionary) -> void:
-	var action_card: Dictionary = host._skill_swipe_activity_surface()._skill_swipe_preview_action_card(skill_id, action, content_width)
-	(action_card["card"] as Dictionary)["preview_only"] = true
-	var root := action_card["root"] as Control
-	_set_preview_controls_mouse_filter(root)
-	stack.add_child(root)
-	(state["action_cards"] as Array).append(action_card["card"])
-
-
-func _mark_fishing_preview_module_cards(built: Dictionary) -> void:
-	var area_key := str(built.get("area_key", ""))
-	var area_card := built.get("area_card", {}) as Dictionary
-	if area_card.is_empty():
-		if not area_key.is_empty():
-			host._skill_detail_surface()._discard_action_card_key(area_key)
-		return
-	area_card["preview_only"] = true
-	for raw_method_card in (area_card.get("method_slots", {}) as Dictionary).values():
-		var method_card := raw_method_card as Dictionary
-		if method_card.is_empty():
-			continue
-		method_card["preview_only"] = true
-	_discard_fishing_area_module_card_keys(area_key, area_card, str(area_card.get("skill_id", "fishing")))
+	var row := SkillDetailSurface.planned_row({
+		"kind": "action", "entry": {"kind": "action", "action": action}, "track_id": action_id
+	}, y)
+	row.height = host._skill_detail_surface()._detail_lazy_entry_height(row)
+	plan.append(row)
+	return y + row.height + SkillDetailSurface.DETAIL_LAZY_STACK_SEPARATION
 
 
 func _discard_fishing_area_module_card_keys(area_key: String, area_card: Dictionary, skill_id: String) -> void:
@@ -4318,8 +3745,7 @@ func _discard_fishing_area_module_card_keys(area_key: String, area_card: Diction
 		host._skill_detail_surface()._discard_action_card_key(host._action_key(skill_id, str(raw_method_id)))
 	for raw_method_card in (area_card.get("method_slots", {}) as Dictionary).values():
 		var method_card := raw_method_card as Dictionary
-		if method_card.is_empty():
-			continue
+		if method_card.is_empty(): continue
 		var action_id := str(method_card.get("action_id", ""))
 		if not action_id.is_empty():
 			host._skill_detail_surface()._discard_action_card_key(host._action_key(skill_id, action_id))
@@ -4332,37 +3758,11 @@ func _discard_fishing_area_module_card_keys(area_key: String, area_card: Diction
 			host._skill_detail_surface()._discard_action_card_key(location_key)
 
 
-func _set_preview_controls_mouse_filter(root: Control) -> void:
-	if root == null:
-		return
-	if not root.has_meta("preview_original_mouse_filter"):
-		root.set_meta("preview_original_mouse_filter", root.mouse_filter)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for child in root.get_children():
-		var child_control := child as Control
-		if child_control != null:
-			_set_preview_controls_mouse_filter(child_control)
-
-
 func _fishing_offer_unlock_level(offer_id: String) -> int:
-	match offer_id:
-		"net":
-			return FishingState.FISHING_NET_OFFER_UNLOCK_LEVEL
-		"rod":
-			return FishingState.FISHING_ROD_OFFER_UNLOCK_LEVEL
-		"reinforced_rod":
-			return FishingState.FISHING_REINFORCED_ROD_UNLOCK_LEVEL
-		"star_rod":
-			return FishingState.FISHING_STAR_ROD_UNLOCK_LEVEL
-		"boat":
-			return FishingState.FISHING_BOAT_OFFER_UNLOCK_LEVEL
-		"mirror":
-			return FishingState.FISHING_MIRROR_OFFER_UNLOCK_LEVEL
-	return 999999
+	return OFFER_LEVELS.get(offer_id, 999999)
 
 func _configure_fishing_equipment_offer_title(title: Label) -> void:
-	if title == null:
-		return
+	if title == null: return
 	title.add_theme_color_override("font_outline_color", host.COLOR_INK)
 	title.add_theme_constant_override("outline_size", 16)
 	title.add_theme_font_size_override("font_size", 52)
@@ -4371,14 +3771,8 @@ func _configure_fishing_equipment_offer_title(title: Label) -> void:
 	title.autowrap_mode = TextServer.AUTOWRAP_OFF
 	title.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	title.anchor_left = 0.0
-	title.anchor_right = 1.0
-	title.anchor_top = 0.0
-	title.anchor_bottom = 0.0
-	title.offset_left = FISHING_EQUIPMENT_OFFER_TITLE_SIDE_INSET
-	title.offset_right = -FISHING_EQUIPMENT_OFFER_TITLE_SIDE_INSET
-	title.offset_top = 24
-	title.offset_bottom = 104
+	title.set_anchors_preset(Control.PRESET_TOP_WIDE, true)
+	UiLayout.offsets(title, FISHING_EQUIPMENT_OFFER_TITLE_SIDE_INSET, 24, -FISHING_EQUIPMENT_OFFER_TITLE_SIDE_INSET, 104)
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# The mirror offer's title came out with offset_right rewritten to +896 (twice the card
 	# width), which pushed "Reflection mirror" off the right edge. Keep the insets pinned.
@@ -4386,22 +3780,21 @@ func _configure_fishing_equipment_offer_title(title: Label) -> void:
 
 
 func _restore_fishing_offer_title_insets(title: Label) -> void:
-	if title == null or not is_instance_valid(title):
-		return
+	if not is_instance_valid(title): return
 	if absf(title.offset_left - FISHING_EQUIPMENT_OFFER_TITLE_SIDE_INSET) > 0.5 or absf(title.offset_right + FISHING_EQUIPMENT_OFFER_TITLE_SIDE_INSET) > 0.5:
 		title.offset_left = FISHING_EQUIPMENT_OFFER_TITLE_SIDE_INSET
 		title.offset_right = -FISHING_EQUIPMENT_OFFER_TITLE_SIDE_INSET
 
-func _fishing_offer_shell(content_width: float, offer_height: float, texture: Texture2D, shade_alpha: float, clip_contents := false, fallback_color := Color.TRANSPARENT, feather_height := 60.0) -> Dictionary:
+func _fishing_offer_shell(
+		content_width: float, texture: Texture2D, shade_alpha: float,
+		clip_contents := false, fallback_color := Color.TRANSPARENT
+) -> Dictionary:
 	var root := Control.new()
-	root.custom_minimum_size = Vector2(content_width, offer_height)
+	root.custom_minimum_size = Vector2(content_width, FISHING_OFFER_HEIGHT)
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var pop_card := Control.new()
-	pop_card.anchor_left = 0.0
-	pop_card.anchor_right = 1.0
-	pop_card.anchor_top = 0.0
-	pop_card.anchor_bottom = 1.0
+	pop_card.set_anchors_preset(Control.PRESET_FULL_RECT, true)
 	pop_card.offset_left = host.ACTION_CARD_POP_GUTTER
 	pop_card.offset_right = -host.ACTION_CARD_POP_GUTTER
 	pop_card.clip_contents = clip_contents
@@ -4410,8 +3803,6 @@ func _fishing_offer_shell(content_width: float, offer_height: float, texture: Te
 	var bg := RoundedTextureRect.new()
 	bg.texture = texture
 	bg.radius = 32.0
-	bg.art_height = offer_height
-	bg.feather_height = feather_height
 	if fallback_color.a > 0.0:
 		bg.fallback_color = fallback_color
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -4456,24 +3847,18 @@ func _fishing_offer_hint(pop_card: Control, hint_text: String, available: bool) 
 		hint.add_theme_font_override("font", host.app_bold_font)
 	hint.add_theme_color_override("font_outline_color", host.COLOR_INK)
 	hint.add_theme_constant_override("outline_size", 16)
-	hint.anchor_left = 0.0
-	hint.anchor_right = 1.0
-	hint.anchor_top = 1.0
-	hint.anchor_bottom = 1.0
-	hint.offset_left = 52
-	hint.offset_right = -52
-	hint.offset_top = -92
-	hint.offset_bottom = -24
+	hint.set_anchors_preset(Control.PRESET_BOTTOM_WIDE, true)
+	UiLayout.offsets(hint, 52, -92, -52, -24)
 	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pop_card.add_child(hint)
 	return hint
 
 func _build_fishing_net_offer_module(content_width: float) -> Control:
-	var shell := _fishing_offer_shell(content_width, FISHING_NET_OFFER_HEIGHT, host.visual_texture_cache._first_texture_or_visual_fallback([
+	var shell := _fishing_offer_shell(content_width, host.visual_texture_cache._first_texture_or_visual_fallback([
 		"res://assets/content/fishing/backgrounds/beach-rocky-zoom.png",
 		"res://assets/content/fishing/backgrounds/00-tide-pool-shallows.png"
-	]), 0.06, false, ThemeStyles.skill_theme_color("fishing", host.COLOR_BLUE).darkened(0.12), 0.0)
+	]), 0.06, false, ThemeStyles.skill_theme_color("fishing", host.COLOR_BLUE).darkened(0.12))
 	var root := shell.get("root") as Control
 	var pop_card := shell.get("pop") as Control
 
@@ -4488,10 +3873,7 @@ func _build_fishing_net_offer_module(content_width: float) -> Control:
 	net_motion_root.anchor_right = 0.5
 	net_motion_root.anchor_top = 0.5
 	net_motion_root.anchor_bottom = 0.5
-	net_motion_root.offset_left = -129.25
-	net_motion_root.offset_right = 129.25
-	net_motion_root.offset_top = -82.25
-	net_motion_root.offset_bottom = 99.25
+	UiLayout.offsets(net_motion_root, -129.25, -82.25, 129.25, 99.25)
 	net_motion_root.custom_minimum_size = Vector2(258.5, 181.5)
 	net_motion_root.size = Vector2(258.5, 181.5)
 	net_motion_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -4499,10 +3881,7 @@ func _build_fishing_net_offer_module(content_width: float) -> Control:
 	pop_card.add_child(net_motion_root)
 
 	var net_art: TextureRect = host.visual_texture_cache._image("res://assets/content/fishing/tools/selector-chunky-net.png", Vector2(258.5, 181.5))
-	net_art.anchor_left = 0.0
-	net_art.anchor_right = 0.0
-	net_art.anchor_top = 0.0
-	net_art.anchor_bottom = 0.0
+	net_art.set_anchors_preset(Control.PRESET_TOP_LEFT, true)
 	net_art.position = Vector2.ZERO
 	net_art.size = Vector2(258.5, 181.5)
 	net_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -4518,7 +3897,7 @@ func _fishing_offer_art_modulate(available: bool, available_modulate := Color.WH
 	return available_modulate if available else FISHING_OFFER_UNAVAILABLE_ART_MODULATE
 
 func _build_fishing_rod_offer_module(content_width: float) -> Control:
-	var shell := _fishing_offer_shell(content_width, FISHING_ROD_OFFER_HEIGHT, host.visual_texture_cache._texture_or_visual_fallback("res://assets/content/fishing/backgrounds/02-river-bend.png"), 0.28)
+	var shell := _fishing_offer_shell(content_width, host.visual_texture_cache._texture_or_visual_fallback("res://assets/content/fishing/backgrounds/02-river-bend.png"), 0.28)
 	var root := shell.get("root") as Control
 	var pop_card := shell.get("pop") as Control
 
@@ -4534,10 +3913,7 @@ func _build_fishing_rod_offer_module(content_width: float) -> Control:
 	rod_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rod_button.add_child(rod_art)
 	rod_art.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	rod_art.offset_left = -130
-	rod_art.offset_top = -80
-	rod_art.offset_right = 130
-	rod_art.offset_bottom = 100
+	UiLayout.offsets(rod_art, -130, -80, 130, 100)
 
 	var hint_text := "Buy for %s fish" % GameFormatting.compact_number(float(FishingState.purchase_cost("line")), 3)
 	if host.fishing_runtime.fish_currency < FishingState.purchase_cost("line"):
@@ -4547,7 +3923,7 @@ func _build_fishing_rod_offer_module(content_width: float) -> Control:
 	return root
 
 func _build_fishing_mirror_offer_module(content_width: float) -> Control:
-	var shell := _fishing_offer_shell(content_width, FISHING_MIRROR_OFFER_HEIGHT, host.visual_texture_cache._texture_or_visual_fallback("res://assets/content/fishing/backgrounds/11-cosmic-dream-sea.png"), 0.34)
+	var shell := _fishing_offer_shell(content_width, host.visual_texture_cache._texture_or_visual_fallback("res://assets/content/fishing/backgrounds/11-cosmic-dream-sea.png"), 0.34)
 	var root := shell.get("root") as Control
 	var pop_card := shell.get("pop") as Control
 
@@ -4563,10 +3939,7 @@ func _build_fishing_mirror_offer_module(content_width: float) -> Control:
 	mirror_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mirror_button.add_child(mirror_art)
 	mirror_art.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	mirror_art.offset_left = -130
-	mirror_art.offset_top = -80
-	mirror_art.offset_right = 130
-	mirror_art.offset_bottom = 100
+	UiLayout.offsets(mirror_art, -130, -80, 130, 100)
 
 	var hint_text := "Buy for %s fish" % GameFormatting.compact_number(float(FishingState.purchase_cost("mirror")), 3)
 	if host.fishing_runtime.fish_currency < FishingState.purchase_cost("mirror"):
@@ -4582,7 +3955,7 @@ func _fishing_rod_upgrade_title(tool_id: String) -> String:
 	return "Star rod" if tool_id == "star_rod" else "Good rod"
 
 func _build_fishing_rod_upgrade_offer_module(content_width: float, tool_id: String) -> Control:
-	var shell := _fishing_offer_shell(content_width, FISHING_ROD_UPGRADE_OFFER_HEIGHT, host.visual_texture_cache._texture_or_visual_fallback("res://assets/content/fishing/backgrounds/04-frozen-lake.png" if tool_id == "star_rod" else "res://assets/content/fishing/backgrounds/05-coral-reef-shallows.png"), 0.30, true)
+	var shell := _fishing_offer_shell(content_width, host.visual_texture_cache._texture_or_visual_fallback("res://assets/content/fishing/backgrounds/04-frozen-lake.png" if tool_id == "star_rod" else "res://assets/content/fishing/backgrounds/05-coral-reef-shallows.png"), 0.30, true)
 	var root := shell.get("root") as Control
 	var pop_card := shell.get("pop") as Control
 
@@ -4599,10 +3972,7 @@ func _build_fishing_rod_upgrade_offer_module(content_width: float, tool_id: Stri
 	rod_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	upgrade_button.add_child(rod_art)
 	rod_art.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	rod_art.offset_left = -130
-	rod_art.offset_top = -80
-	rod_art.offset_right = 130
-	rod_art.offset_bottom = 100
+	UiLayout.offsets(rod_art, -130, -80, 130, 100)
 
 	var hint_text := "Upgrade for %s fish" % GameFormatting.compact_number(float(cost), 3)
 	if host.fishing_runtime.fish_currency < cost:
@@ -4612,7 +3982,7 @@ func _build_fishing_rod_upgrade_offer_module(content_width: float, tool_id: Stri
 	return root
 
 func _build_fishing_boat_offer_module(content_width: float) -> Control:
-	var shell := _fishing_offer_shell(content_width, FISHING_BOAT_OFFER_HEIGHT, host.visual_texture_cache._texture_or_visual_fallback("res://assets/content/fishing/backgrounds/07-rowboat-offshore.png"), 0.30, true)
+	var shell := _fishing_offer_shell(content_width, host.visual_texture_cache._texture_or_visual_fallback("res://assets/content/fishing/backgrounds/07-rowboat-offshore.png"), 0.30, true)
 	var root := shell.get("root") as Control
 	var pop_card := shell.get("pop") as Control
 
@@ -4629,10 +3999,7 @@ func _build_fishing_boat_offer_module(content_width: float) -> Control:
 	boat_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boat_button.add_child(boat_art)
 	boat_art.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	boat_art.offset_left = -130
-	boat_art.offset_top = -80
-	boat_art.offset_right = 130
-	boat_art.offset_bottom = 100
+	UiLayout.offsets(boat_art, -130, -80, 130, 100)
 
 	var hint_text := "Build for %s Softwood" % GameFormatting.compact_number(float(FishingState.purchase_cost("boat")), 3)
 	if SkillState.host_skill_level(host, "build") < FishingState.FISHING_BOAT_BUILD_REQUIRED_LEVEL:
@@ -4644,8 +4011,7 @@ func _build_fishing_boat_offer_module(content_width: float) -> Control:
 	return root
 
 func _activate_fishing_offer_button(offer_id: String, source: Button) -> void:
-	if source == null or not is_instance_valid(source):
-		return
+	if not is_instance_valid(source): return
 	match offer_id:
 		"net":
 			var net_art: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(int(source.get_meta("fishing_net_art_id", 0))))
@@ -4661,11 +4027,10 @@ func _activate_fishing_offer_button(offer_id: String, source: Button) -> void:
 
 
 func _on_fishing_net_offer_pressed(net_button: Control, net_art: Control = null) -> void:
-	if host.fishing_runtime.net_collected or host.fishing_runtime.net_collect_pending:
-		return
+	if host.fishing_runtime.net_collected or host.fishing_runtime.net_collect_pending: return
 	host.fishing_runtime.net_collect_pending = true
 	var collect_animation_started := false
-	if net_button != null and is_instance_valid(net_button):
+	if is_instance_valid(net_button):
 		host._reward_feedback_surface()._float_reward(net_button, net_button, "Net found!", 58, host.COLOR_GOLD, Vector2(0, -20), Vector2(0, -85), 0.0)
 		collect_animation_started = _collect_fishing_net_offer_to_wallet(net_art if net_art != null and is_instance_valid(net_art) else net_button)
 		_play_fishing_offer_collected_transition(net_button, FishingState.FISHING_NET_COLLECT_LAYOUT_DELAY_SECONDS if collect_animation_started else 0.10, collect_animation_started)
@@ -4687,17 +4052,16 @@ func _finish_fishing_net_collect() -> void:
 
 
 func _on_fishing_rod_offer_pressed(rod_button: Control) -> void:
-	if host.fishing_runtime.rod_collected:
-		return
+	if host.fishing_runtime.rod_collected: return
 	if host.fishing_runtime.fish_currency < FishingState.purchase_cost("line"):
-		if rod_button != null and is_instance_valid(rod_button):
+		if is_instance_valid(rod_button):
 			host._reward_feedback_surface()._float_reward(rod_button, rod_button, "Need %s fish" % GameFormatting.compact_number(float(FishingState.purchase_cost("line")), 3), 50, Color("#ffd95a"), Vector2(0, -20), Vector2(0, -75), 0.0)
 		host._reward_feedback_surface()._set_result("Need %s fish for the rod." % GameFormatting.compact_number(float(FishingState.purchase_cost("line")), 3))
 		return
 	host.fishing_runtime.fish_currency = maxf(0.0, host.fishing_runtime.fish_currency - float(FishingState.purchase_cost("line")))
 	host.fishing_runtime.rod_collected = true
 	host.save_game()
-	if rod_button != null and is_instance_valid(rod_button):
+	if is_instance_valid(rod_button):
 		host._reward_feedback_surface()._float_reward(rod_button, rod_button, "Rod collected!", 58, host.COLOR_GOLD, Vector2(0, -20), Vector2(0, -85), 0.0)
 		_fly_fishing_tool_to_wallet(rod_button, _fishing_small_tool_icon_path("line"))
 		_play_fishing_offer_collected_transition(rod_button)
@@ -4708,13 +4072,12 @@ func _on_fishing_rod_offer_pressed(rod_button: Control) -> void:
 
 func _on_fishing_rod_upgrade_offer_pressed(tool_id: String, upgrade_button: Control) -> void:
 	var needs_previous: bool = (tool_id == "star_rod" and not host.fishing_runtime.reinforced_rod_collected) or (tool_id == "reinforced_rod" and not host.fishing_runtime.rod_collected)
-	if needs_previous:
-		return
+	if needs_previous: return
 	if (tool_id == "star_rod" and host.fishing_runtime.star_rod_collected) or (tool_id == "reinforced_rod" and host.fishing_runtime.reinforced_rod_collected):
 		return
 	var cost := _fishing_rod_upgrade_cost(tool_id)
 	if host.fishing_runtime.fish_currency < cost:
-		if upgrade_button != null and is_instance_valid(upgrade_button):
+		if is_instance_valid(upgrade_button):
 			host._reward_feedback_surface()._float_reward(upgrade_button, upgrade_button, "Need %s fish" % GameFormatting.compact_number(float(cost), 3), 50, Color("#ffd95a"), Vector2(0, -20), Vector2(0, -75), 0.0)
 		host._reward_feedback_surface()._set_result("Need %s fish for the %s." % [GameFormatting.compact_number(float(cost), 3), _fishing_rod_upgrade_title(tool_id)])
 		return
@@ -4724,7 +4087,7 @@ func _on_fishing_rod_upgrade_offer_pressed(tool_id: String, upgrade_button: Cont
 	else:
 		host.fishing_runtime.reinforced_rod_collected = true
 	host.save_game()
-	if upgrade_button != null and is_instance_valid(upgrade_button):
+	if is_instance_valid(upgrade_button):
 		host._reward_feedback_surface()._float_reward(upgrade_button, upgrade_button, "%s collected!" % _fishing_rod_upgrade_title(tool_id), 58, host.COLOR_GOLD, Vector2(0, -20), Vector2(0, -85), 0.0)
 		_fly_fishing_tool_to_wallet(upgrade_button, _fishing_small_tool_icon_path(tool_id))
 		_play_fishing_offer_collected_transition(upgrade_button)
@@ -4734,22 +4097,21 @@ func _on_fishing_rod_upgrade_offer_pressed(tool_id: String, upgrade_button: Cont
 
 
 func _on_fishing_boat_offer_pressed(boat_button: Control) -> void:
-	if host.fishing_runtime.boat_built:
-		return
+	if host.fishing_runtime.boat_built: return
 	if SkillState.host_skill_level(host, "build") < FishingState.FISHING_BOAT_BUILD_REQUIRED_LEVEL:
-		if boat_button != null and is_instance_valid(boat_button):
+		if is_instance_valid(boat_button):
 			host._reward_feedback_surface()._float_reward(boat_button, boat_button, "Building Lv %s required" % FishingState.FISHING_BOAT_BUILD_REQUIRED_LEVEL, 48, Color("#ffd95a"), Vector2(0, -20), Vector2(0, -75), 0.0)
 		host._reward_feedback_surface()._set_result("Building Lv %s required to build the boat." % FishingState.FISHING_BOAT_BUILD_REQUIRED_LEVEL)
 		return
 	if host.material_runtime.amount("softwood") < float(FishingState.purchase_cost("boat")):
-		if boat_button != null and is_instance_valid(boat_button):
+		if is_instance_valid(boat_button):
 			host._reward_feedback_surface()._float_reward(boat_button, boat_button, "Need %s Softwood" % GameFormatting.compact_number(float(FishingState.purchase_cost("boat")), 3), 50, Color("#ffd95a"), Vector2(0, -20), Vector2(0, -75), 0.0)
 		host._reward_feedback_surface()._set_result("Need %s Softwood for the boat." % GameFormatting.compact_number(float(FishingState.purchase_cost("boat")), 3))
 		return
 	host.material_runtime.spend_amount("softwood", float(FishingState.purchase_cost("boat")))
 	host.fishing_runtime.boat_built = true
 	host.save_game()
-	if boat_button != null and is_instance_valid(boat_button):
+	if is_instance_valid(boat_button):
 		host._reward_feedback_surface()._float_reward(boat_button, boat_button, "Boat built!", 58, host.COLOR_GOLD, Vector2(0, -20), Vector2(0, -85), 0.0)
 		_fly_fishing_tool_to_wallet(boat_button, "res://assets/content/fishing/tools/selector-chunky-boat.png")
 		_play_fishing_offer_collected_transition(boat_button)
@@ -4759,17 +4121,16 @@ func _on_fishing_boat_offer_pressed(boat_button: Control) -> void:
 
 
 func _on_fishing_mirror_offer_pressed(mirror_button: Control) -> void:
-	if host.fishing_runtime.mirror_collected:
-		return
+	if host.fishing_runtime.mirror_collected: return
 	if host.fishing_runtime.fish_currency < FishingState.purchase_cost("mirror"):
-		if mirror_button != null and is_instance_valid(mirror_button):
+		if is_instance_valid(mirror_button):
 			host._reward_feedback_surface()._float_reward(mirror_button, mirror_button, "Need %s fish" % GameFormatting.compact_number(float(FishingState.purchase_cost("mirror")), 3), 50, Color("#ffd95a"), Vector2(0, -20), Vector2(0, -75), 0.0)
 		host._reward_feedback_surface()._set_result("Need %s fish for the mirror." % GameFormatting.compact_number(float(FishingState.purchase_cost("mirror")), 3))
 		return
 	host.fishing_runtime.fish_currency = maxf(0.0, host.fishing_runtime.fish_currency - float(FishingState.purchase_cost("mirror")))
 	host.fishing_runtime.mirror_collected = true
 	host.save_game()
-	if mirror_button != null and is_instance_valid(mirror_button):
+	if is_instance_valid(mirror_button):
 		host._reward_feedback_surface()._float_reward(mirror_button, mirror_button, "Mirror collected!", 58, host.COLOR_GOLD, Vector2(0, -20), Vector2(0, -85), 0.0)
 		_fly_fishing_tool_to_wallet(mirror_button, "res://assets/content/fishing/tools/selector-chunky-mirror.png")
 		_play_fishing_offer_collected_transition(mirror_button)
@@ -4779,11 +4140,9 @@ func _on_fishing_mirror_offer_pressed(mirror_button: Control) -> void:
 
 
 func _start_fishing_net_offer_idle_motion(net_root: Control) -> void:
-	if net_root == null or not is_instance_valid(net_root):
-		return
+	if not is_instance_valid(net_root): return
 	await host.get_tree().process_frame
-	if net_root == null or not is_instance_valid(net_root):
-		return
+	if not is_instance_valid(net_root): return
 	net_root.pivot_offset = net_root.size * 0.5
 	var base_position := net_root.position
 	host._app_lifecycle_runtime()._kill_meta_tween(net_root, "fishing_net_offer_idle_tween")
@@ -4796,8 +4155,7 @@ func _start_fishing_net_offer_idle_motion(net_root: Control) -> void:
 
 func _apply_fishing_net_offer_idle_frame(value: float, net_root_id: int, base_position: Vector2) -> void:
 	var net_root: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(net_root_id))
-	if net_root == null:
-		return
+	if net_root == null: return
 	var phase := value * TAU
 	var bob := sin(phase) * 10.0
 	var sway := sin(phase + 0.6) * 7.0
@@ -4805,7 +4163,7 @@ func _apply_fishing_net_offer_idle_frame(value: float, net_root_id: int, base_po
 	net_root.rotation = sin(phase - 0.4) * 0.055
 
 func _collect_fishing_net_offer_to_wallet(net_root: Control) -> bool:
-	if net_root == null or not is_instance_valid(net_root) or host._skill_detail_surface().detail_fish_circle == null or not is_instance_valid(host._skill_detail_surface().detail_fish_circle):
+	if not is_instance_valid(net_root) or host._skill_detail_surface().detail_fish_circle == null or not is_instance_valid(host._skill_detail_surface().detail_fish_circle):
 		return false
 	host._app_lifecycle_runtime()._kill_meta_tween(net_root, "fishing_net_offer_idle_tween")
 	var source_rect := net_root.get_global_rect()
@@ -4818,10 +4176,7 @@ func _collect_fishing_net_offer_to_wallet(net_root: Control) -> bool:
 		old_parent.remove_child(net_root)
 	var collection_canvas := _fishing_collection_canvas()
 	collection_canvas.add_child(net_root)
-	net_root.anchor_left = 0.0
-	net_root.anchor_right = 0.0
-	net_root.anchor_top = 0.0
-	net_root.anchor_bottom = 0.0
+	net_root.set_anchors_preset(Control.PRESET_TOP_LEFT, true)
 	net_root.size = source_rect.size
 	net_root.position = start - net_root.size * 0.5
 	net_root.pivot_offset = net_root.size * 0.5
@@ -4833,8 +4188,7 @@ func _collect_fishing_net_offer_to_wallet(net_root: Control) -> bool:
 	return true
 
 func _fishing_collection_canvas() -> CanvasLayer:
-	if fishing_collection_canvas != null and is_instance_valid(fishing_collection_canvas):
-		return fishing_collection_canvas
+	if is_instance_valid(fishing_collection_canvas): return fishing_collection_canvas
 	var canvas := CanvasLayer.new()
 	canvas.name = "FishingCollectionCanvas"
 	canvas.layer = FISHING_COLLECTION_CANVAS_LAYER
@@ -4846,11 +4200,10 @@ func clear_fishing_collection_canvas_cache() -> void:
 	fishing_collection_canvas = null
 
 func _fly_fishing_tool_to_wallet(source: Control, texture_path: String, staged_net_collect := false) -> void:
-	if source == null or not is_instance_valid(source) or host._skill_detail_surface().detail_fish_circle == null or not is_instance_valid(host._skill_detail_surface().detail_fish_circle):
+	if not is_instance_valid(source) or host._skill_detail_surface().detail_fish_circle == null or not is_instance_valid(host._skill_detail_surface().detail_fish_circle):
 		return
 	var texture: Texture2D = host.visual_texture_cache._texture(texture_path)
-	if texture == null:
-		return
+	if texture == null: return
 	var source_rect := source.get_global_rect()
 	var target_rect: Rect2 = host._skill_detail_surface().detail_fish_circle.get_global_rect() if staged_net_collect else host._skill_detail_surface().detail_fish_circle.tool_icon_global_rect() if host._skill_detail_surface().detail_fish_circle.has_method("tool_icon_global_rect") else host._skill_detail_surface().detail_fish_circle.get_global_rect()
 	var to_local: Transform2D = host.get_global_transform_with_canvas().affine_inverse()
@@ -4884,8 +4237,7 @@ func _fly_fishing_tool_to_wallet(source: Control, texture_path: String, staged_n
 	_play_fishing_wallet_circle_pop()
 
 func _play_staged_net_collect_to_wallet(art: Control, target: Vector2) -> void:
-	if art == null or not is_instance_valid(art):
-		return
+	if not is_instance_valid(art): return
 	var start_position := art.position
 	var target_position := target - art.size * 0.5
 	var glow := FeatheredCollectGlow.new()
@@ -4916,8 +4268,7 @@ func _play_staged_net_collect_to_wallet(art: Control, target: Vector2) -> void:
 
 func _apply_fishing_net_collect_start_hover_frame(value: float, art_id: int, start_position: Vector2) -> void:
 	var flyer: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(art_id))
-	if flyer == null:
-		return
+	if flyer == null: return
 	var bob := sin(value * TAU * 2.0) * 10.0
 	var sway := sin(value * TAU * 1.35 + 0.7) * 8.0
 	flyer.position = start_position + Vector2(sway, bob)
@@ -4925,23 +4276,20 @@ func _apply_fishing_net_collect_start_hover_frame(value: float, art_id: int, sta
 
 func _apply_fishing_net_collect_target_hover_frame(value: float, art_id: int, target_position: Vector2) -> void:
 	var flyer: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(art_id))
-	if flyer == null:
-		return
+	if flyer == null: return
 	var bob := sin(value * TAU * 2.4) * 8.0
 	var sway := sin(value * TAU * 1.55) * 6.0
 	flyer.position = target_position + Vector2(sway, bob)
 	flyer.rotation = sin(value * TAU * 1.8) * 0.055
 
 func _play_fishing_offer_collected_transition(source: Control, start_delay := 0.10, collapse_after_fade := false) -> void:
-	if source == null or not is_instance_valid(source) or source.is_queued_for_deletion():
-		return
+	if not is_instance_valid(source) or source.is_queued_for_deletion(): return
 	source.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if source is BaseButton:
 		host._app_lifecycle_runtime().set_base_button_disabled_if_changed(source as BaseButton, true)
 	var pop_card := source.get_parent() as Control
 	var root := pop_card.get_parent() as Control if pop_card != null and is_instance_valid(pop_card) else null
-	if root == null or not is_instance_valid(root) or root.is_queued_for_deletion():
-		return
+	if not is_instance_valid(root) or root.is_queued_for_deletion(): return
 	var track_id := str(root.get_meta("detail_lazy_track_id", ""))
 	if not track_id.is_empty() and not collapse_after_fade:
 		host._skill_detail_surface()._apply_detail_lazy_entry_height(0.0, track_id)
@@ -4962,8 +4310,7 @@ func _play_fishing_offer_collected_transition(source: Control, start_delay := 0.
 
 func _apply_fishing_offer_collected_height(value: float, root_id: int) -> void:
 	var root: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(root_id))
-	if root == null or root.is_queued_for_deletion():
-		return
+	if root == null or root.is_queued_for_deletion(): return
 	root.custom_minimum_size = Vector2(root.custom_minimum_size.x, value)
 	root.size.y = value
 	root.update_minimum_size()
@@ -4973,8 +4320,7 @@ func _apply_fishing_offer_collected_height(value: float, root_id: int) -> void:
 
 func _toggle_fishing_tool_information(tool_id: String, tool_name: String, base_height: float) -> void:
 	var popup := fishing_tool_wallet_popup
-	if not is_instance_valid(popup):
-		return
+	if not is_instance_valid(popup): return
 	var old := popup.get_node_or_null("FishingToolDetails")
 	if old != null:
 		var same: bool = str(old.get_meta("tool_id", "")) == tool_id
@@ -5041,7 +4387,8 @@ func _fishing_tool_information(tool_id: String) -> String:
 			detail = "Space fishing only."
 	return detail
 
-func _attach_fishing_method_rates(card: Dictionary) -> void:
+func _attach_fishing_method_rates(card: Dictionary, unlocked: bool) -> void:
+	if unlocked: host.fishing_runtime.initialize_location_tool(str(card.action_id))
 	_attach_fishing_location_tool_selector(card)
 	var column := card.get("method_hit_control") as VBoxContainer
 	if column == null: return
@@ -5049,15 +4396,8 @@ func _attach_fishing_method_rates(card: Dictionary) -> void:
 	panel.name = "FishingExpectedRates"
 	panel.custom_minimum_size.x = 280
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	var style := StyleBoxFlat.new()
-	style.bg_color = ThemeStyles.skill_theme_color("fishing", host.COLOR_BLUE)
-	style.border_color = host.COLOR_INK
-	style.set_border_width_all(6)
-	style.set_corner_radius_all(14)
-	style.content_margin_left = 8
-	style.content_margin_right = 8
-	style.content_margin_top = 4
-	style.content_margin_bottom = 4
+	var style := UiLayout.panel_style(ThemeStyles.skill_theme_color("fishing", host.COLOR_BLUE), host.COLOR_INK, 6, 14)
+	UiLayout.content_margins(style, 8, 4, 8, 4)
 	panel.add_theme_stylebox_override("panel", style)
 	panel.visible = false
 	panel.modulate.a = 0.0
@@ -5086,15 +4426,19 @@ func _attach_fishing_method_rates(card: Dictionary) -> void:
 		stack.add_child(label)
 		card["rate_" + kind] = label
 	card["rate_panel"] = panel
-	_update_fishing_method_rate_labels(card, card.action, host._activity_unlock_runtime()._is_action_unlocked(str(card.skill_id), card.action))
+	_update_fishing_method_rate_labels(card, card.action, unlocked)
 
 func _update_fishing_method_rate_labels(card: Dictionary, action: Dictionary, unlocked: bool) -> void:
 	var panel := card.get("rate_panel") as Control
-	if panel == null or not is_instance_valid(panel): return
+	if not is_instance_valid(panel): return
 	panel.set_meta("rate_unlocked", unlocked)
 	var selector := card.get("tool_selector") as Control
 	if selector != null: selector.visible = unlocked
 	if not unlocked: return
+	# The selector stays live while scrolling. Compute its hidden estimates
+	# on the next normal stat refresh or immediately when the picker opens.
+	if host._skill_detail_surface().detail_scroll_visual_work_this_frame and not panel.visible and not fishing_tool_wallet_open:
+		return
 	host.fishing_runtime.initialize_location_tool(str(card.action_id))
 	var rates: Dictionary = host.fishing_runtime.expected_rates_for_area(host, action)
 	for kind in ["food", "xp"]:
@@ -5117,7 +4461,6 @@ func _attach_fishing_location_tool_selector(method_card: Dictionary) -> void:
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	var action_id := str(method_card.action_id)
-	if host._activity_unlock_runtime()._is_action_unlocked(str(method_card.skill_id), method_card.action): host.fishing_runtime.initialize_location_tool(action_id)
 	icon.texture = _fishing_small_tool_icon_texture(host.fishing_runtime.tool_id_for_action(action_id))
 	icon.position = Vector2(6, 6)
 	icon.size = Vector2(92, 92)

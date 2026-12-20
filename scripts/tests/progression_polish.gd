@@ -47,6 +47,11 @@ func _run() -> void:
 	check(game._navigation_shell()._shop_unlocked(), "Fixture earns five bronze medals for Shop")
 	var xp := SkillState.xp_progress(game.skills, "build", 6)
 	check(xp.level_current == 15, "XP counter begins at this level's threshold")
+	var capped := {"build": {"xp": SkillState.xp_for_level(99)}}
+	check(SkillState.xp_progress(capped, "build", 99).pct == 100.0, "Level 99 fills the XP bar")
+	capped.build.xp += 75
+	var overflow := SkillState.xp_progress(capped, "build", 99)
+	check(overflow.pct == 100.0 and overflow.current == capped.build.xp, "XP keeps accumulating at the cap")
 	check(SkillState.level_xp_text(game.skills, "build", 6).contains("15/"), "XP text matches current-level fraction")
 	game.desktop_layout.rotate_slots("fight")
 	game.selected_skill_id = "fight"
@@ -71,31 +76,45 @@ func _run() -> void:
 		if item.skill_id == "build" and item.project.id == "build-repair-small-shack": panel = item
 	check(is_instance_valid(panel), "Next project is mounted beside the source")
 	if is_instance_valid(panel):
-		check(panel.next_unlock, "Nearest locked project has the emphasis")
-		check(panel.status_label.text == "Patch Fence", "Compact cover identifies unfinished work")
-		check(panel.rail.value > 0, "Actual completion advances the visible requirement rail")
+		var projects = game._project_runtime()
+		var gate: Dictionary = projects.first_barrier("build", game.actions_by_skill.build)
+		check(gate.get("id") == panel.action.id, "First unfinished barrier is mounted")
+		check(panel.title.text == panel.action.name, "Barrier identifies the blocked activity")
+		check(panel.bar.value == 0.0 and panel.percentage.text == "0%", "Patch Fence does not clear the barrier")
 	await capture_responsive("project-contribution")
 	if is_instance_valid(panel):
-		await click(panel.hit_button.get_global_rect().get_center())
-		await settle(0.35)
-		var source_button: Button
-		for button in get_nodes_in_group("feedback_help_buttons"):
-			if button.get_meta("project_source", "") == "build:patch-fence" and button.is_visible_in_tree(): source_button = button
-		check(is_instance_valid(source_button), "Project source button is available")
-		if is_instance_valid(source_button):
-			await click(source_button.get_global_rect().get_center())
-			await wait_layout()
-			check(game.selected_skill_id == "build", "Project source navigation selects the requested skill")
+		var tap_point: Vector2 = panel.tap.get_global_rect().get_center()
+		await click(tap_point)
+		await settle(game._project_runtime().hit_seconds(6) + 0.32)
+		check(game._project_runtime().active_id == panel.project.id and game.running_action_id.is_empty(), "Clicking the blocker starts work in its column")
+		check(panel.bar.value > 0.0 and panel.worker.visible, "Direct work visibly advances the barrier")
+		await click(tap_point)
+		await settle(0.32)
+		check(game._project_runtime().active_id.is_empty() and not panel.worker.visible, "Paused barrier retains progress without a worker")
 	await detail._scroll_to_activity_card("patch-fence", false, true)
 	await settle(0.5)
 	card = game.action_cards["build:patch-fence"]
+	if game.running_action_id != "patch-fence": await click(card.button.get_global_rect().get_center())
+	check(game.running_action_id == "patch-fence", "Building can resume after pausing a barrier")
 	await physical_press(card.stat_boxes.xp.get_global_rect().get_center(), 0.7)
 	await settle(0.6)
 	check(card.get("bonus_expanded", false), "Actual XP chip opens its details")
 	var stat_key: String = detail.expanded_activity_stat_key
 	var saved_scroll: int = detail.detail_actions_scroll.scroll_vertical
 	var slots: Array = game.desktop_layout.skill_slots.duplicate()
-	await click(game.desktop_layout.ribbon_buttons.shop.get_global_rect().get_center())
+	var settings_nav: Control = game.desktop_layout.ribbon_buttons.settings if game.desktop_layout.enabled() else game.settings_tab
+	await click(settings_nav.get_global_rect().get_center())
+	for frame in 180:
+		if game.current_screen == "settings" and not game._navigation_shell().screen_render_in_progress and is_instance_valid(game._navigation_shell().shop_tab): break
+		await process_frame
+	await settle(.3)
+	var shop_tab = game._navigation_shell().shop_tab
+	check(game.current_screen == "settings" and is_instance_valid(shop_tab), "Settings shows Ad Bonus")
+	if game.current_screen != "settings" or not is_instance_valid(shop_tab):
+		await capture_responsive("settings-missing")
+		quit(1)
+		return
+	await click(shop_tab.get_global_rect().get_center())
 	await settle(1)
 	check(game.current_screen == "shop", "Actual Shop button leaves Skills")
 	await capture_responsive("shop-visited")
@@ -126,7 +145,8 @@ func _run() -> void:
 	await click(game.desktop_layout.ribbon_buttons.home.get_global_rect().get_center())
 	await settle(1.5)
 	var achievements = game._achievement_overlay_surface()
-	check(achievements.achievement_skill_level_labels.build.text.contains("lifetime XP"), "Progress retains lifetime totals")
+	check(achievements.achievement_skill_level_labels.build.text.begins_with("Lv "), "Progress separates skill levels")
+	check(achievements.achievement_skill_xp_labels.build.text.contains("lifetime XP"), "Progress retains lifetime totals")
 	await capture_responsive("lifetime-progress")
 	await click(game.desktop_layout.ribbon_buttons.skill.get_global_rect().get_center())
 	await wait_layout()

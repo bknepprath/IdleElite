@@ -97,82 +97,35 @@ const FISHING_LOCATION_DEFS := {
 		{"id": "reflection", "name": "Reflection", "unlock": 95, "fish": "Cosmic Starfish", "bg": "res://assets/content/fishing/backgrounds/11-cosmic-dream-sea.png"},
 	],
 }
+const LOCATION_ACTIONS := {
+	"beach.shallows": "shallows",
+	"beach.rocky": "rocks",
+	"pier.dock-cup": "dock-edge",
+	"pier.piling-line": "piling-line",
+	"river.bend": "river-bend",
+	"river.rapids": "rapids",
+	"sewers.drain-gate": "drain-gate",
+	"sewers.tunnel-pool": "tunnel-pool",
+	"winter_lake.ice-hole": "ice-hole",
+	"reef.pot": "reef-pot",
+	"reef.cage": "reef-cage",
+	"reef.night-reef": "night-reef",
+	"reef.pearl-bed": "pearl-bed",
+	"sea.rowboat": "rowboat",
+	"sea.open-water": "open-water",
+	"sea.chum-line": "chum-line",
+	"stormy_sea.ripple": "storm-ripple",
+	"stormy_sea.storm-line": "storm-line",
+	"deep_sea.wreck-drop": "wreck-drop",
+	"deep_sea.abyss": "abyss",
+	"deep_sea.trench": "deep-trench",
+	"space.starlight": "starlight",
+	"space.reflection": "reflection",
+}
 const FISHING_TOOL_LOCATION_ACTIONS := {
-	"hands": {
-		"beach.shallows": "shallows",
-		"beach.rocky": "rocks",
-		"pier.dock-cup": "dock-edge",
-		"pier.piling-line": "piling-line",
-		"river.bend": "river-bend",
-		"river.rapids": "rapids",
-		"sewers.drain-gate": "drain-gate",
-		"sewers.tunnel-pool": "tunnel-pool",
-		"winter_lake.ice-hole": "ice-hole",
-		"reef.pot": "reef-pot",
-		"reef.cage": "reef-cage",
-		"reef.night-reef": "night-reef",
-		"reef.pearl-bed": "pearl-bed",
-		"sea.rowboat": "rowboat",
-		"sea.open-water": "open-water",
-		"sea.chum-line": "chum-line",
-		"stormy_sea.ripple": "storm-ripple",
-		"stormy_sea.storm-line": "storm-line",
-		"deep_sea.wreck-drop": "wreck-drop",
-		"deep_sea.abyss": "abyss",
-		"deep_sea.trench": "deep-trench",
-		"space.starlight": "starlight",
-		"space.reflection": "reflection",
-	},
-	"net": {
-		"beach.shallows": "shallows",
-		"beach.rocky": "rocks",
-		"pier.dock-cup": "dock-edge",
-		"pier.piling-line": "piling-line",
-		"river.bend": "river-bend",
-		"river.rapids": "rapids",
-		"sewers.drain-gate": "drain-gate",
-		"sewers.tunnel-pool": "tunnel-pool",
-		"winter_lake.ice-hole": "ice-hole",
-		"reef.pot": "reef-pot",
-		"reef.cage": "reef-cage",
-		"reef.night-reef": "night-reef",
-		"reef.pearl-bed": "pearl-bed",
-		"sea.rowboat": "rowboat",
-		"sea.open-water": "open-water",
-		"sea.chum-line": "chum-line",
-		"stormy_sea.ripple": "storm-ripple",
-		"stormy_sea.storm-line": "storm-line",
-		"deep_sea.wreck-drop": "wreck-drop",
-		"deep_sea.abyss": "abyss",
-		"deep_sea.trench": "deep-trench",
-		"space.starlight": "starlight",
-		"space.reflection": "reflection",
-	},
-	"line": {
-		"beach.shallows": "shallows",
-		"beach.rocky": "rocks",
-		"pier.dock-cup": "dock-edge",
-		"pier.piling-line": "piling-line",
-		"river.bend": "river-bend",
-		"river.rapids": "rapids",
-		"sewers.drain-gate": "drain-gate",
-		"sewers.tunnel-pool": "tunnel-pool",
-		"winter_lake.ice-hole": "ice-hole",
-		"reef.pot": "reef-pot",
-		"reef.cage": "reef-cage",
-		"reef.night-reef": "night-reef",
-		"reef.pearl-bed": "pearl-bed",
-		"sea.rowboat": "rowboat",
-		"sea.open-water": "open-water",
-		"sea.chum-line": "chum-line",
-		"stormy_sea.ripple": "storm-ripple",
-		"stormy_sea.storm-line": "storm-line",
-		"deep_sea.wreck-drop": "wreck-drop",
-		"deep_sea.abyss": "abyss",
-		"deep_sea.trench": "deep-trench",
-		"space.starlight": "starlight",
-		"space.reflection": "reflection",
-	},
+	"hands": LOCATION_ACTIONS,
+	"net": LOCATION_ACTIONS,
+	"line": LOCATION_ACTIONS,
 }
 const FISHING_BOAT_FILL_MIN := 1
 const FISHING_BOAT_FILL_MAX := 30
@@ -293,12 +246,16 @@ var net_stored_fish := 0
 var net_successes := 0
 var net_stored_xp := 0
 var net_stored_mastery := 0.0
+var net_stored_food := 0.0
+var net_stored_food_fish := 0
 var net_haul_visual_seconds := 0.0
 var net_set_in_water := false
 var boat_stored_fish := 0
 var boat_successes := 0
 var boat_stored_xp := 0
 var boat_stored_mastery := 0.0
+var boat_stored_food := 0.0
+var boat_stored_food_fish := 0
 var boat_haul_visual_seconds := 0.0
 var net_collected := false
 var net_collect_pending := false
@@ -325,6 +282,8 @@ func reset() -> void:
 	net_successes = 0
 	net_stored_xp = 0
 	net_stored_mastery = 0.0
+	net_stored_food = 0.0
+	net_stored_food_fish = 0
 	net_haul_visual_seconds = 0.0
 	net_set_in_water = false
 	net_collected = false
@@ -333,6 +292,8 @@ func reset() -> void:
 	boat_successes = 0
 	boat_stored_xp = 0
 	boat_stored_mastery = 0.0
+	boat_stored_food = 0.0
+	boat_stored_food_fish = 0
 	boat_haul_visual_seconds = 0.0
 	boat_built = false
 	boat_set_in_water = false
@@ -345,12 +306,10 @@ func reset() -> void:
 	selected_locations.clear()
 	auto_eat_fish_enabled_by_skill.clear()
 func auto_eat_fish_enabled_for_skill(host, skill_id: String) -> bool:
-	if skill_id.is_empty() or host._fishing_rework_active_for_skill(skill_id):
-		return false
+	if skill_id.is_empty() or host._fishing_rework_active_for_skill(skill_id): return false
 	return bool(auto_eat_fish_enabled_by_skill.get(skill_id, false))
 func set_auto_eat_fish_enabled_for_skill(host, skill_id: String, enabled: bool) -> void:
-	if skill_id.is_empty() or host._fishing_rework_active_for_skill(skill_id):
-		return
+	if skill_id.is_empty() or host._fishing_rework_active_for_skill(skill_id): return
 	if enabled:
 		auto_eat_fish_enabled_by_skill[skill_id] = true
 	else:
@@ -384,15 +343,12 @@ func load_area_definitions_from_skill(host, skill: Dictionary, actions: Array) -
 		return
 	var methods_by_area := methods_grouped_by_area(host, actions)
 	for raw_area in loaded_areas:
-		if typeof(raw_area) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_area) != TYPE_DICTIONARY: continue
 		var area_meta := parse_area_metadata(host, raw_area as Dictionary)
-		if area_meta.is_empty():
-			continue
+		if area_meta.is_empty(): continue
 		var area_id := str(area_meta.get("id", ""))
 		var method_rows: Array = methods_by_area.get(area_id, [])
-		if method_rows.is_empty():
-			continue
+		if method_rows.is_empty(): continue
 		method_rows.sort_custom(Callable(self, "_sort_area_method_rows"))
 		var methods: Array = []
 		for row in method_rows:
@@ -403,28 +359,22 @@ func load_area_definitions_from_skill(host, skill: Dictionary, actions: Array) -
 		push_error("Fishing areas failed to load from activity-database.json.")
 		return
 	for area_id in methods_by_area.keys():
-		if area_metadata_loaded(str(area_id)):
-			continue
+		if area_metadata_loaded(str(area_id)): continue
 		push_warning("Fishing action(s) use area '%s' but it is missing from fishing.areas." % area_id)
 func area_metadata_loaded(area_id: String) -> bool:
 	for raw_area in area_definitions:
-		if str(raw_area.get("id", "")) == area_id:
-			return true
+		if str(raw_area.get("id", "")) == area_id: return true
 	return false
 func methods_grouped_by_area(host, actions: Array) -> Dictionary:
 	var grouped := {}
 	for raw_action in actions:
-		if typeof(raw_action) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_action) != TYPE_DICTIONARY: continue
 		var action := raw_action as Dictionary
-		if str(action.get("kind", "activity")) == "passive_item_collect":
-			continue
-		if action_should_render_standalone(host, "fishing", action):
-			continue
+		if str(action.get("kind", "activity")) == "passive_item_collect": continue
+		if action_should_render_standalone(host, "fishing", action): continue
 		var action_id := str(action.get("id", ""))
 		var area_id: String = canonical_area_id(str(action.get("area", "")))
-		if action_id.is_empty() or area_id.is_empty():
-			continue
+		if action_id.is_empty() or area_id.is_empty(): continue
 		if not grouped.has(area_id):
 			grouped[area_id] = []
 		(grouped[area_id] as Array).append({
@@ -473,8 +423,7 @@ func area_module_display_name(area_def: Dictionary) -> String:
 	var area_id := str(area_def.get("id", ""))
 	var base_name := str(area_def.get("name", area_id.capitalize()))
 	var module_index := int(area_def.get("module_index", -1))
-	if module_index <= 0:
-		return base_name
+	if module_index <= 0: return base_name
 	match area_id:
 		"sea":
 			return "Sea #%d" % (module_index + 1)
@@ -531,12 +480,9 @@ func global_teaser_location_key(host, skill_id: String, location_defs: Dictionar
 	return ""
 func method_should_show(host, skill_id: String, action_id: String, location_defs: Dictionary, tool_location_actions: Dictionary) -> bool:
 	var action := host._action_data(skill_id, action_id) as Dictionary
-	if action.is_empty():
-		return false
-	if action_should_render_standalone(host, skill_id, action):
-		return false
-	if host._activity_unlock_runtime()._is_action_unlocked(skill_id, action):
-		return true
+	if action.is_empty(): return false
+	if action_should_render_standalone(host, skill_id, action): return false
+	if host._activity_unlock_runtime()._is_action_unlocked(skill_id, action): return true
 	if host._activity_unlock_runtime()._action_has_pending_unlock_readiness(action_id):
 		return true
 	return action_id == global_teaser_action_id(host, skill_id, location_defs, tool_location_actions)
@@ -545,8 +491,7 @@ static func is_xp_training(action: Dictionary) -> bool:
 
 
 func action_should_render_standalone(host, skill_id: String, action: Dictionary) -> bool:
-	if skill_id != "fishing":
-		return false
+	if skill_id != "fishing": return false
 	if action.is_empty() or host._passive_modules_runtime().is_passive_action(action):
 		return false
 	return is_xp_training(action) or ModuleUiRuntime.action_is_combo_module(skill_id, action, Callable(host._activity_unlock_runtime(), "_action_unlock_requirements"))
@@ -567,8 +512,7 @@ func standalone_and_event_actions_for_render(host, skill_id: String) -> Array:
 		actions.sort_custom(func(left, right): return host.activity_data_catalog.activity_action_display_sort_less(left, right))
 	return actions
 func area_should_show(host, skill_id: String, area_def: Dictionary, location_defs: Dictionary, tool_location_actions: Dictionary) -> bool:
-	if str(area_def.get("id", "")) == "space" and not mirror_collected:
-		return false
+	if str(area_def.get("id", "")) == "space" and not mirror_collected: return false
 	if area_uses_location_tiles(area_def, location_defs):
 		var area_id := str(area_def.get("id", ""))
 		for raw_location in locations_for_area(area_id, location_defs):
@@ -592,8 +536,9 @@ func render_area_modules(host, skill_id: String, location_defs: Dictionary, tool
 	var render_order := 0
 	for raw_area in area_definitions:
 		var area_def := raw_area as Dictionary
-		if not area_should_show(host, skill_id, area_def, location_defs, tool_location_actions):
-			continue
+		# Empty filtered lists below already produce no modules. Only the
+		# mirror gate needs checking before filtering the area's contents.
+		if str(area_def.get("id", "")) == "space" and not mirror_collected: continue
 		if area_uses_location_tiles(area_def, location_defs):
 			var area_id := str(area_def.get("id", ""))
 			var visible_locations: Array = []
@@ -646,14 +591,14 @@ func render_module_unlock(host, area_def: Dictionary, location_defs: Dictionary,
 	if area_uses_location_tiles(area_def, location_defs):
 		for raw_location in locations_for_area_module(area_def, location_defs):
 			var location := raw_location as Dictionary
-			if not location_should_show(host, area_id, location, location_defs, tool_location_actions):
+			# A rendered chunk is a snapshot of the already visible locations.
+			if not area_def.has("locations") and not location_should_show(host, area_id, location, location_defs, tool_location_actions):
 				continue
 			best_unlock = mini(best_unlock, int(location.get("unlock", 1)))
 	else:
 		for raw_method in area_def.get("methods", []):
 			var action := host._action_data("fishing", str(raw_method)) as Dictionary
-			if action.is_empty():
-				continue
+			if action.is_empty(): continue
 			best_unlock = mini(best_unlock, int(action.get("unlock", 1)))
 	if best_unlock == 999999:
 		return int(area_def.get("render_order", 999999))
@@ -662,8 +607,7 @@ func action_belongs_to_area(host, area_id: String, action_id: String) -> bool:
 	return area_id_for_action(host, action_id) == area_id
 static func area_id_for_action(host, action_id: String) -> String:
 	var action := host._action_data("fishing", action_id) as Dictionary
-	if action.is_empty():
-		return ""
+	if action.is_empty(): return ""
 	return canonical_area_id(str(action.get("area", "")))
 func area_uses_location_tiles(area_def: Dictionary, location_defs: Dictionary) -> bool:
 	return location_defs.has(str(area_def.get("id", "")))
@@ -679,8 +623,7 @@ func location_action_id(area_id: String, location_id: String, tool_location_acti
 	var key := location_key(area_id, location_id)
 	var tool_map := tool_location_actions.get(equipped_tool_id, {}) as Dictionary
 	var action_id := str(tool_map.get(key, ""))
-	if not action_id.is_empty():
-		return action_id
+	if not action_id.is_empty(): return action_id
 	var hands_map := tool_location_actions.get("hands", {}) as Dictionary
 	return str(hands_map.get(key, ""))
 func location_mastery_action_id(area_id: String, location_id: String, tool_location_actions: Dictionary) -> String:
@@ -692,8 +635,7 @@ func selected_location_id(host, area_def: Dictionary, location_defs: Dictionary,
 	var saved_id := str(selected_locations.get(area_id, ""))
 	for raw_location in locations:
 		var location := raw_location as Dictionary
-		if str(location.get("id", "")) == saved_id:
-			return saved_id
+		if str(location.get("id", "")) == saved_id: return saved_id
 	for raw_location in locations:
 		var location := raw_location as Dictionary
 		if location_is_unlocked(host, area_id, location, location_defs, tool_location_actions):
@@ -711,18 +653,15 @@ func area_default_method(host, skill_id: String, area_def: Dictionary, location_
 		var saved_location_id := str(selected_locations.get(area_id, ""))
 		for raw_location in locations_for_area_module(area_def, location_defs):
 			var selected_location := raw_location as Dictionary
-			if str(selected_location.get("id", "")) != saved_location_id:
-				continue
+			if str(selected_location.get("id", "")) != saved_location_id: continue
 			var selected_action_id := location_action_id(area_id, saved_location_id, tool_location_actions)
-			if not selected_action_id.is_empty():
-				return selected_action_id
+			if not selected_action_id.is_empty(): return selected_action_id
 		for raw_location in locations_for_area_module(area_def, location_defs):
 			var fallback_location := raw_location as Dictionary
 			if not location_should_show(host, area_id, fallback_location, location_defs, tool_location_actions):
 				continue
 			var fallback_action_id := location_action_id(area_id, str(fallback_location.get("id", "")), tool_location_actions)
-			if not fallback_action_id.is_empty():
-				return fallback_action_id
+			if not fallback_action_id.is_empty(): return fallback_action_id
 	for method_id in area_def.get("methods", []):
 		var action_id := str(method_id)
 		var action := host._action_data(skill_id, action_id) as Dictionary
@@ -744,11 +683,9 @@ func location_level_unlocked(host, location: Dictionary) -> bool:
 func location_is_available(host, _area_id: String, location: Dictionary) -> bool:
 	return location_level_unlocked(host, location)
 func location_is_unlocked(host, area_id: String, location: Dictionary, location_defs: Dictionary, tool_location_actions: Dictionary) -> bool:
-	if not location_is_available(host, area_id, location):
-		return false
+	if not location_is_available(host, area_id, location): return false
 	var action := location_display_action(host, area_id, location, location_defs, tool_location_actions)
-	if action.is_empty():
-		return false
+	if action.is_empty(): return false
 	return host._activity_unlock_runtime()._is_action_unlocked("fishing", action)
 func location_area_is_unlocked(host, area_id: String, location_defs: Dictionary, tool_location_actions: Dictionary) -> bool:
 	for raw_location in locations_for_area(area_id, location_defs):
@@ -761,8 +698,7 @@ func next_locked_location_preview_key(host, location_defs: Dictionary, tool_loca
 func location_display_action(host, area_id: String, location: Dictionary, location_defs: Dictionary, tool_location_actions: Dictionary) -> Dictionary:
 	var action_id := location_action_id(area_id, str(location.get("id", "")), tool_location_actions)
 	var action := host._action_data("fishing", action_id) as Dictionary
-	if not action.is_empty():
-		return action
+	if not action.is_empty(): return action
 	var methods := []
 	for area_def in area_definitions:
 		if str(area_def.get("id", "")) == area_id:
@@ -770,13 +706,11 @@ func location_display_action(host, area_id: String, location: Dictionary, locati
 			break
 	for raw_method in methods:
 		action = host._action_data("fishing", str(raw_method)) as Dictionary
-		if not action.is_empty():
-			return action
+		if not action.is_empty(): return action
 	return {}
 func location_is_unlocked_after_manual_unlock(host, area_id: String, location: Dictionary, unlocked_action_id: String, location_defs: Dictionary, tool_location_actions: Dictionary) -> bool:
 	var action_id := location_action_id(area_id, str(location.get("id", "")), tool_location_actions)
-	if action_id == unlocked_action_id:
-		return true
+	if action_id == unlocked_action_id: return true
 	return location_is_unlocked(host, area_id, location, location_defs, tool_location_actions)
 func first_locked_location_action_after_manual_unlock(host, unlocked_action_id: String, preferred_area_id: String, location_defs: Dictionary, tool_location_actions: Dictionary) -> String:
 	var best_action_id := ""
@@ -785,11 +719,9 @@ func first_locked_location_action_after_manual_unlock(host, unlocked_action_id: 
 	var render_order := 0
 	for raw_area in area_definitions:
 		var area_def := raw_area as Dictionary
-		if not area_uses_location_tiles(area_def, location_defs):
-			continue
+		if not area_uses_location_tiles(area_def, location_defs): continue
 		var area_id := str(area_def.get("id", ""))
-		if not preferred_area_id.is_empty() and area_id != preferred_area_id:
-			continue
+		if not preferred_area_id.is_empty() and area_id != preferred_area_id: continue
 		for raw_location in locations_for_area(area_id, location_defs):
 			var location := raw_location as Dictionary
 			if location_is_unlocked_after_manual_unlock(host, area_id, location, unlocked_action_id, location_defs, tool_location_actions):
@@ -809,8 +741,7 @@ func first_locked_location_action_after_manual_unlock(host, unlocked_action_id: 
 func location_id_valid(area_id: String, location_id: String, location_defs: Dictionary) -> bool:
 	for raw_location in locations_for_area(area_id, location_defs):
 		var location := raw_location as Dictionary
-		if str(location.get("id", "")) == location_id:
-			return true
+		if str(location.get("id", "")) == location_id: return true
 	return false
 func collect_tool_from_equipped(tool_id: String) -> void:
 	match tool_id:
@@ -905,49 +836,52 @@ func select_area_tool(area_id: String, tool_id: String) -> void:
 func expected_rates_for_area(host, action: Dictionary, skill_id := "fishing") -> Dictionary:
 	var tool_id := tool_id_for_action(str(action.get("id", "")))
 	if not tool_is_unlocked(tool_id): return {"food_per_min": 0.0, "xp_per_min": 0.0}
-	# This synchronous preview uses the same stat pipeline without changing running
-	# equipment, batch storage, animations, or any other module's selection.
-	var running_tool := equipped_tool_id
-	equipped_tool_id = tool_id
-	var result := expected_rates(host, action, skill_id)
-	equipped_tool_id = running_tool
-	return result
+	# Preview with an explicit tool override so running equipment is never swapped
+	# and the global action stat cache is never flushed.
+	return expected_rates(host, action, skill_id, tool_id)
 
 func set_equipped_tool(tool_id: String) -> void:
 	equipped_tool_id = tool_id
 	net_set_in_water = false
 	boat_set_in_water = false
 	rod_set_in_water = false
+	net_haul_visual_seconds = 0.0
+	boat_haul_visual_seconds = 0.0
 	rod_haul_visual_seconds = 0.0
-	clear_inactive_batch_storage()
-func clear_inactive_batch_storage() -> void:
-	if equipped_tool_id != "net":
+
+func clear_unowned_batch_storage() -> void:
+	if not net_collected:
 		net_stored_fish = 0
 		net_successes = 0
 		net_stored_xp = 0
 		net_stored_mastery = 0.0
+		net_stored_food = 0.0
+		net_stored_food_fish = 0
 		net_haul_visual_seconds = 0.0
 		net_set_in_water = false
-	if equipped_tool_id != "boat":
+	if not boat_built:
 		boat_stored_fish = 0
 		boat_successes = 0
 		boat_stored_xp = 0
 		boat_stored_mastery = 0.0
+		boat_stored_food = 0.0
+		boat_stored_food_fish = 0
 		boat_haul_visual_seconds = 0.0
+		boat_set_in_water = false
+
+func clear_inactive_batch_storage() -> void:
+	clear_unowned_batch_storage()
 func ensure_action_index_cache(tool_location_actions: Dictionary, thumbnail_path: Callable) -> void:
-	if not action_location_key_cache.is_empty():
-		return
+	if not action_location_key_cache.is_empty(): return
 	var hands_map := tool_location_actions.get("hands", {}) as Dictionary
 	for raw_tool_id in tool_location_actions.keys():
 		var tool_map := tool_location_actions.get(raw_tool_id, {}) as Dictionary
 		for raw_location_key in tool_map.keys():
 			var location_key := str(raw_location_key)
 			var action_id := str(tool_map.get(raw_location_key, ""))
-			if action_id.is_empty():
-				continue
+			if action_id.is_empty(): continue
 			var parts := location_key.split(".")
-			if parts.size() != 2:
-				continue
+			if parts.size() != 2: continue
 			if not action_location_key_cache.has(action_id):
 				action_location_key_cache[action_id] = location_key
 				action_thumbnail_path_cache[action_id] = str(thumbnail_path.call(str(parts[0]), str(parts[1])))
@@ -959,50 +893,82 @@ func indexed_action_art_path(action: Dictionary, tool_location_actions: Dictiona
 	if action_thumbnail_path_cache.has(action_id):
 		return str(action_thumbnail_path_cache.get(action_id, ""))
 	var art := str(action.get("art", ""))
-	if not art.is_empty():
-		return art
+	if not art.is_empty(): return art
 	var background := str(action.get("background", ""))
-	if not background.is_empty():
-		return background
+	if not background.is_empty(): return background
 	return art
 func mastery_action_id(action_id: String, tool_location_actions: Dictionary, thumbnail_path: Callable) -> String:
 	ensure_action_index_cache(tool_location_actions, thumbnail_path)
 	if action_mastery_id_cache.has(action_id):
 		return str(action_mastery_id_cache.get(action_id, action_id))
 	return action_id
-func record_batch_success(tool_id: String, fish_count: int, xp_reward: int, threshold: int, haul_visual_seconds: float) -> Dictionary:
+func record_batch_success(tool_id: String, fish_count: int, xp_reward: int, threshold: int, haul_visual_seconds: float, catch_food := -1.0) -> Dictionary:
 	if tool_id == "boat":
+		if boat_stored_fish <= 0:
+			boat_stored_food = 0.0
+			boat_stored_food_fish = 0
 		boat_set_in_water = true
 		boat_successes += 1
 		boat_stored_xp += xp_reward
 		boat_stored_fish += fish_count
+		if catch_food >= 0.0 and is_finite(catch_food):
+			boat_stored_food += catch_food
+			boat_stored_food_fish += maxi(0, fish_count)
 		if boat_stored_fish < threshold:
-			return {"haul_count": 0, "feedback_xp": xp_reward, "feedback_mastery": 0.0}
+			return {"haul_count": 0, "feedback_xp": xp_reward, "feedback_mastery": 0.0, "haul_food": 0.0, "unpriced_fish": 0}
 		var boat_haul_count := boat_stored_fish
 		var boat_feedback_xp := boat_stored_xp
 		var boat_feedback_mastery := boat_stored_mastery
+		var boat_priced_fish := clampi(boat_stored_food_fish, 0, boat_haul_count)
+		var boat_unpriced_fish := maxi(0, boat_haul_count - boat_priced_fish)
+		var boat_haul_food := maxf(0.0, boat_stored_food)
 		boat_stored_fish = 0
 		boat_successes = 0
 		boat_stored_xp = 0
 		boat_stored_mastery = 0.0
+		boat_stored_food = 0.0
+		boat_stored_food_fish = 0
 		boat_haul_visual_seconds = haul_visual_seconds
-		return {"haul_count": boat_haul_count, "feedback_xp": boat_feedback_xp, "feedback_mastery": boat_feedback_mastery}
+		return {
+			"haul_count": boat_haul_count,
+			"feedback_xp": boat_feedback_xp,
+			"feedback_mastery": boat_feedback_mastery,
+			"haul_food": boat_haul_food,
+			"unpriced_fish": boat_unpriced_fish,
+		}
+	if net_stored_fish <= 0:
+		net_stored_food = 0.0
+		net_stored_food_fish = 0
 	net_set_in_water = true
 	net_successes += 1
 	net_stored_xp += xp_reward
 	net_stored_fish += fish_count
+	if catch_food >= 0.0 and is_finite(catch_food):
+		net_stored_food += catch_food
+		net_stored_food_fish += maxi(0, fish_count)
 	if net_stored_fish < threshold:
-		return {"haul_count": 0, "feedback_xp": xp_reward, "feedback_mastery": 0.0}
+		return {"haul_count": 0, "feedback_xp": xp_reward, "feedback_mastery": 0.0, "haul_food": 0.0, "unpriced_fish": 0}
 	var net_haul_count := net_stored_fish
 	var net_feedback_xp := net_stored_xp
 	var net_feedback_mastery := net_stored_mastery
+	var net_priced_fish := clampi(net_stored_food_fish, 0, net_haul_count)
+	var net_unpriced_fish := maxi(0, net_haul_count - net_priced_fish)
+	var net_haul_food := maxf(0.0, net_stored_food)
 	net_stored_fish = 0
 	net_successes = 0
 	net_stored_xp = 0
 	net_stored_mastery = 0.0
+	net_stored_food = 0.0
+	net_stored_food_fish = 0
 	net_haul_visual_seconds = haul_visual_seconds
 	net_set_in_water = false
-	return {"haul_count": net_haul_count, "feedback_xp": net_feedback_xp, "feedback_mastery": net_feedback_mastery}
+	return {
+		"haul_count": net_haul_count,
+		"feedback_xp": net_feedback_xp,
+		"feedback_mastery": net_feedback_mastery,
+		"haul_food": net_haul_food,
+		"unpriced_fish": net_unpriced_fish,
+	}
 func record_mastery_stored(tool_id: String, mastery_reward: float) -> void:
 	if tool_id == "boat":
 		boat_stored_mastery += mastery_reward
@@ -1010,8 +976,7 @@ func record_mastery_stored(tool_id: String, mastery_reward: float) -> void:
 		net_stored_mastery += mastery_reward
 func award_fish_currency(host, amount: float) -> void:
 	var safe_amount := maxf(0.0, amount)
-	if safe_amount <= 0.0:
-		return
+	if safe_amount <= 0.0: return
 	fish_currency += safe_amount
 	fish_currency_ever_earned = true
 	host._fishing_ui_surface()._sync_auto_eat_fish_toggle_buttons()
@@ -1049,24 +1014,37 @@ func complete_action_attempt(host, action: Dictionary, active_key: String, bonus
 		var xp_reward = host._action_runtime()._reward_map_total(xp_reward_map)
 		var direct_fish_currency_amount = roll_direct_fish_currency(action) if direct_fish_currency_reward else 0.0
 		var fish_count = 0 if direct_fish_currency_reward else roll_fish_count(host, action, equipped_tool_id)
+		var food_mult: float = host._production_runtime().fishing_food_multiplier(action_id)
 		var haul_count = fish_count
 		var feedback_xp = xp_reward
 		var feedback_mastery = 0.0
+		var batch_result := {}
 		if netting:
-			var net_result = record_batch_success("net", fish_count, xp_reward, FISHING_NET_HAUL_THRESHOLD, FISHING_NET_HAUL_VISUAL_SECONDS)
-			haul_count = int(net_result.get("haul_count", 0))
-			feedback_xp = int(net_result.get("feedback_xp", xp_reward))
-			feedback_mastery = float(net_result.get("feedback_mastery", 0.0))
+			var catch_food := tool_food_value_for_catches("net", action_id, fish_count) * food_mult
+			batch_result = record_batch_success("net", fish_count, xp_reward, FISHING_NET_HAUL_THRESHOLD, FISHING_NET_HAUL_VISUAL_SECONDS, catch_food)
+			haul_count = int(batch_result.get("haul_count", 0))
+			feedback_xp = int(batch_result.get("feedback_xp", xp_reward))
+			feedback_mastery = float(batch_result.get("feedback_mastery", 0.0))
 		if boating:
-			var boat_result = record_batch_success("boat", fish_count, xp_reward, FISHING_BOAT_HAUL_THRESHOLD, FISHING_BOAT_HAUL_VISUAL_SECONDS)
-			haul_count = int(boat_result.get("haul_count", 0))
-			feedback_xp = int(boat_result.get("feedback_xp", xp_reward))
-			feedback_mastery = float(boat_result.get("feedback_mastery", 0.0))
+			var catch_food := tool_food_value_for_catches("boat", action_id, fish_count) * food_mult
+			batch_result = record_batch_success("boat", fish_count, xp_reward, FISHING_BOAT_HAUL_THRESHOLD, FISHING_BOAT_HAUL_VISUAL_SECONDS, catch_food)
+			haul_count = int(batch_result.get("haul_count", 0))
+			feedback_xp = int(batch_result.get("feedback_xp", xp_reward))
+			feedback_mastery = float(batch_result.get("feedback_mastery", 0.0))
 		var show_success_feedback = not batching or haul_count > 0
 		if show_success_feedback:
 			host._fishing_ui_surface()._play_fishing_attempt_reveal(skill_id, action_id, true)
-		var food_value = direct_fish_currency_amount if direct_fish_currency_reward else tool_food_value_for_catches(equipped_tool_id if tool_applies else "", action_id, haul_count)
-		food_value *= host._production_runtime().fishing_food_multiplier(action_id)
+		var food_value := 0.0
+		if direct_fish_currency_reward:
+			food_value = direct_fish_currency_amount * food_mult
+		elif batching:
+			if haul_count > 0:
+				food_value = float(batch_result.get("haul_food", 0.0))
+				var unpriced_fish := int(batch_result.get("unpriced_fish", 0))
+				if unpriced_fish > 0:
+					food_value += tool_food_value_for_catches(equipped_tool_id, action_id, unpriced_fish) * food_mult
+		else:
+			food_value = tool_food_value_for_catches(equipped_tool_id if tool_applies else "", action_id, haul_count) * food_mult
 		if food_value > 0.0:
 			award_fish_currency(host, food_value)
 			host._production_runtime().fishing_success(action_id)
@@ -1161,16 +1139,13 @@ func mark_missed(tool_id: String) -> void:
 		rod_set_in_water = true
 func normalized_selected_locations(loaded_locations: Variant, area_loaded: Callable, location_valid: Callable) -> Dictionary:
 	var normalized := {}
-	if typeof(loaded_locations) != TYPE_DICTIONARY:
-		return normalized
+	if typeof(loaded_locations) != TYPE_DICTIONARY: return normalized
 	var source := loaded_locations as Dictionary
 	for raw_area_id in source.keys():
 		var area_id := canonical_area_id(str(raw_area_id))
-		if area_id.is_empty() or not bool(area_loaded.call(area_id)):
-			continue
+		if area_id.is_empty() or not bool(area_loaded.call(area_id)): continue
 		var location_id := str(source.get(raw_area_id, ""))
-		if location_id.is_empty():
-			continue
+		if location_id.is_empty(): continue
 		if bool(location_valid.call(area_id, location_id)):
 			normalized[area_id] = location_id
 	return normalized
@@ -1190,8 +1165,7 @@ func equipped_tool_id_for_save(is_unlocked: Callable) -> String:
 		if rod_collected:
 			return "line"
 		return "hands"
-	if bool(is_unlocked.call(equipped_tool_id)):
-		return equipped_tool_id
+	if bool(is_unlocked.call(equipped_tool_id)): return equipped_tool_id
 	return "hands"
 
 func rod_collected_for_save() -> bool:
@@ -1210,18 +1184,26 @@ func reconcile_rod_collection() -> void:
 		rod_collected = true
 func restore_from_save(data: Dictionary, net_threshold: int, boat_threshold: int, is_unlocked: Callable, area_loaded: Callable, location_valid: Callable) -> void:
 	fish_currency = maxf(0.0, float(data.get("fish_currency", fish_currency)))
-	fish_currency_ever_earned = bool(data.get("fish_currency_ever_earned", fish_currency_ever_earned or fish_currency > 0.0))
+	# Older saves can have an empty wallet after Auto Eat used the last
+	# fish. A saved preference still proves this player unlocked the toggle.
+	fish_currency_ever_earned = bool(data.get("fish_currency_ever_earned", false)) or fish_currency > 0.0 or not auto_eat_fish_enabled_by_skill.is_empty()
 	equipped_tool_id = str(data.get("equipped_fishing_tool_id", equipped_tool_id))
 	net_stored_fish = clampi(int(data.get("fishing_net_stored_fish", net_stored_fish)), 0, net_threshold - 1)
 	net_successes = maxi(0, int(data.get("fishing_net_successes", net_successes)))
 	net_stored_xp = maxi(0, int(data.get("fishing_net_stored_xp", net_stored_xp)))
 	net_stored_mastery = maxf(0.0, float(data.get("fishing_net_stored_mastery", net_stored_mastery)))
+	net_stored_food = maxf(0.0, float(data.get("fishing_net_stored_food", 0.0))) if net_stored_fish > 0 else 0.0
+	var default_net_priced := net_stored_fish if data.has("fishing_net_stored_food") else 0
+	net_stored_food_fish = clampi(int(data.get("fishing_net_stored_food_fish", default_net_priced)), 0, net_stored_fish)
 	net_haul_visual_seconds = 0.0
 	net_set_in_water = false
 	boat_stored_fish = clampi(int(data.get("fishing_boat_stored_fish", boat_stored_fish)), 0, boat_threshold - 1)
 	boat_successes = maxi(0, int(data.get("fishing_boat_successes", boat_successes)))
 	boat_stored_xp = maxi(0, int(data.get("fishing_boat_stored_xp", boat_stored_xp)))
 	boat_stored_mastery = maxf(0.0, float(data.get("fishing_boat_stored_mastery", boat_stored_mastery)))
+	boat_stored_food = maxf(0.0, float(data.get("fishing_boat_stored_food", 0.0))) if boat_stored_fish > 0 else 0.0
+	var default_boat_priced := boat_stored_fish if data.has("fishing_boat_stored_food") else 0
+	boat_stored_food_fish = clampi(int(data.get("fishing_boat_stored_food_fish", default_boat_priced)), 0, boat_stored_fish)
 	boat_haul_visual_seconds = 0.0
 	boat_set_in_water = false
 	rod_set_in_water = false
@@ -1239,7 +1221,7 @@ func restore_from_save(data: Dictionary, net_threshold: int, boat_threshold: int
 		equipped_tool_id = visible_rod_slot_id() if rod_collected else "hands"
 	if not bool(is_unlocked.call(equipped_tool_id)):
 		equipped_tool_id = "hands"
-	clear_inactive_batch_storage()
+	clear_unowned_batch_storage()
 	selected_area_tools.clear()
 	selected_area_tools = normalized_area_tools(data.get("selected_fishing_area_tools", {}), area_loaded)
 	restore_selected_locations(data.get("selected_fishing_locations", {}), area_loaded, location_valid)
@@ -1264,10 +1246,14 @@ func save_payload(net_threshold: int, boat_threshold: int, is_unlocked: Callable
 		"fishing_net_successes": maxi(0, net_successes),
 		"fishing_net_stored_xp": maxi(0, net_stored_xp),
 		"fishing_net_stored_mastery": maxf(0.0, net_stored_mastery),
+		"fishing_net_stored_food": maxf(0.0, net_stored_food) if net_stored_fish > 0 else 0.0,
+		"fishing_net_stored_food_fish": clampi(net_stored_food_fish, 0, clampi(net_stored_fish, 0, net_threshold - 1)),
 		"fishing_boat_stored_fish": clampi(boat_stored_fish, 0, boat_threshold - 1),
 		"fishing_boat_successes": maxi(0, boat_successes),
 		"fishing_boat_stored_xp": maxi(0, boat_stored_xp),
 		"fishing_boat_stored_mastery": maxf(0.0, boat_stored_mastery),
+		"fishing_boat_stored_food": maxf(0.0, boat_stored_food) if boat_stored_fish > 0 else 0.0,
+		"fishing_boat_stored_food_fish": clampi(boat_stored_food_fish, 0, clampi(boat_stored_fish, 0, boat_threshold - 1)),
 		"fishing_net_collect_completed": net_collected,
 		"fishing_rod_collected": rod_collected_for_save(),
 		"fishing_reinforced_rod_collected": reinforced_rod_collected_for_save(),
@@ -1288,14 +1274,14 @@ static func action_is_space(action_id: String) -> bool:
 static func tool_catches_nothing_for_action(tool_id: String, action_id: String) -> bool:
 	return not compatible_tool_ids(action_id).has(tool_id)
 static func tool_is_bad_for_action(tool_id: String, action_id: String) -> bool:
-	if tool_catches_nothing_for_action(tool_id, action_id):
-		return true
+	if tool_catches_nothing_for_action(tool_id, action_id): return true
 	match action_id:
 		"rocks":
 			return is_rod(tool_id) or tool_id == "boat"
 	return false
-func tool_success_bonus() -> float:
-	match equipped_tool_id:
+func tool_success_bonus(tool_id := "") -> float:
+	var active_tool_id := equipped_tool_id if tool_id.is_empty() else tool_id
+	match active_tool_id:
 		"reinforced_rod":
 			return 5.0
 		"star_rod":
@@ -1373,30 +1359,25 @@ func yield_range(action: Dictionary, tool_id := "") -> Dictionary:
 	}
 static func direct_fish_currency_range(action: Dictionary) -> Dictionary:
 	var rewards := action.get("rewards", {}) as Dictionary
-	if not rewards.has("fish_currency_min") or not rewards.has("fish_currency_max"):
-		return {}
+	if not rewards.has("fish_currency_min") or not rewards.has("fish_currency_max"): return {}
 	var fish_min := maxf(0.0, float(rewards.get("fish_currency_min", 0.0))) * food_output_multiplier()
 	var fish_max := maxf(fish_min, float(rewards.get("fish_currency_max", 0.0)) * food_output_multiplier())
-	if fish_max <= 0.0:
-		return {}
+	if fish_max <= 0.0: return {}
 	return {"min": fish_min, "max": fish_max}
 static func has_direct_fish_currency_reward(action: Dictionary) -> bool:
 	return not direct_fish_currency_range(action).is_empty()
 static func roll_direct_fish_currency(action: Dictionary) -> float:
 	var reward_range := direct_fish_currency_range(action)
-	if reward_range.is_empty():
-		return 0.0
+	if reward_range.is_empty(): return 0.0
 	var fish_min := float(reward_range.get("min", 0.0))
 	var fish_max := float(reward_range.get("max", fish_min))
-	if is_equal_approx(fish_min, fish_max):
-		return fish_min
+	if is_equal_approx(fish_min, fish_max): return fish_min
 	return randf_range(fish_min, fish_max)
 static func method_archetype(host, action_id: String) -> String:
 	var action := host._action_data("fishing", action_id) as Dictionary
 	if not action.is_empty():
 		var from_data := str(action.get("archetype", "")).strip_edges()
-		if not from_data.is_empty():
-			return from_data
+		if not from_data.is_empty(): return from_data
 	match action_id:
 		"rocks", "open-water", "reflection":
 			return "volume"
@@ -1408,23 +1389,22 @@ static func method_archetype(host, action_id: String) -> String:
 			return "commit"
 		_:
 			return "steady"
-func attempt_success_chance(host, action_id: String) -> float:
+func attempt_success_chance(host, action_id: String, tool_id := "") -> float:
+	var active_tool_id := equipped_tool_id if tool_id.is_empty() else tool_id
 	var action := host._action_data("fishing", action_id) as Dictionary
 	if action_should_render_standalone(host, "fishing", action):
 		return clampf(float(action.get("success", 90.0)), 5.0, 100.0)
-	if tool_catches_nothing_for_action(equipped_tool_id, action_id):
-		return 0.0
-	if equipped_tool_id == "hands":
+	if tool_catches_nothing_for_action(active_tool_id, action_id): return 0.0
+	if active_tool_id == "hands":
 		return hands_success_chance(action_id)
 	var chance := 0.0
 	if not action.is_empty():
-		chance = float(action.get("success", attempt_success_chance_for_archetype(method_archetype(host, action_id)))) + tool_success_bonus()
+		chance = float(action.get("success", attempt_success_chance_for_archetype(method_archetype(host, action_id)))) + tool_success_bonus(active_tool_id)
 	else:
-		chance = attempt_success_chance_for_archetype(method_archetype(host, action_id)) + tool_success_bonus()
-	if equipped_tool_id == "net":
+		chance = attempt_success_chance_for_archetype(method_archetype(host, action_id)) + tool_success_bonus(active_tool_id)
+	if active_tool_id == "net":
 		chance *= FISHING_NET_SUCCESS_RATE_MULT
-	if tool_is_bad_for_action(equipped_tool_id, action_id):
-		return 5.0
+	if tool_is_bad_for_action(active_tool_id, action_id): return 5.0
 	return clampf(chance, 5.0, 100.0)
 static func attempt_success_chance_for_archetype(archetype: String) -> float:
 	match archetype:
@@ -1447,20 +1427,16 @@ static func catch_texture_path(action: Dictionary) -> String:
 	var tier_index := clampi(int(action.get("tier", 1)) - 1, 0, FISHING_CATCH_TEXTURE_PATHS.size() - 1)
 	return FISHING_CATCH_TEXTURE_PATHS[tier_index]
 func roll_fish_count(host, action: Dictionary, tool_id := "") -> int:
-	if has_direct_fish_currency_reward(action):
-		return 0
+	if has_direct_fish_currency_reward(action): return 0
 	if action_should_render_standalone(host, "fishing", action):
 		var rewards := action.get("rewards", {}) as Dictionary
 		var minimum := maxi(0, int(rewards.get("fish_min", 0)))
 		return randi_range(minimum, maxi(minimum, int(rewards.get("fish_max", minimum))))
 	var range := yield_range(action, tool_id)
 	var active_tool_id := equipped_tool_id if tool_id.is_empty() else tool_id
-	if int(range["max"]) <= 0:
-		return 0
-	if active_tool_id == "hands":
-		return 1
-	if is_rod(active_tool_id):
-		return 1
+	if int(range["max"]) <= 0: return 0
+	if active_tool_id == "hands": return 1
+	if is_rod(active_tool_id): return 1
 	if active_tool_id == "net":
 		return randi_range(FISHING_NET_FILL_MIN, FISHING_NET_FILL_MAX)
 	if active_tool_id == "boat":
@@ -1479,25 +1455,24 @@ static func food_value_for_catches(action_id: String, catch_count: int) -> float
 static func tool_food_value_for_catches(tool_id: String, action_id: String, catch_count: int) -> float:
 	if not tool_id.is_empty() and tool_catches_nothing_for_action(tool_id, action_id): return 0.0
 	return food_value_for_catches(action_id, catch_count)
-func flat_xp_reward(host, action: Dictionary, skill_id: String) -> int:
+func flat_xp_reward(host, action: Dictionary, skill_id: String, tool_id := "") -> int:
+	var active_tool_id := equipped_tool_id if tool_id.is_empty() else tool_id
 	if action_should_render_standalone(host, skill_id, action):
 		return host._action_runtime()._effective_xp(action, skill_id, false)
-	if tool_catches_nothing_for_action(equipped_tool_id, str(action.get("id", ""))):
-		return 0
-	if equipped_tool_id == "net":
+	if tool_catches_nothing_for_action(active_tool_id, str(action.get("id", ""))): return 0
+	if active_tool_id == "net":
 		return net_xp_reward(host, action)
-	return maxi(1, int(round(float(host._action_runtime()._effective_xp(action, skill_id, false)) * tool_xp_multiplier())))
+	return maxi(1, int(round(float(host._action_runtime()._effective_xp(action, skill_id, false)) * tool_xp_multiplier(active_tool_id))))
 static func net_xp_reward(host, action: Dictionary) -> int:
 	var action_id := str(action.get("id", ""))
-	if tool_catches_nothing_for_action("net", action_id):
-		return 0
+	if tool_catches_nothing_for_action("net", action_id): return 0
 	var area_id: String = canonical_area_id(str(action.get("area", area_id_for_action(host, action_id))))
 	return maxi(1, int(FISHING_NET_AREA_XP.get(area_id, 1)))
 static func mastery_reward(host, skill_id: String, action_id: String) -> float:
 	var mastery_action_id: String = host.fishing_runtime.mastery_action_id(action_id, FISHING_TOOL_LOCATION_ACTIONS, Callable(host._fishing_ui_surface(), "_fishing_location_thumbnail_path"))
 	if MasteryState.is_maxed(host.mastery, host._action_key(skill_id, mastery_action_id), host.MASTERY_MAX_LEVEL):
 		return 0.0
-	return 1.0
+	return MasteryState.reward_multiplier(host, skill_id)
 static func net_mastery_reward(host, skill_id: String, action_id: String, harvest: bool) -> float:
 	var reward := mastery_reward(host, skill_id, action_id)
 	return reward if harvest else reward * FISHING_NET_FILL_MASTERY_MULT
@@ -1525,10 +1500,10 @@ static func hands_success_chance(action_id: String) -> float:
 		"tunnel-pool":
 			return 20.0
 	return 6.0
-func tool_time_multiplier() -> float:
-	if equipped_tool_id == "hands":
-		return FISHING_HANDS_TIME_MULT
-	match equipped_tool_id:
+func tool_time_multiplier(tool_id := "") -> float:
+	var active_tool_id := equipped_tool_id if tool_id.is_empty() else tool_id
+	if active_tool_id == "hands": return FISHING_HANDS_TIME_MULT
+	match active_tool_id:
 		"line":
 			return FISHING_ROD_TIME_MULT
 		"reinforced_rod":
@@ -1536,8 +1511,9 @@ func tool_time_multiplier() -> float:
 		"star_rod":
 			return FISHING_STAR_ROD_TIME_MULT
 	return 1.0
-func tool_xp_multiplier() -> float:
-	match equipped_tool_id:
+func tool_xp_multiplier(tool_id := "") -> float:
+	var active_tool_id := equipped_tool_id if tool_id.is_empty() else tool_id
+	match active_tool_id:
 		"line":
 			return FISHING_ROD_XP_MULT
 		"reinforced_rod":
@@ -1548,23 +1524,24 @@ func tool_xp_multiplier() -> float:
 			return FISHING_REFLECT_NET_XP_MULT
 	return 1.0
 
-func expected_rates(host, action: Dictionary, skill_id := "fishing") -> Dictionary:
+func expected_rates(host, action: Dictionary, skill_id := "fishing", tool_id := "") -> Dictionary:
+	var active_tool_id := equipped_tool_id if tool_id.is_empty() else tool_id
 	var runtime = host._action_runtime()
-	var cache_key: String = runtime._action_stat_value_cache_key("fishing_rates", skill_id, action)
+	var cache_key: String = runtime._action_stat_value_cache_key("fishing_rates", skill_id, action, active_tool_id)
 	cache_key += ":bait:" + str(host._production_runtime().bait_active(str(action.id)))
 	if runtime.action_stat_value_cache.has(cache_key): return runtime.action_stat_value_cache[cache_key]
-	var seconds: float = runtime._action_cycle_seconds(skill_id, action)
-	var probability: float = runtime._success_chance(skill_id, action) / 100.0
+	var seconds: float = runtime._action_cycle_seconds(skill_id, action, active_tool_id)
+	var probability: float = runtime._success_chance(skill_id, action, active_tool_id) / 100.0
 	var expected_food := 0.0
 	var direct := direct_fish_currency_range(action)
 	if not direct.is_empty():
 		expected_food = (float(direct.min) + float(direct.max)) * 0.5
 	else:
-		var catches := yield_range(action)
+		var catches := yield_range(action, active_tool_id)
 		var expected_catches := (float(catches.min) + float(catches.max)) * 0.5
-		if equipped_tool_id == "mirror" and catches.max > catches.min and method_archetype(host, str(action.id)) == "volume": expected_catches += 0.45
-		expected_food = tool_food_value_for_catches(equipped_tool_id, str(action.id), 1) * expected_catches
+		if active_tool_id == "mirror" and catches.max > catches.min and method_archetype(host, str(action.id)) == "volume": expected_catches += 0.45
+		expected_food = tool_food_value_for_catches(active_tool_id, str(action.id), 1) * expected_catches
 	var rate := 60.0 * probability / maxf(0.1, seconds)
-	var result := {"food_per_min": expected_food * rate * host._production_runtime().fishing_food_multiplier(str(action.id)), "xp_per_min": float(flat_xp_reward(host, action, skill_id)) * rate}
-	runtime.action_stat_value_cache[cache_key] = result
+	var result := {"food_per_min": expected_food * rate * host._production_runtime().fishing_food_multiplier(str(action.id)), "xp_per_min": float(flat_xp_reward(host, action, skill_id, active_tool_id)) * rate}
+	runtime._store_action_stat_value_cache(cache_key, result)
 	return result

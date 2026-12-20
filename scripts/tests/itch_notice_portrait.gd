@@ -43,6 +43,9 @@ func _run() -> void:
 	await settle(1.2)
 	var ads = game._ad_bonus_runtime()
 	ads.seconds_remaining = 0.0
+	var settings_nav: Control = game.desktop_layout.ribbon_buttons.settings if game.desktop_layout.enabled() else game.settings_tab
+	await click(settings_nav.get_global_rect().get_center())
+	await settle(.8)
 	await click(game._navigation_shell().shop_tab.get_global_rect().get_center(),true)
 	await settle(1.0)
 	check(game.current_screen == "shop","Reach the changed screen through the actual Shop navigation")

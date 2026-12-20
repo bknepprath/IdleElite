@@ -1,30 +1,30 @@
 extends RefCounted
 
 signal changed(project_id: String)
-signal availability_changed
-signal resource_sent(source_key: String, resource: String, amount: int, project_id: String)
+signal barrier_opening(skill_id: String)
+# Fixed units fit the existing monotonic project save guard. Old steps are
+# read once for credit, never spent or rewritten to simulate an item drop.
+const FULL := 1000000
+const FINAL_HIT_HOLD := 0.24
+const CREDIT := "barrier_progress"
+var rules: Dictionary
+# Stable across lazy card rebuilds, independent of gameplay reward rolls.
+var worker_sides := {}
+var side_rng := RandomNumberGenerator.new()
 
+var active_id := ""
+var phase := 0.0
 var host
 var definitions: Dictionary = {}
-var resource_sources: Dictionary = {}
-var resource_targets: Dictionary = {}
-# Resources that any activity of one skill gives: resource id -> skill id.
-var skill_wide_resources: Dictionary = {}
-# What a requirement for such a resource is multiplied by today: resource id ->
-# multiplier. Saved beside the work, which is counted against it. See restore().
 var target_multipliers: Dictionary = {}
 var work: Dictionary = {}
 var refresh_queued := false
 var pending_barrier_refreshes := {}
-var needed_resources := {}
-var availability_refresh_queued := false
-var availability_inputs := 0
-var availability_work_hash := 0
-var availability_valid := false
 var reveal_cache := {}
 var reveal_cache_inputs := 0
-var reveal_cache_work_hash := 0
+var reveal_cache_completion_sig := 0
 var reveal_cache_valid := false
+var _reveal_sync_rebuilds := 0
 # Project work exactly as the save file held it. See for_save().
 var saved_work_floor: Dictionary = {}
 # A tap on a requirement or a resource icon explains it. A second tap on the
@@ -37,46 +37,52 @@ var last_tap_msec := 0
 func _init(host_ref) -> void:
 	host = host_ref
 
+func worker_on_right(id: String) -> bool:
+	return worker_sides.get(id, false)
+
 func configure() -> void:
 	definitions.clear()
-	resource_sources.clear()
-	resource_targets.clear()
-	skill_wide_resources.clear()
 	target_multipliers.clear()
 	reveal_cache_valid = false
-	availability_valid = false
 	for skill_id in host.actions_by_skill:
 		for action in host.actions_by_skill[skill_id]:
-			for drop in drops_for(action):
-				if not resource_sources.has(str(drop.id)): resource_sources[str(drop.id)] = []
-				resource_sources[str(drop.id)].append({"skill": str(skill_id), "action": action, "drop": drop})
-				if drop.has("any_activity_skill"): skill_wide_resources[str(drop.id)] = str(drop.any_activity_skill)
 			var project: Dictionary = action.get("unlock_project", {})
 			if project.is_empty(): continue
 			var id := str(project.id)
 			definitions[id] = {"skill": str(skill_id), "action": action, "project": project}
 			for step in project.steps:
 				var resource := str(step.get("resource", ""))
-				if not resource_targets.has(resource): resource_targets[resource] = []
-				resource_targets[resource].append({"project": id, "step": step, "level": int(action.unlock)})
 				if step.has("target_multiplier"): target_multipliers[resource] = float(step.target_multiplier)
-	for resource in resource_targets:
-		resource_targets[resource].sort_custom(func(a, b): return int(a.level) < int(b.level))
+	if not definitions.has(active_id): pause_barrier()
+
+func invalidate_visibility_cache(skill_id := "") -> void:
+	if skill_id.is_empty():
+		reveal_cache.clear()
+		reveal_cache_valid = false
+	else:
+		reveal_cache.erase(skill_id)
 
 func clear() -> void:
+	pending_barrier_refreshes.clear()
+	worker_sides.clear()
+	active_id = ""
+	phase = 0.0
 	work.clear()
 	saved_work_floor.clear()
+	reveal_cache.clear()
 	reveal_cache_valid = false
-	availability_valid = false
-	queue_availability_refresh()
 	refresh_queued = false
 
 func amount(id: String, step_id: String) -> int:
+	for step in definitions.get(id, {}).get("project", {}).get("steps", []):
+		if str(step.id) == step_id and step.has("production_counter"):
+			return _bounded_number(host._production_runtime().state.get(str(step.production_counter), 0), int(step.target))
 	return int((work.get(id, {}) as Dictionary).get(step_id, 0))
 
 func complete(action: Dictionary) -> bool:
 	var project: Dictionary = action.get("unlock_project", {})
 	if project.is_empty(): return true
+	if int(work.get(str(project.id), {}).get(CREDIT, 0)) >= FULL: return true
 	for step in project.steps:
 		if amount(str(project.id), str(step.id)) < int(step.target): return false
 	return (project.get("cost", {}) as Dictionary).is_empty() or amount(str(project.id), "materials") == 1
@@ -84,24 +90,39 @@ func complete(action: Dictionary) -> bool:
 func barrier_cleared(skill_id: String, action: Dictionary) -> bool:
 	return complete(action) and preload("res://scripts/progression/wisdom_state.gd").requirement_met(host, skill_id, action)
 
-func refresh_cleared_barrier(skill_id: String) -> void:
+func refresh_cleared_barrier(skill_id: String, action: Dictionary) -> void:
 	if pending_barrier_refreshes.has(skill_id): return
-	pending_barrier_refreshes[skill_id] = true
-	await host.get_tree().create_timer(0.55).timeout
+	var hold: SceneTreeTimer = host.get_tree().create_timer(FINAL_HIT_HOLD)
+	pending_barrier_refreshes[skill_id] = hold
+	await hold.timeout
+	# Restoring a different profile cancels the outgoing profile's handoff.
+	if pending_barrier_refreshes.get(skill_id) != hold: return
 	pending_barrier_refreshes.erase(skill_id)
 	if not is_instance_valid(host) or not host.is_inside_tree(): return
+	# Desktop starts the break when its column actually refreshes. On mobile,
+	# release debris before a shared fishing card can retire its whole stack.
+	if not host.desktop_layout.enabled(): barrier_opening.emit(skill_id)
+	# The shatter is the unlock animation for an eligible activity. Leaving
+	# the lock pending here would put a second padlock over the falling pieces.
+	var unlocks = host._activity_unlock_runtime()
+	if host.auto_unlock_lockpads_enabled and unlocks._can_unlock_action(skill_id, action) and not unlocks._is_action_unlocked(skill_id, action):
+		var action_id := str(action.id)
+		if unlocks._finalize_manual_activity_unlock(skill_id, action_id, unlocks._auto_unlock_lockpad_save_reason(skill_id)):
+			unlocks.clear_pending_readiness_action(skill_id, action_id)
 	await _refresh_project_list(skill_id)
+	_queue_refresh()
 
 func _refresh_project_list(skill_id: String) -> void:
 	var detail = host._skill_detail_surface()
 	if not host.desktop_layout.enabled() and host.current_screen == "skill" and host.selected_skill_id == skill_id:
-		if detail._try_refresh_detail_module_order_in_place():
-			return
+		if detail._try_refresh_detail_module_order_in_place(): return
 	await detail._refresh_visible_skill_detail_action_list(-1, skill_id)
 
 func fraction(action: Dictionary) -> float:
 	var project: Dictionary = action.get("unlock_project", {})
 	if project.is_empty(): return 1.0
+	var credit := amount(str(project.id), CREDIT)
+	if credit > 0: return float(credit) / FULL
 	var total := 0.0
 	var count: int = project.steps.size()
 	for step in project.steps:
@@ -111,37 +132,80 @@ func fraction(action: Dictionary) -> float:
 		total += amount(str(project.id), "materials")
 	return total / maxf(1.0, count)
 
-func resource_info(resource: String) -> Dictionary:
-	var sources: Array = resource_sources.get(resource, [])
-	return sources[0].drop if not sources.is_empty() else {}
+func pause_barrier() -> void:
+	if active_id.is_empty(): return
+	var previous := active_id
+	active_id = ""
+	phase = 0.0
+	changed.emit(previous)
 
-# What a requirement is called. One that any activity of a skill fills stands for
-# work in that skill and goes by the skill's name; the rest are items.
-func resource_title(resource: String) -> String:
-	if skill_wide_resources.has(resource):
-		return SkillState.skill_name(host.skill_defs, str(skill_wide_resources[resource]))
-	return str(resource_info(resource).get("name", resource.capitalize()))
+func toggle_barrier(id: String) -> void:
+	if active_id == id:
+		pause_barrier()
+		return
+	if not definitions.has(id) or complete(definitions[id].action): return
+	pause_barrier()
+	host._activity_queue_runtime()._stop_activity_queue_runtime()
+	if not host.running_action_id.is_empty():
+		host._action_runtime()._stop_running_action(host.running_skill_id, host.running_action_id)
+	# Choose once for this attempt. Layout, swipes and remounts just read it.
+	worker_sides[id] = side_rng.randi_range(0, 1) == 1
+	active_id = id
+	host._audio_director()._play_activity_tap_sfx()
+	changed.emit(id)
 
-# True for the second of two taps on the same thing (key) in quick succession.
+func hit_seconds(level: int) -> float:
+	return float(rules.base_seconds) / (1.0 + float(rules.speed_per_level) * (level - 1))
+
+func hit_units(action: Dictionary, level: int) -> int:
+	var tier := int(action.unlock)
+	var hits := float(rules.base_hits) + tier * float(rules.hits_per_tier_level)
+	return clampi(roundi(FULL * pow(float(rules.strength_per_level), level - tier) / hits), 1, FULL)
+
+func seconds_left(action: Dictionary, level: int) -> int:
+	var hits := ceilf((FULL - roundi(fraction(action) * FULL)) / float(hit_units(action, level)))
+	if active_id == str(action.unlock_project.id): hits -= phase
+	return maxi(0, ceili(hits * hit_seconds(level)))
+
+# Owned by the game, so scrolling, lazy remounting and extra desktop columns
+# can neither pause work nor multiply the number of hits.
+func advance_barrier(delta: float) -> void:
+	if active_id.is_empty(): return
+	if not host.running_action_id.is_empty() or not definitions.has(active_id):
+		pause_barrier()
+		return
+	var id := active_id
+	var entry: Dictionary = definitions[id]
+	var level := SkillState.host_skill_level(host, str(entry.skill))
+	phase += delta / hit_seconds(level)
+	if phase < 1.0: return
+	var hits := floori(phase)
+	phase -= hits
+	var credit := mini(FULL, roundi(fraction(entry.action) * FULL) + hits * hit_units(entry.action, level))
+	if not work.has(id): work[id] = {}
+	work[id][CREDIT] = credit
+	if credit == FULL:
+		active_id = ""
+		phase = 0.0
+		_record_clearance(entry.project)
+		invalidate_visibility_cache(str(entry.skill))
+	host._save_runtime()._mark_save_dirty("barrier")
+	changed.emit(id)
+	if credit == FULL:
+		refresh_cleared_barrier(str(entry.skill), entry.action)
+
+# A finished barrier and the waterwheel recipe share one permanent clearance.
+func _record_clearance(project: Dictionary) -> void:
+	for step in project.steps:
+		if step.has("production_counter"):
+			host._production_runtime().state[str(step.production_counter)] = int(step.target)
+
 func second_tap(key: String) -> bool:
 	var now := Time.get_ticks_msec()
 	var second := key == last_tap_key and now - last_tap_msec <= DOUBLE_TAP_MSEC
 	last_tap_key = "" if second else key
 	last_tap_msec = now
 	return second
-
-func best_source(resource: String) -> Dictionary:
-	var best := {}
-	var best_rate := -1.0
-	for entry in resource_sources.get(resource, []):
-		if not host._activity_unlock_runtime()._is_action_unlocked(str(entry.skill), entry.action): continue
-		var seconds: float = host._action_runtime()._action_cycle_seconds(str(entry.skill), entry.action)
-		var success: float = host._action_runtime()._success_chance(str(entry.skill), entry.action)
-		var rate := float(entry.drop.amount) * success / maxf(0.1, seconds)
-		if rate > best_rate or (is_equal_approx(rate, best_rate) and int(entry.action.unlock) > int(best.action.unlock)):
-			best = entry
-			best_rate = rate
-	return best
 
 func revealed_projects() -> Dictionary:
 	# Progression visibility, independent of mounted cards, scrolling or selected skill.
@@ -158,158 +222,71 @@ func _revealed_projects_for_skill(owner: String) -> Dictionary:
 		if not project.is_empty(): revealed[str(project.id)] = true
 	return revealed
 
+func _completed_projects_signature() -> int:
+	# Only project completion (not intermediate step progress) can change which
+	# barriers are revealed. Avoid deep-hashing the full work dictionary per drop.
+	var sig := 17
+	var bit := 1
+	for id in definitions:
+		if complete(definitions[id].action):
+			sig = sig * 31 + bit
+		bit += 1
+	return sig
+
 # Working out which projects a skill reveals walks every activity of that skill.
-# Every completion asked for all five skills, twice. Keep the answer per skill and
-# drop it only when something that decides visibility has changed.
+# Keep the answer per skill and invalidate only when visibility inputs or
+# completed-project state actually changes.
 func _sync_reveal_cache() -> void:
 	var inputs := _reveal_inputs_stamp()
-	var work_hash := hash(work)
-	if reveal_cache_valid and inputs == reveal_cache_inputs and work_hash == reveal_cache_work_hash: return
+	var completion_sig := _completed_projects_signature()
+	if reveal_cache_valid and inputs == reveal_cache_inputs and completion_sig == reveal_cache_completion_sig:
+		return
 	reveal_cache.clear()
 	reveal_cache_inputs = inputs
-	reveal_cache_work_hash = work_hash
+	reveal_cache_completion_sig = completion_sig
 	reveal_cache_valid = true
+	_reveal_sync_rebuilds += 1
 
 func _cached_revealed_projects_for_skill(owner: String) -> Dictionary:
 	if not reveal_cache.has(owner): reveal_cache[owner] = _revealed_projects_for_skill(owner)
 	return reveal_cache[owner]
 
-# Everything except project work that decides whether an activity is visible.
+# Everything except project completion that decides whether an activity is visible.
+# Uses allocation-free scalar mixing instead of deep-hashing full dictionaries.
 func _reveal_inputs_stamp() -> int:
-	var levels := PackedInt32Array()
+	var stamp := 17
 	for skill_id in host.skills:
-		levels.append(SkillState.host_skill_level(host, str(skill_id)))
+		stamp = stamp * 31 + SkillState.host_skill_level(host, str(skill_id))
 	var unlocks = host._activity_unlock_runtime()
+	var manual_unlocks: Dictionary = unlocks.manual_activity_unlocks
+	var manual_true := 0
+	for raw_key in manual_unlocks:
+		if bool(manual_unlocks[raw_key]):
+			manual_true += 1
+	stamp = stamp * 31 + int(unlocks.manual_unlock_revision)
+	stamp = stamp * 31 + manual_unlocks.size()
+	stamp = stamp * 31 + manual_true
+	# Asking settles the cached verdict, as the first unlock check would.
+	stamp = stamp * 31 + (1 if unlocks._manual_activity_unlocks_are_trusted() else 0)
+	var wisdom: Dictionary = host.material_runtime.wisdom_by_skill
+	for skill_id in host.skills:
+		stamp = stamp * 31 + int(wisdom.get(skill_id, 0))
+	var bosses: Dictionary = host._fighting_runtime().completed_bosses
+	var boss_true := 0
+	for boss_id in bosses:
+		if bool(bosses[boss_id]):
+			boss_true += 1
+	stamp = stamp * 31 + bosses.size()
+	stamp = stamp * 31 + boss_true
+	stamp = stamp * 31 + int(host._production_runtime().state.get("wheel_clearance", 0))
+	var active_events: Dictionary = host._temporary_event_runtime().temporary_event_active
+	stamp = stamp * 31 + active_events.size()
+	for event_key in active_events:
+		stamp = stamp * 31 + str(event_key).hash()
 	var onboarding = host._onboarding_runtime()
-	return hash([
-		levels,
-		unlocks.manual_activity_unlocks,
-		# Asking settles the cached verdict, as the first unlock check would.
-		unlocks._manual_activity_unlocks_are_trusted(),
-		host.material_runtime.wisdom_by_skill,
-		host._fighting_runtime().completed_bosses,
-		host._temporary_event_runtime().temporary_event_active,
-		onboarding.tutorial_active,
-		onboarding.tutorial_gate_latch_only_until_swipe,
-	])
-
-func next_target(resource: String, revealed: Variant = null) -> Dictionary:
-	if resource.begins_with("halloween-") and not host._halloween_runtime().active(): return {}
-	var targets: Dictionary = revealed_projects() if revealed == null else revealed
-	for entry in resource_targets.get(resource, []):
-		if targets.has(str(entry.project)) and amount(str(entry.project), str(entry.step.id)) < int(entry.step.target): return entry
-	return {}
-
-# next_target() for the completion path: only the owner skills of projects that
-# still need this resource are asked. Call _sync_reveal_cache() first.
-func _next_revealed_target(resource: String) -> Dictionary:
-	for entry in resource_targets.get(resource, []):
-		var id := str(entry.project)
-		if amount(id, str(entry.step.id)) >= int(entry.step.target): continue
-		if _cached_revealed_projects_for_skill(str(definitions[id].skill)).has(id): return entry
-	return {}
-
-func queue_availability_refresh() -> void:
-	if availability_refresh_queued: return
-	availability_refresh_queued = true
-	call_deferred("refresh_availability")
-
-func refresh_availability() -> void:
-	availability_refresh_queued = false
-	if not is_instance_valid(host) or not host.is_inside_tree(): return
-	# Queued after every completion and every card mount. The answer can only change
-	# when visibility does or a step opens or closes, so skip the work until then.
-	var inputs := hash([_reveal_inputs_stamp(), host._halloween_runtime().active()])
-	var work_hash := hash(work)
-	if availability_valid and inputs == availability_inputs and work_hash == availability_work_hash: return
-	availability_inputs = inputs
-	availability_work_hash = work_hash
-	availability_valid = true
-	var revealed := revealed_projects()
-	var needed := {}
-	for resource in resource_targets:
-		if not next_target(str(resource), revealed).is_empty(): needed[str(resource)] = true
-	if needed == needed_resources: return
-	needed_resources = needed
-	availability_changed.emit()
-
-# One resource award per successful completion, shared by active and offline play.
-# Units go to one nearest pending blocker, spilling only the remainder forward.
-func record_success(skill_id: String, action_id: String, count := 1) -> void:
-	if count <= 0: return
-	var source: Dictionary = host._action_data(skill_id, action_id)
-	for drop in drops_for(source):
-		_record_drop(skill_id, action_id, count, drop)
-
-static func drops_for(action: Dictionary) -> Array:
-	var drops := []
-	# unlock_drop is the activity's own item. skill_unlock_drop is the one resource
-	# every activity of its skill gives (the catalog adds it), for unlock projects
-	# that ask for work in the skill rather than for one activity's item.
-	for key in ["unlock_drop", "skill_unlock_drop", "seasonal_unlock_drop"]:
-		var drop: Dictionary = action.get(key, {})
-		if not drop.is_empty(): drops.append(drop)
-	return drops
-
-func _record_drop(skill_id: String, action_id: String, count: int, drop: Dictionary) -> void:
-	if str(drop.id).begins_with("halloween-") and not host._halloween_runtime().active(): return
-	var units := mini(count, 1000000) * int(drop.amount)
-	_sync_reveal_cache()
-	var work_hash_before := reveal_cache_work_hash
-	var sent_any := false
-	var step_closed := false
-	while units > 0:
-		var entry := _next_revealed_target(str(drop.id))
-		if entry.is_empty(): break
-		var id := str(entry.project)
-		var step: Dictionary = entry.step
-		var before := amount(id, str(step.id))
-		var sent := mini(units, int(step.target) - before)
-		if not work.has(id): work[id] = {}
-		work[id][str(step.id)] = before + sent
-		units -= sent
-		sent_any = true
-		host._mark_save_dirty("unlock resource")
-		changed.emit(id)
-		resource_sent.emit(host._action_key(skill_id, action_id), str(drop.id), sent, id)
-		if complete(definitions[id].action): _queue_refresh()
-		if before + sent >= int(step.target):
-			# A finished step can reveal the next blocker. Look again, so the rest of
-			# a large award (time away arrives as one) goes on to it.
-			step_closed = true
-			reveal_cache_valid = false
-			_sync_reveal_cache()
-	if sent_any:
-		# Part-filling a step changes neither what is visible nor what is still
-		# needed, so the remembered answers stay good for the new work state.
-		var work_hash := hash(work)
-		reveal_cache_work_hash = work_hash
-		if not step_closed and availability_valid and availability_work_hash == work_hash_before: availability_work_hash = work_hash
-	queue_availability_refresh()
-
-func can_commit(action: Dictionary) -> bool:
-	var project: Dictionary = action.get("unlock_project", {})
-	if project.is_empty() or amount(str(project.id), "materials") == 1: return false
-	var costs: Dictionary = project.get("cost", {})
-	if costs.is_empty(): return false
-	for material in costs:
-		if host.material_runtime.amount(str(material)) < float(costs[material]): return false
-	return true
-
-func commit(action: Dictionary) -> bool:
-	if not can_commit(action): return false
-	var project: Dictionary = action.unlock_project
-	# No yield between checking inventory, payment, permanent credit and the save.
-	for material in project.cost:
-		host.material_runtime.spend_amount(str(material), float(project.cost[material]))
-	var id := str(project.id)
-	if not work.has(id): work[id] = {}
-	work[id]["materials"] = 1
-	host._mark_save_dirty("project materials committed")
-	host.save_game()
-	changed.emit(id)
-	_queue_refresh()
-	return true
+	stamp = stamp * 31 + (1 if onboarding.tutorial_active else 0)
+	stamp = stamp * 31 + (1 if onboarding.tutorial_gate_latch_only_until_swipe else 0)
+	return stamp
 
 func _queue_refresh() -> void:
 	if refresh_queued: return
@@ -339,7 +316,7 @@ func for_save() -> Dictionary:
 		if not saved.has(id) or not saved[id] is Dictionary: saved[id] = {}
 		for step in saved_work_floor[id]:
 			saved[id][step] = maxi(_bounded_number(saved[id].get(step, 0), 1000000), int(saved_work_floor[id][step]))
-	return {"version": 2, "work": saved, "target_multipliers": target_multipliers.duplicate()}
+	return {"version": 3, "work": saved, "target_multipliers": target_multipliers.duplicate()}
 
 # Shows a skill page for a jump to one place on it. The page is opened without
 # its usual landing on the latest activity: that landing arrives a frame after
@@ -357,53 +334,16 @@ func _open_page_for_jump(skill_id: String) -> bool:
 		await host.get_tree().process_frame
 	return host.current_screen == "skill" and host.selected_skill_id == skill_id
 
-func open_source(skill_id: String, action_id: String) -> void:
-	if await _open_page_for_jump(skill_id):
-		host._skill_detail_surface()._scroll_to_list_entry(action_id)
-
-# The reverse of open_source(): from the badge on a source activity to the
-# locked activity its resource is filling. A tap says what that is; with go set
-# (the second tap of two) it goes there.
-func open_target(resource: String, anchor: Control = null, go := true) -> void:
-	var entry := next_target(resource)
-	if entry.is_empty(): return
-	var id := str(entry.project)
-	var owner := str(definitions[id].skill)
-	if not go:
-		host._navigation_shell()._float_nav_locked_message(anchor, "%s %d / %d\nfor %s%s" % [resource_title(resource), amount(id, str(entry.step.id)), int(entry.step.target), str(definitions[id].action.name), GO_THERE_HINT])
-		return
-	open_project(owner, id)
-
-# Goes to the frame of a locked activity on its skill's page.
 func open_project(owner: String, id: String) -> void:
 	if await _open_page_for_jump(owner):
 		host._skill_detail_surface()._scroll_to_project_panel(id)
 
-# The activity a tap on a required resource can go to: the best unlocked one that
-# gives it. Empty when none is unlocked yet, and always for a requirement that
-# any activity of a skill fills, which has no one place to go.
-func source_to_open(resource: String) -> Dictionary:
-	return {} if skill_wide_resources.has(resource) else best_source(resource)
-
-# What a required resource is and where it comes from, for a tap on it. best is
-# source_to_open(resource).
-func resource_explanation(resource: String, best: Dictionary) -> String:
-	var title := resource_title(resource)
-	if skill_wide_resources.has(resource):
-		return "%s\nAny %s activity counts" % [title, title]
-	if not best.is_empty():
-		return "%s\nFrom %s" % [title, str(best.action.name)]
-	var first := {}
-	for entry in resource_sources.get(resource, []):
-		if first.is_empty() or int(entry.action.unlock) < int(first.action.unlock): first = entry
-	if first.is_empty(): return title
-	return "%s\nFrom %s, %s Lv %d" % [title, str(first.action.name), SkillState.skill_name(host.skill_defs, str(first.skill)), int(first.action.unlock)]
-
 func restore(data: Dictionary) -> void:
+	pending_barrier_refreshes.clear()
+	active_id = ""
+	phase = 0.0
 	work.clear()
 	reveal_cache_valid = false
-	availability_valid = false
-	queue_availability_refresh()
 	var raw: Variant = data.get("activity_projects", {})
 	var source: Dictionary = raw.get("work", {}) if raw is Dictionary and raw.get("work", {}) is Dictionary else {}
 	var saved_multipliers: Dictionary = raw.get("target_multipliers", {}) if raw is Dictionary and raw.get("target_multipliers", {}) is Dictionary else {}
@@ -423,29 +363,44 @@ func restore(data: Dictionary) -> void:
 		var row: Variant = source.get(id, {})
 		if not row is Dictionary: continue
 		var normalized := {}
+		if row.has(CREDIT): normalized[CREDIT] = _bounded_number(row[CREDIT], FULL)
 		for step in project.steps:
 			normalized[str(step.id)] = _bounded_number(_amount_at_todays_target(row.get(str(step.id), 0), step, saved_multipliers), int(step.target))
 		# Retain old paid-material credit for monotonic cloud comparisons. New
 		# blockers never consume inventory and no longer require this flag.
 		if row.has("materials"): normalized["materials"] = _bounded_number(row.get("materials", 0), 1)
 		work[id] = normalized
-	if not data.has("activity_projects"):
-		# Old access wins. Also grandfather projects within one owner level: their
-		# specific local work did not exist in the old save and cannot be reconstructed.
-		for id in definitions:
-			if str(id).begins_with("halloween-"): continue
-			var entry: Dictionary = definitions[id]
-			var skill := str(entry.skill)
-			var action: Dictionary = entry.action
-			var key: String = host._action_key(skill, str(action.id))
-			var old_mastery: Dictionary = host.mastery.get(key, {})
-			var trusted: bool = host._activity_unlock_runtime()._manual_activity_unlock_flag_is_trusted(skill, str(action.id))
-			var established := int((host.skills.get(skill, {}) as Dictionary).get("xp", 0)) > 0
+	# A trusted unlock can survive a missing project row. Restore it before
+	# pins, queued work and the current action are checked for access.
+	var pre_projects := not data.has("activity_projects")
+	var unlocks = host._activity_unlock_runtime()
+	for id in definitions:
+		var entry: Dictionary = definitions[id]
+		var action: Dictionary = entry.action
+		if complete(action):
+			_record_clearance(entry.project)
+			continue
+		if str(id).begins_with("halloween-"): continue
+		var skill := str(entry.skill)
+		var key: String = host._action_key(skill, str(action.id))
+		var trusted: bool = unlocks._manual_activity_unlock_flag_is_trusted(skill, str(action.id))
+		var built := bool(host.built_modules.get(key, false))
+		var mastered := float(host.mastery.get(key, {}).get("xp", 0.0)) > 0.0
+		if pre_projects:
+			# Only saves predating project work get the old one-level grace.
+			var established := int(host.skills.get(skill, {}).get("xp", 0)) > 0
 			var near_unlock := established and int(host.skills[skill].get("level", 1)) >= int(action.unlock) - 1
-			if trusted or bool(host.built_modules.get(key, false)) or float(old_mastery.get("xp", 0)) > 0 or near_unlock:
-				if not work.has(id): work[id] = {}
-				for step in entry.project.steps: work[id][str(step.id)] = int(step.target)
-				if entry.project.has("cost"): work[id]["materials"] = 1
+			if not (trusted or built or mastered or near_unlock): continue
+			# Preserve legacy counters for older clients.
+			if not work.has(id): work[id] = {}
+			for step in entry.project.steps: work[id][str(step.id)] = int(step.target)
+			if entry.project.has("cost"): work[id]["materials"] = 1
+		else:
+			var had_access: bool = trusted and data.has("manual_activity_unlocks") and unlocks._action_requirements_met(skill, action)
+			if not (had_access or (built and data.has("built_modules")) or (mastered and data.has("mastery"))): continue
+			if not work.has(id): work[id] = {}
+			work[id][CREDIT] = FULL
+		_record_clearance(entry.project)
 
 static func _bounded_number(value: Variant, maximum: int) -> int:
 	if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(value)): return 0
@@ -482,34 +437,67 @@ static func regresses(before: Variant, after: Variant) -> bool:
 			if _bounded_number(prior[id][step], 1000000) > _bounded_number(row.get(step, 0), 1000000): return true
 	return false
 
+# Select by progression order, never by pin, priority or reversed display order.
+func first_barrier(skill_id: String, actions: Array) -> Dictionary:
+	var gate := {}
+	for action in actions:
+		if not action.has("unlock_project") or barrier_cleared(skill_id, action): continue
+		if gate.is_empty() or host.activity_data_catalog.activity_action_display_sort_less(action, gate):
+			gate = action
+	return gate
+
+func before_barrier(skill_id: String, action: Dictionary, gate: Dictionary) -> bool:
+	# Never take away an activity a returning player can already use.
+	return gate.is_empty() or host.activity_data_catalog.activity_action_display_sort_less(action, gate) or host._activity_unlock_runtime()._is_action_unlocked(skill_id, action)
+
 func decorate_plan(plan: Array, skill_id: String, separation: float) -> Array:
-	queue_availability_refresh()
-	var result: Array = []
-	var included := {}
-	# Use progression order, so reversing the visible sort does not change the goal.
-	var next_locked := ""
-	for candidate in host.actions_by_skill.get(skill_id, []):
-		if not host._activity_unlock_runtime()._is_action_unlocked(skill_id, candidate):
-			next_locked = str(candidate.id)
-			break
-	for entry in plan:
-		var candidates: Array = []
-		var action: Dictionary = (entry.get("entry", {}) as Dictionary).get("action", {})
+	var candidates := []
+	for row in plan:
+		var action: Dictionary = row.get("entry", {}).get("action", {})
 		if not action.is_empty(): candidates.append(action)
-		if str(entry.get("kind", "")) == "fishing_area":
-			for method_id in entry.get("method_ids", []): candidates.append(host._action_data(skill_id, str(method_id)))
-		for candidate in candidates:
-			var project: Dictionary = candidate.get("unlock_project", {})
-			if project.is_empty() or included.has(str(project.id)) or host._activity_unlock_runtime()._is_action_unlocked(skill_id, candidate) or barrier_cleared(skill_id, candidate): continue
-			included[str(project.id)] = true
-			result.append({"kind": "project", "entry": {"action": candidate, "next_unlock": str(candidate.id) == next_locked}, "track_id": "project:" + str(project.id), "height": preload("res://scripts/ui/project_panel.gd").height_for(candidate, str(candidate.id) == next_locked), "mounted": false, "stack_host": null, "placeholder": null, "direct_stack_child": false})
-		# Work and resources clear the barrier first. The ordinary activity card
-		# then supplies its existing level padlock and unlock ceremony.
-		if not action.is_empty() and action.has("unlock_project") and not host._activity_unlock_runtime()._is_action_unlocked(skill_id, action) and not barrier_cleared(skill_id, action):
-			continue
-		result.append(entry)
+		for id in row.get("method_ids", []):
+			candidates.append(host._action_data(skill_id, str(id)))
+	var gate := first_barrier(skill_id, candidates)
+	if gate.is_empty(): return plan
+	var result := []
 	var y := 0.0
-	for entry in result:
-		entry["y"] = y
-		y += float(entry.height) + separation
+	for row in plan:
+		var action: Dictionary = row.get("entry", {}).get("action", {})
+		if not action.is_empty() and not before_barrier(skill_id, action, gate): continue
+		match str(row.kind):
+			"beta_notice": continue
+			"fishing_area":
+				if not _keep_visible_methods(row, skill_id, gate): continue
+			"fishing_offer":
+				var level: int = host._fishing_ui_surface()._fishing_offer_unlock_level(str(row.offer_id))
+				if level > host.activity_data_catalog.activity_action_display_sort_level(gate): continue
+		row.y = y
+		result.append(row)
+		y += float(row.height) + separation
+	result.append({
+		"kind": "project", "entry": {"action": gate, "next_unlock": true},
+		"track_id": "project:" + str(gate.unlock_project.id), "y": y,
+		"height": preload("res://scripts/ui/project_panel.gd").height_for(gate),
+		"mounted": false, "stack_host": null, "placeholder": null, "direct_stack_child": false
+	})
 	return result
+
+func _keep_visible_methods(row: Dictionary, skill_id: String, gate: Dictionary) -> bool:
+	# A single fishing card can straddle a barrier. Keep the earlier tiles and
+	# filter the render snapshot without changing the shared area definition.
+	var ids: Array = row.method_ids
+	var visible := []
+	var tiles := []
+	var area: Dictionary = row.area_def
+	for i in range(ids.size()):
+		var action: Dictionary = host._action_data(skill_id, str(ids[i]))
+		if action.is_empty() or not before_barrier(skill_id, action, gate): continue
+		visible.append(ids[i])
+		if area.has("locations"): tiles.append(area.locations[i])
+	if visible.is_empty(): return false
+	if visible.size() != ids.size():
+		row.method_ids = visible
+		row.area_def = area.duplicate()
+		if area.has("locations"): row.area_def.locations = tiles
+		else: row.area_def.methods = visible
+	return true

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const UiLayout = preload("res://scripts/ui/ui_layout.gd")
 const AchievementState = preload("res://scripts/achievements/state.gd")
 const AchievementPresentation = preload("res://scripts/achievements/presentation.gd")
 const NavigationShell = preload("res://scripts/ui/navigation_shell.gd")
@@ -55,8 +56,7 @@ func reset_for_shutdown() -> void:
 
 
 func ensure_built() -> void:
-	if achievement_toast_root != null and is_instance_valid(achievement_toast_root):
-		return
+	if is_instance_valid(achievement_toast_root): return
 	_build_achievement_toast_layer()
 
 
@@ -81,12 +81,9 @@ func show_pending_completed_toasts() -> void:
 	var showed_toast := false
 	for achievement in AchievementState.milestones(host, false):
 		var id := str(achievement.get("id", ""))
-		if id.is_empty() or not bool(achievement.get("completed", false)):
-			continue
-		if bool(achievement.get("log_only", false)):
-			continue
-		if bool(seen_ids().get(id, false)):
-			continue
+		if id.is_empty() or not bool(achievement.get("completed", false)): continue
+		if bool(achievement.get("log_only", false)): continue
+		if bool(seen_ids().get(id, false)): continue
 		show_unlocked(achievement)
 		showed_toast = true
 	if showed_toast:
@@ -102,8 +99,7 @@ func show_offline_summary_toasts(achievements: Array) -> void:
 	for achievement in achievements:
 		var achievement_def := achievement as Dictionary
 		var id := str(achievement_def.get("id", ""))
-		if id.is_empty() or bool(seen_ids().get(id, false)):
-			continue
+		if id.is_empty() or bool(seen_ids().get(id, false)): continue
 		show_unlocked(achievement_def)
 		showed_toast = true
 	if showed_toast:
@@ -128,14 +124,12 @@ func _queue_achievement_toast(achievement: Dictionary) -> void:
 	_schedule_achievement_toast_queue()
 
 func _schedule_achievement_toast_queue() -> void:
-	if achievement_toast_queue_active:
-		return
+	if achievement_toast_queue_active: return
 	achievement_toast_queue_active = true
 	call_deferred("_drain_achievement_toast_queue")
 
 func _achievement_toast_queue_blocked() -> bool:
-	if host._boot_warmup_runtime().active:
-		return true
+	if host._boot_warmup_runtime().active: return true
 	if host._save_runtime().pending_post_load_saved_at >= 0 or host._save_runtime().boot_post_load_simulation_scheduled:
 		return true
 	return host._achievement_overlay_surface().offline_summary_visible()
@@ -144,8 +138,7 @@ func _drain_achievement_toast_queue() -> void:
 	while is_instance_valid(host) and host.is_inside_tree():
 		while is_instance_valid(host) and host.is_inside_tree() and _achievement_toast_queue_blocked():
 			await host.get_tree().process_frame
-		if not is_instance_valid(host) or not host.is_inside_tree():
-			break
+		if not is_instance_valid(host) or not host.is_inside_tree(): break
 		_prune_achievement_toasts()
 		if not achievement_toasts.is_empty():
 			await host.get_tree().process_frame
@@ -166,8 +159,7 @@ func _sync_achievement_toast_queue_badges() -> void:
 	var queued_count: int = achievement_toast_queue.size()
 	for raw_toast in achievement_toasts:
 		var toast := raw_toast as Control
-		if not _achievement_toast_live(toast):
-			continue
+		if not _achievement_toast_live(toast): continue
 		var badge := _achievement_toast_queue_badge_for_toast(toast)
 		if queued_count <= 0:
 			if badge != null:
@@ -306,8 +298,7 @@ func _present_achievement_toast(achievement: Dictionary) -> void:
 
 func _on_achievement_toast_gui_input_bound(event: InputEvent, banner_id: int, exit_offset: Vector2) -> void:
 	var banner: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(banner_id))
-	if not _achievement_toast_live(banner):
-		return
+	if not _achievement_toast_live(banner): return
 	_on_achievement_toast_gui_input(event, banner, exit_offset)
 
 func _on_achievement_toast_gui_input(event: InputEvent, banner: Control, exit_offset: Vector2) -> void:
@@ -318,47 +309,39 @@ func _on_achievement_toast_gui_input(event: InputEvent, banner: Control, exit_of
 		host.get_viewport().set_input_as_handled()
 
 func _route_achievement_toast_input(event: InputEvent) -> bool:
-	if achievement_toasts.is_empty():
-		return false
+	if achievement_toasts.is_empty(): return false
 	for i in range(achievement_toasts.size() - 1, -1, -1):
 		var toast := achievement_toasts[i] as Control
-		if toast == null or not is_instance_valid(toast) or not toast.visible or not toast.is_visible_in_tree():
+		if not is_instance_valid(toast) or not toast.visible or not toast.is_visible_in_tree():
 			continue
-		if not _achievement_toast_accepts_dismiss_event(event, toast):
-			continue
+		if not _achievement_toast_accepts_dismiss_event(event, toast): continue
 		host._input_routing_shell()._block_background_input_briefly()
 		_dismiss_achievement_toast(toast, host._app_lifecycle_runtime().meta_vector2(toast, "achievement_exit_offset", Vector2(0, 55.0)), false)
 		return true
 	return false
 
 func _achievement_toast_accepts_dismiss_event(event: InputEvent, banner: Control) -> bool:
-	if not _achievement_toast_live(banner):
-		return false
+	if not _achievement_toast_live(banner): return false
 	if event is InputEventMouseButton:
-		if event.button_index != MOUSE_BUTTON_LEFT or not event.pressed:
-			return false
+		if event.button_index != MOUSE_BUTTON_LEFT or not event.pressed: return false
 		return _achievement_toast_contains_canvas_press(banner, event.global_position)
 	if event is InputEventScreenTouch:
-		if not event.pressed:
-			return false
+		if not event.pressed: return false
 		return _achievement_toast_contains_canvas_press(banner, event.position)
 	return false
 
 func _achievement_toast_contains_canvas_press(banner: Control, press_position: Vector2) -> bool:
-	if not _achievement_toast_live(banner):
-		return false
+	if not _achievement_toast_live(banner): return false
 	var toast_rect := Rect2(Vector2.ZERO, banner.size)
 	var canvas_local := banner.get_global_transform_with_canvas().affine_inverse() * press_position
 	return toast_rect.has_point(canvas_local)
 
 func _event_points_inside_achievement_toast(event: InputEvent, source: Control = null) -> bool:
-	if achievement_toasts.is_empty():
-		return false
+	if achievement_toasts.is_empty(): return false
 	var event_position := Vector2.ZERO
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
-		if mouse_event.button_index != MOUSE_BUTTON_LEFT:
-			return false
+		if mouse_event.button_index != MOUSE_BUTTON_LEFT: return false
 		event_position = host._input_routing_shell()._global_event_position(mouse_event.position, mouse_event.global_position, source)
 	elif event is InputEventMouseMotion:
 		var motion_event := event as InputEventMouseMotion
@@ -375,16 +358,13 @@ func _event_points_inside_achievement_toast(event: InputEvent, source: Control =
 		var toast := raw_toast as Control
 		if not _achievement_toast_live(toast) or not toast.visible or not toast.is_visible_in_tree():
 			continue
-		if _achievement_toast_contains_canvas_press(toast, event_position):
-			return true
+		if _achievement_toast_contains_canvas_press(toast, event_position): return true
 	return false
 
 func _dismiss_achievement_toast(banner: Control, exit_offset: Vector2, automatic := false) -> void:
-	if not _achievement_toast_live(banner):
-		return
+	if not _achievement_toast_live(banner): return
 	if bool(banner.get_meta("achievement_card_transitioning", false)):
-		if automatic:
-			return
+		if automatic: return
 		_finish_achievement_toast_card_transition_now(banner)
 		return
 	elif bool(banner.get_meta("achievement_dismissing", false)):
@@ -459,19 +439,16 @@ func _achievement_toast_card_for_banner(banner: Control) -> Control:
 
 func _finish_achievement_toast_card_transition(banner_id: int) -> void:
 	var banner: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(banner_id))
-	if not _achievement_toast_live(banner):
-		return
+	if not _achievement_toast_live(banner): return
 	_apply_achievement_toast_card_transition_finished(banner)
 
 func _finish_achievement_toast_card_transition_now(banner: Control) -> void:
-	if not _achievement_toast_live(banner):
-		return
+	if not _achievement_toast_live(banner): return
 	_kill_achievement_toast_tween(banner)
 	_apply_achievement_toast_card_transition_finished(banner)
 
 func _apply_achievement_toast_card_transition_finished(banner: Control) -> void:
-	if not _achievement_toast_live(banner):
-		return
+	if not _achievement_toast_live(banner): return
 	banner.scale = Vector2.ONE
 	host._app_lifecycle_runtime().set_canvas_item_alpha_if_changed(banner, 1.0)
 	banner.set_meta("achievement_card_transitioning", false)
@@ -480,25 +457,21 @@ func _apply_achievement_toast_card_transition_finished(banner: Control) -> void:
 
 func _dismiss_achievement_toast_bound(banner_id: int, exit_offset: Vector2, automatic := false) -> void:
 	var banner: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(banner_id))
-	if not _achievement_toast_live(banner):
-		return
+	if not _achievement_toast_live(banner): return
 	_dismiss_achievement_toast(banner, exit_offset, automatic)
 
 func _finish_achievement_toast_exit(banner_id: int) -> void:
 	var banner: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(banner_id))
-	if not _achievement_toast_live(banner):
-		return
+	if not _achievement_toast_live(banner): return
 	_apply_achievement_toast_exit_finished(banner)
 
 func _finish_achievement_toast_exit_now(banner: Control) -> void:
-	if not _achievement_toast_live(banner):
-		return
+	if not _achievement_toast_live(banner): return
 	_kill_achievement_toast_tween(banner)
 	_apply_achievement_toast_exit_finished(banner)
 
 func _apply_achievement_toast_exit_finished(banner: Control) -> void:
-	if not _achievement_toast_live(banner):
-		return
+	if not _achievement_toast_live(banner): return
 	_kill_achievement_toast_tween(banner)
 	achievement_toasts.erase(banner)
 	banner.queue_free()
@@ -513,11 +486,10 @@ func _prune_achievement_toasts() -> void:
 			achievement_toasts.remove_at(i)
 
 func _achievement_toast_live(toast: Control) -> bool:
-	return toast != null and is_instance_valid(toast) and not toast.is_queued_for_deletion()
+	return is_instance_valid(toast) and not toast.is_queued_for_deletion()
 
 func _kill_achievement_toast_tween(banner: Control) -> void:
-	if not _achievement_toast_live(banner):
-		return
+	if not _achievement_toast_live(banner): return
 	host._app_lifecycle_runtime()._kill_meta_tween(banner, "achievement_tween")
 
 func card(achievement: Dictionary) -> Control:
@@ -530,10 +502,7 @@ func card(achievement: Dictionary) -> Control:
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_theme_constant_override("margin_left", 9)
-	margin.add_theme_constant_override("margin_right", 10)
-	margin.add_theme_constant_override("margin_top", 3)
-	margin.add_theme_constant_override("margin_bottom", 3)
+	UiLayout.padding(margin, 9, 3, 10, 3)
 	card.add_child(margin)
 
 	var copy := VBoxContainer.new()
@@ -586,10 +555,8 @@ func _force_toast_ink(label: Label) -> void:
 	label.add_theme_color_override("font_outline_color", Color.TRANSPARENT)
 
 func _reward_italic_font() -> Font:
-	if reward_italic_font != null:
-		return reward_italic_font
-	if host.app_font == null:
-		return null
+	if reward_italic_font != null: return reward_italic_font
+	if host.app_font == null: return null
 	var font := FontVariation.new()
 	font.base_font = host.app_font
 	font.variation_transform = Transform2D(Vector2(1, 0), Vector2(-0.18, 1), Vector2.ZERO)
@@ -602,8 +569,7 @@ func _card_size(achievement: Dictionary) -> Vector2:
 
 func _achievement_done_text(achievement: Dictionary) -> String:
 	var toast_title := str(achievement.get("toast_title", "")).strip_edges()
-	if not toast_title.is_empty():
-		return toast_title
+	if not toast_title.is_empty(): return toast_title
 	var kind := str(achievement.get("kind", ""))
 	if kind == "tier_count":
 		var medal_name := str(achievement.get("title", "Medals"))

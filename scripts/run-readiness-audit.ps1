@@ -9,7 +9,7 @@ $tests = if ($Group -eq 'runtime') { @(
     'check-ui-boundary-contracts','check-activity-ui-boundary-contracts','check-crash-audit-contracts',
     'check-test-harness-contracts','check-1080p-migration-contracts','check-performance-resource-contracts',
     'test-performance-monitor','test-performance-resource-lifetime','test-save-normalization',
-    'test-save-hardening','test-stability-regressions','test-save-lifecycle-guard',
+    'test-save-hardening','test-production-paths','test-stability-regressions','test-save-lifecycle-guard',
     'test-online-identity-safety','test-activity-queue','test-buildable-modules',
     'test-module-list-transitions','test-woodcutting-firepit','test-recovery-modules',
     'test-activity-card-geometry','test-activity-progress-turnover',
@@ -22,7 +22,7 @@ $tests = if ($Group -eq 'runtime') { @(
 ) } else { @(
     'startup_ribbon','startup_returning','early_skill_links','desktop_opening','desktop_responsive',
     'desktop_focus_reveal','desktop_reveal_tips','desktop_corner_navigation',
-    'project_resources','full_width_barriers','auto_unlock_desktop','build_panel_refresh'
+    'barrier_work','auto_unlock_desktop','build_panel_refresh'
 ) }
 $results = @()
 foreach ($test in $tests) {

@@ -11,8 +11,7 @@ func audit_action_art() -> void:
 		if id=="melt-sand":
 			var stage: Control=card.production_stage
 			var strip: Control=stage.stat_strip
-			check(absf(strip.position.x+strip.size.x-stage.size.x+28)<2,"Melt Sand XP/time strip is aligned top-right")
-			check(strip.position.y<60,"Melt Sand XP/time strip is in its top row")
+			check_factory_header(card)
 			check(not strip.get_global_rect().intersects(stage.input_panel.get_global_rect()) and not strip.get_global_rect().intersects(stage.output_panel.get_global_rect()),"Header stats stay clear of the full input/output action boxes")
 			await click(stage.output_hit.get_global_rect().get_center(),true)
 			await settle(.2)
@@ -59,14 +58,7 @@ func audit_action_art() -> void:
 			if game._action_runtime()._action_mat_reward_defs(action).is_empty(): continue
 			if not game._production_runtime().recipe(action).is_empty() or not action.get("grove",{}).is_empty() or not action.get("rockslide",{}).is_empty() or bool(action.get("production",{}).get("honey",false)): continue
 			check(game._material_collection_surface().has_item_boxes(skill,action),"Ordinary resource gathering gets material boxes: "+str(action.id))
-	await open_notes_skill("thieving")
-	var wax:=await notes_card("collect-beeswax")
-	await align_notes_card(wax)
-	await click(wax.pop.get_global_rect().get_center(),true)
-	await settle(.6)
-	check(not wax.mat_collection.is_empty() and bool(wax.mat_collection.visible),"Beeswax gathering follows the same rule")
-	await capture("beeswax-collection-open")
-	game._action_runtime()._stop_running_action("thieving","collect-beeswax")
+	check(game._action_data("thieving","collect-beeswax").is_empty(),"Inactive Beeswax gathering stays out of the playable catalog")
 	print("SAND_CAPTURE failures=",JSON.stringify(failures))
 	var report:=FileAccess.open(capture_dir+"/result.json",FileAccess.WRITE)
 	report.store_string(JSON.stringify({"failures":failures}))

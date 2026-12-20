@@ -16,6 +16,6 @@ Validation:
 - All ten proof frames are raw 1080 by 1920 captures; no editor or isolated control renders
 - Preview muted through Dummy audio; no agent-owned Godot process left running
 
-The first visual pass exposed a hidden Use button behind the utility row. The final layout fits above that row, shows full inventory names, retains the ordinary medal position and has readable black text in both toggle states.
+The initial compact inventory layout was rejected. The current correction restores the standard 377 by 377 square holders and places Bottle and Use inside their respective boxes. The taller group uses normal scrolling; see `2026-10-26-honey-square-holders.md` for current evidence.
 
 Local source changes only. No phone installation, export or publication.

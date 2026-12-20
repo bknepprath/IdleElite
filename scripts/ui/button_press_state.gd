@@ -1,6 +1,7 @@
 extends RefCounted
 
 const AudioDirector = preload("res://scripts/audio/audio_director.gd")
+const ModuleUiRuntime = preload("res://scripts/module_ui/runtime.gd")
 
 const STAMINA_GAUGE_PARENT_BUTTON_SUPPRESS_MSEC := 650
 
@@ -26,7 +27,7 @@ static func event_kind(event: InputEvent) -> String:
 
 
 static func active(button: Button, prefix: String) -> bool:
-	return button != null and is_instance_valid(button) and bool(button.get_meta(_meta_key(prefix, "active"), false))
+	return is_instance_valid(button) and bool(button.get_meta(_meta_key(prefix, "active"), false))
 
 
 static func begin(button: Button, prefix: String, press_position: Vector2) -> void:
@@ -36,16 +37,14 @@ static func begin(button: Button, prefix: String, press_position: Vector2) -> vo
 
 
 static func update_drag(button: Button, prefix: String, event_position: Vector2, release_slop: float) -> void:
-	if not active(button, prefix):
-		return
+	if not active(button, prefix): return
 	var press_position := _meta_vector2(button, _meta_key(prefix, "position"), event_position)
 	if event_position.distance_to(press_position) > release_slop:
 		button.set_meta(_meta_key(prefix, "dragged"), true)
 
 
 static func finish(button: Button, prefix: String, event_position: Vector2, release_slop: float, hit_grow := -1.0, extra_fields := []) -> bool:
-	if button == null or not is_instance_valid(button):
-		return false
+	if not is_instance_valid(button): return false
 	var active_key := _meta_key(prefix, "active")
 	var position_key := _meta_key(prefix, "position")
 	var dragged_key := _meta_key(prefix, "dragged")
@@ -53,16 +52,13 @@ static func finish(button: Button, prefix: String, event_position: Vector2, rele
 	var was_dragged := bool(button.get_meta(dragged_key, false))
 	var press_position := _meta_vector2(button, position_key, event_position)
 	clear(button, prefix, extra_fields)
-	if not was_active or was_dragged:
-		return false
-	if event_position.distance_to(press_position) > release_slop:
-		return false
+	if not was_active or was_dragged: return false
+	if event_position.distance_to(press_position) > release_slop: return false
 	return hit_grow < 0.0 or button.get_global_rect().grow(hit_grow).has_point(event_position)
 
 
 static func clear(button: Button, prefix: String, extra_fields := []) -> void:
-	if button == null or not is_instance_valid(button):
-		return
+	if not is_instance_valid(button): return
 	for field in ["active", "position", "dragged"]:
 		var key := _meta_key(prefix, field)
 		if button.has_meta(key):
@@ -79,17 +75,14 @@ static func _meta_key(prefix: String, field: String) -> String:
 
 static func _meta_vector2(button: Button, key: String, fallback: Vector2) -> Vector2:
 	var raw_value = button.get_meta(key, fallback)
-	if raw_value is Vector2:
-		return raw_value
+	if raw_value is Vector2: return raw_value
 	return fallback
 
 
 func attach_button_depress_animation(button: BaseButton, depressed_scale := 0.965, play_sfx := true) -> void:
-	if button == null:
-		return
+	if button == null: return
 	button.set_meta("depress_animation_scale", depressed_scale)
-	if button.has_meta("depress_animation_attached"):
-		return
+	if button.has_meta("depress_animation_attached"): return
 	button.set_meta("depress_animation_attached", true)
 	if play_sfx:
 		attach_default_button_sfx(button)
@@ -106,8 +99,7 @@ func attach_button_depress_animation(button: BaseButton, depressed_scale := 0.96
 
 
 func attach_default_button_sfx(button: BaseButton) -> void:
-	if button == null or button.has_meta("default_button_sfx_attached"):
-		return
+	if button == null or button.has_meta("default_button_sfx_attached"): return
 	button.set_meta("default_button_sfx_attached", true)
 	var sfx_callable := _play_default_button_sfx_for_button_bound.bind(button.get_instance_id())
 	if not button.button_down.is_connected(sfx_callable):
@@ -139,10 +131,8 @@ func _play_default_button_sfx_for_button_bound(button_id: int) -> void:
 
 
 func _pop_nav_button(button: Button) -> void:
-	if button == null or not is_instance_valid(button):
-		return
-	if bool(button.get_meta("bottom_nav_transition_hold", false)):
-		return
+	if not is_instance_valid(button): return
+	if bool(button.get_meta("bottom_nav_transition_hold", false)): return
 	kill_button_depress_tween(button)
 	var key := button.get_instance_id()
 	clear_nav_pop_tween(key)
@@ -161,14 +151,12 @@ func _finish_nav_button_pop(key: int) -> void:
 
 func _pop_nav_button_bound(button_id: int) -> void:
 	var button := _valid_button_ref(instance_from_id(button_id))
-	if button == null:
-		return
+	if button == null: return
 	_pop_nav_button(button)
 
 
 func clear_nav_pop_tween(button_id: int) -> void:
-	if not nav_pop_tweens.has(button_id):
-		return
+	if not nav_pop_tweens.has(button_id): return
 	host._app_lifecycle_runtime()._kill_tween_value(nav_pop_tweens[button_id])
 	nav_pop_tweens.erase(button_id)
 
@@ -180,8 +168,7 @@ func clear_all_nav_pop_tweens() -> void:
 
 
 func hold_bottom_nav_transition_button(button: Button) -> void:
-	if button == null or not is_instance_valid(button) or button.disabled:
-		return
+	if not is_instance_valid(button) or button.disabled: return
 	if bottom_nav_transition_button_id != 0 and bottom_nav_transition_button_id != button.get_instance_id():
 		release_bottom_nav_transition_button()
 	var button_id := button.get_instance_id()
@@ -200,21 +187,18 @@ func bottom_nav_transition_visual_active(visual_blocker: Callable) -> bool:
 
 
 func release_bottom_nav_transition_button() -> void:
-	if bottom_nav_transition_button_id == 0:
-		return
+	if bottom_nav_transition_button_id == 0: return
 	var button := _valid_base_button_ref(instance_from_id(bottom_nav_transition_button_id))
 	bottom_nav_transition_button_id = 0
 	bottom_nav_transition_release_queued = false
-	if button == null:
-		return
+	if button == null: return
 	if button.has_meta("bottom_nav_transition_hold"):
 		button.remove_meta("bottom_nav_transition_hold")
 	animate_button_release(button)
 
 
 func _schedule_bottom_nav_transition_button_idle_release() -> void:
-	if bottom_nav_transition_release_queued:
-		return
+	if bottom_nav_transition_release_queued: return
 	bottom_nav_transition_release_queued = true
 	call_deferred("_release_bottom_nav_transition_button_when_idle")
 
@@ -222,8 +206,7 @@ func _schedule_bottom_nav_transition_button_idle_release() -> void:
 func _release_bottom_nav_transition_button_when_idle() -> void:
 	await host.get_tree().process_frame
 	bottom_nav_transition_release_queued = false
-	if bottom_nav_transition_button_id == 0:
-		return
+	if bottom_nav_transition_button_id == 0: return
 	if bottom_nav_transition_visual_active(Callable(host._navigation_shell(), "_bottom_nav_transition_visual_active")):
 		_schedule_bottom_nav_transition_button_idle_release()
 		return
@@ -247,15 +230,13 @@ func play_default_button_sfx_for_button(button: BaseButton) -> void:
 	if _button_has_active_stamina_gauge_parent_suppression(button):
 		button.set_meta("suppress_current_press_animation", true)
 		return
-	if button_sfx_is_active_action_tap(button):
-		return
+	if button_sfx_is_active_action_tap(button): return
 	play_default_button_sfx()
 
 
 func _suppress_stamina_gauge_parent_button(source: Control) -> void:
 	var button := _stamina_gauge_parent_button(source)
-	if button == null:
-		return
+	if button == null: return
 	button.set_meta("stamina_gauge_suppress_parent_until_msec", Time.get_ticks_msec() + STAMINA_GAUGE_PARENT_BUTTON_SUPPRESS_MSEC)
 	button.set_meta("suppress_current_press_animation", true)
 
@@ -270,28 +251,23 @@ func _stamina_gauge_parent_button(source: Control) -> BaseButton:
 
 
 func _button_has_active_stamina_gauge_parent_suppression(button: BaseButton) -> bool:
-	if button == null or not is_instance_valid(button):
-		return false
+	if not is_instance_valid(button): return false
 	var until_msec := int(button.get_meta("stamina_gauge_suppress_parent_until_msec", 0))
-	if until_msec <= 0:
-		return false
-	if Time.get_ticks_msec() <= until_msec:
-		return true
+	if until_msec <= 0: return false
+	if Time.get_ticks_msec() <= until_msec: return true
 	button.remove_meta("stamina_gauge_suppress_parent_until_msec")
 	return false
 
 
 func button_sfx_is_active_action_tap(button: BaseButton) -> bool:
-	if button == null:
-		return false
+	if button == null: return false
 	var skill_id := str(button.get_meta("action_button_skill_id", ""))
 	var action_id := str(button.get_meta("action_button_action_id", ""))
 	return not skill_id.is_empty() and not action_id.is_empty()
 
 
 func animate_button_depress(button: BaseButton, depressed_scale: float) -> void:
-	if button == null or not is_instance_valid(button) or button.disabled:
-		return
+	if not is_instance_valid(button) or button.disabled: return
 	if is_dead_reset_confirm_press(button):
 		button.set_meta("suppress_current_press_animation", true)
 		return
@@ -304,8 +280,7 @@ func animate_button_depress(button: BaseButton, depressed_scale: float) -> void:
 
 
 func animate_button_release(button: BaseButton) -> void:
-	if button == null or not is_instance_valid(button):
-		return
+	if not is_instance_valid(button): return
 	if bool(button.get_meta("bottom_nav_transition_hold", false)):
 		force_button_unpressed(button)
 		kill_button_depress_tween(button)
@@ -346,10 +321,8 @@ func kill_button_depress_tween(button: BaseButton) -> void:
 
 
 func force_button_unpressed(button: BaseButton) -> void:
-	if button == null or not is_instance_valid(button):
-		return
-	if button.toggle_mode:
-		return
+	if not is_instance_valid(button): return
+	if button.toggle_mode: return
 	if button.has_method("set_pressed_no_signal"):
 		button.call("set_pressed_no_signal", false)
 	else:
@@ -357,8 +330,7 @@ func force_button_unpressed(button: BaseButton) -> void:
 
 
 func release_depressed_buttons_if_pointer_left(event: InputEvent) -> void:
-	if depressed_buttons.is_empty():
-		return
+	if depressed_buttons.is_empty(): return
 	var event_position := Vector2.ZERO
 	var has_event_position := false
 	if event is InputEventMouseMotion:
@@ -367,39 +339,29 @@ func release_depressed_buttons_if_pointer_left(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag:
 		event_position = (event as InputEventScreenDrag).position
 		has_event_position = true
-	if not has_event_position:
-		return
+	if not has_event_position: return
 	for raw_button in depressed_buttons.values().duplicate():
 		var button := raw_button as BaseButton
-		if button == null or not is_instance_valid(button):
-			continue
+		if not is_instance_valid(button): continue
 		if bool(button.get_meta("bottom_nav_transition_hold", false)):
 			force_button_unpressed(button)
 			continue
-		if pointer_inside_button_release_rect(event_position, button):
-			continue
+		if pointer_inside_button_release_rect(event_position, button): continue
 		animate_button_release(button)
 
 
 func pointer_inside_button_release_rect(event_position: Vector2, button: Control) -> bool:
-	if button == null or not is_instance_valid(button) or not button.is_visible_in_tree():
-		return false
-	var rect := button.get_global_rect().grow(42.0)
-	for candidate in host._input_routing_shell()._activity_input_position_candidates(event_position):
-		if rect.has_point(candidate):
-			return true
-	return false
+	if not is_instance_valid(button) or not button.is_visible_in_tree(): return false
+	return button.get_global_rect().grow(42.0).has_point(event_position)
 
 
 func release_all_depressed_buttons() -> void:
-	if depressed_buttons.is_empty():
-		return
+	if depressed_buttons.is_empty(): return
 	var buttons := depressed_buttons.values()
 	depressed_buttons.clear()
 	for raw_button in buttons:
 		var button := raw_button as BaseButton
-		if button == null or not is_instance_valid(button):
-			continue
+		if not is_instance_valid(button): continue
 		if bool(button.get_meta("bottom_nav_transition_hold", false)):
 			depressed_buttons[button.get_instance_id()] = button
 			force_button_unpressed(button)
@@ -411,53 +373,31 @@ func release_all_depressed_buttons() -> void:
 
 
 func _input_event_releases_primary_pointer(event: InputEvent) -> bool:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		return not event.pressed
-	if event is InputEventScreenTouch:
-		return not event.pressed
-	return false
+	return ModuleUiRuntime.press_event_is_release(event)
 
 
 func _primary_press_started_on_button(event: InputEvent) -> bool:
-	var event_position := Vector2.INF
-	if event is InputEventMouseButton:
-		var mouse_event := event as InputEventMouseButton
-		if mouse_event.button_index != MOUSE_BUTTON_LEFT or not mouse_event.pressed:
-			return false
-		event_position = mouse_event.global_position
-	elif event is InputEventScreenTouch:
-		var touch_event := event as InputEventScreenTouch
-		if not touch_event.pressed:
-			return false
-		event_position = touch_event.position
-	else:
-		return false
-	if event_position == Vector2.INF:
-		return false
+	if not ModuleUiRuntime.is_primary_press(event): return false
+	var event_position := ModuleUiRuntime.press_event_position(event)
+	if event_position == Vector2.INF: return false
 	return _button_at_global_position(host, event_position) != null
 
 
 func _button_at_global_position(node: Node, event_position: Vector2) -> BaseButton:
-	if node == null or not is_instance_valid(node) or node.is_queued_for_deletion():
-		return null
+	if not is_instance_valid(node) or node.is_queued_for_deletion(): return null
 	var control := node as Control
 	if control != null:
-		if not control.is_inside_tree() or not control.is_visible_in_tree():
-			return null
+		if not control.is_inside_tree() or not control.is_visible_in_tree(): return null
 		if control.clip_contents and not control.get_global_rect().grow(2.0).has_point(event_position):
 			return null
 	var children := node.get_children()
 	for index in range(children.size() - 1, -1, -1):
 		var child_button := _button_at_global_position(children[index] as Node, event_position)
-		if child_button != null:
-			return child_button
+		if child_button != null: return child_button
 	var button := node as BaseButton
-	if button == null:
-		return null
-	if button.disabled or button.mouse_filter == Control.MOUSE_FILTER_IGNORE:
-		return null
-	if not button.get_global_rect().grow(2.0).has_point(event_position):
-		return null
+	if button == null: return null
+	if button.disabled or button.mouse_filter == Control.MOUSE_FILTER_IGNORE: return null
+	if not button.get_global_rect().grow(2.0).has_point(event_position): return null
 	return button
 
 

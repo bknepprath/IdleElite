@@ -72,8 +72,7 @@ func _reward_float_reserved_bottom() -> float:
 
 
 func _clamp_reward_holder_position(parent: Control, desired_position: Vector2, holder_size: Vector2, margin := 24.0) -> Vector2:
-	if parent == null or not is_instance_valid(parent) or not parent.is_inside_tree():
-		return desired_position
+	if not is_instance_valid(parent) or not parent.is_inside_tree(): return desired_position
 	var canvas_size: Vector2 = host._current_canvas_size()
 	var visible_rect := Rect2(
 		Vector2(margin, margin),
@@ -96,8 +95,7 @@ func _clamp_reward_holder_position(parent: Control, desired_position: Vector2, h
 
 
 func _flash_bonus_control(anchor: Control, delay := 0.0) -> void:
-	if anchor == null or not is_instance_valid(anchor):
-		return
+	if not is_instance_valid(anchor): return
 	if delay > 0.0:
 		var anchor_id := anchor.get_instance_id()
 		var delayed_tween: Tween = host.create_tween()
@@ -118,8 +116,7 @@ func _flash_bonus_control(anchor: Control, delay := 0.0) -> void:
 
 func _flash_bonus_control_bound(anchor_id: int) -> void:
 	var anchor: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(anchor_id))
-	if anchor == null:
-		return
+	if anchor == null: return
 	_flash_bonus_control(anchor, 0.0)
 
 
@@ -128,12 +125,10 @@ func _flash_action_bonus_bottom(card: Dictionary, delay := 0.0) -> void:
 	var rail := card.get("progress") as Control
 	if pop == null or rail == null or not is_instance_valid(pop) or not is_instance_valid(rail):
 		return
-	if not pop.is_inside_tree() or not rail.is_inside_tree():
-		return
+	if not pop.is_inside_tree() or not rail.is_inside_tree(): return
 	if delay > 0.0:
 		var card_key: String = _action_card_key_from_card(card)
-		if card_key.is_empty():
-			return
+		if card_key.is_empty(): return
 		var delayed_tween: Tween = host.create_tween()
 		delayed_tween.tween_interval(delay)
 		delayed_tween.tween_callback(_flash_action_bonus_bottom_by_key.bind(card_key))
@@ -153,20 +148,17 @@ func _flash_action_bonus_bottom(card: Dictionary, delay := 0.0) -> void:
 
 
 func _flash_action_bonus_bottom_by_key(card_key: String) -> void:
-	if not host.action_cards.has(card_key):
-		return
+	if not host.action_cards.has(card_key): return
 	_flash_action_bonus_bottom(host.action_cards[card_key] as Dictionary, 0.0)
 
 
 func _append_visible_stamina_bonus_entries(entries: Array, amount: int, skill_id := "") -> void:
-	if amount <= 0:
-		return
+	if amount <= 0: return
 	var text := "+%s MAX" % amount
 	if host.current_screen == "menu":
 		for raw_skill_id in host.skill_cards.keys():
 			var card_skill_id := str(raw_skill_id)
-			if not skill_id.is_empty() and card_skill_id != skill_id:
-				continue
+			if not skill_id.is_empty() and card_skill_id != skill_id: continue
 			var card := host.skill_cards[raw_skill_id] as Dictionary
 			_append_bonus_emphasis_entry(entries, {
 				"kind": "stamina",
@@ -194,8 +186,7 @@ func _capture_visible_bonus_snapshot_if_needed(skill_id: String, action_id: Stri
 
 
 func _action_completion_could_change_visible_bonuses(skill_id: String, action_id: String, action: Dictionary) -> bool:
-	if skill_id.is_empty() or action_id.is_empty() or action.is_empty():
-		return false
+	if skill_id.is_empty() or action_id.is_empty() or action.is_empty(): return false
 	var potential_rewards := _max_action_completion_xp_reward_map(skill_id, action)
 	for raw_reward_skill_id in potential_rewards.keys():
 		var reward_skill_id := str(raw_reward_skill_id)
@@ -216,11 +207,9 @@ func _max_action_completion_xp_reward_map(skill_id: String, action: Dictionary) 
 
 
 func _would_skill_xp_level_up(skill_id: String, amount: int) -> bool:
-	if amount <= 0 or not host.skills.has(skill_id):
-		return false
+	if amount <= 0 or not host.skills.has(skill_id): return false
 	var current_level: int = SkillState.host_skill_level(host, skill_id)
-	if current_level >= 99:
-		return false
+	if current_level >= 99: return false
 	var xp_total := int(host.skills.get(skill_id, {}).get("xp", 0))
 	return xp_total + amount >= SkillState.xp_for_level(current_level + 1)
 
@@ -234,18 +223,14 @@ func _capture_visible_bonus_snapshot() -> Dictionary:
 	for raw_key in host.action_cards.keys():
 		var key := str(raw_key)
 		var card := host.action_cards[key] as Dictionary
-		if not _action_card_can_show_bonus_emphasis(card, key):
-			continue
+		if not _action_card_can_show_bonus_emphasis(card, key): continue
 		var parts := key.split(":")
-		if parts.size() < 2:
-			continue
+		if parts.size() < 2: continue
 		var skill_id := str(parts[0])
 		var action_id := str(parts[1])
 		var action: Dictionary = host._action_data(skill_id, action_id)
-		if action.is_empty():
-			continue
-		if host._passive_modules_runtime().is_passive_action(action):
-			continue
+		if action.is_empty(): continue
+		if host._passive_modules_runtime().is_passive_action(action): continue
 		action_stats[key] = {
 			"xp": host._action_runtime()._effective_xp(action, skill_id),
 			"stamina": host._action_runtime()._effective_stamina(skill_id, action),
@@ -262,8 +247,7 @@ func _capture_visible_bonus_snapshot() -> Dictionary:
 
 
 func _emphasize_visible_bonus_changes(before: Dictionary) -> void:
-	if before.is_empty():
-		return
+	if before.is_empty(): return
 	var entries := []
 	var old_max_stamina_by_skill := before.get("max_stamina_by_skill", {}) as Dictionary
 	for def in host.skill_defs:
@@ -281,21 +265,16 @@ func _emphasize_visible_bonus_changes(before: Dictionary) -> void:
 	var old_actions := before.get("actions", {}) as Dictionary
 	for raw_key in host.action_cards.keys():
 		var key := str(raw_key)
-		if not old_actions.has(key):
-			continue
+		if not old_actions.has(key): continue
 		var card := host.action_cards[key] as Dictionary
-		if not _action_card_can_show_bonus_emphasis(card, key):
-			continue
+		if not _action_card_can_show_bonus_emphasis(card, key): continue
 		var parts := key.split(":")
-		if parts.size() < 2:
-			continue
+		if parts.size() < 2: continue
 		var skill_id := str(parts[0])
 		var action_id := str(parts[1])
 		var action: Dictionary = host._action_data(skill_id, action_id)
-		if action.is_empty():
-			continue
-		if host._passive_modules_runtime().is_passive_action(action):
-			continue
+		if action.is_empty(): continue
+		if host._passive_modules_runtime().is_passive_action(action): continue
 		var old_stats := old_actions[key] as Dictionary
 		var old_xp := int(old_stats.get("xp", host._action_runtime()._effective_xp(action, skill_id)))
 		var new_xp: int = host._action_runtime()._effective_xp(action, skill_id)
@@ -319,14 +298,12 @@ func _emphasize_visible_bonus_changes(before: Dictionary) -> void:
 
 
 func _emphasize_visible_bonus_changes_deferred(before: Dictionary) -> void:
-	if before.is_empty():
-		return
+	if before.is_empty(): return
 	Callable(self, "_emphasize_visible_bonus_changes").call_deferred(before)
 
 
 func _append_action_stat_bonus_entry(entries: Array, card: Dictionary, card_key: String, stat_kind: String, text: String) -> void:
-	if not _action_card_can_show_bonus_emphasis(card, card_key):
-		return
+	if not _action_card_can_show_bonus_emphasis(card, card_key): return
 	var boxes := card.get("stat_boxes", {}) as Dictionary
 	_append_bonus_emphasis_entry(entries, {
 		"kind": "action_stat",
@@ -339,14 +316,12 @@ func _append_action_stat_bonus_entry(entries: Array, card: Dictionary, card_key:
 
 
 func _action_card_can_show_bonus_emphasis(card: Dictionary, card_key := "") -> bool:
-	if card.is_empty() or bool(card.get("preview_only", false)):
-		return false
+	if card.is_empty() or bool(card.get("preview_only", false)): return false
 	var resolved_key := card_key
 	if resolved_key.is_empty():
 		resolved_key = _action_card_key_from_card(card)
 	var root: Control = host._app_lifecycle_runtime().valid_control_ref(card.get("root"))
-	if root != null and (not root.visible or root.is_queued_for_deletion()):
-		return false
+	if root != null and (not root.visible or root.is_queued_for_deletion()): return false
 	if host.current_screen == "skill":
 		return _action_card_module_visible_in_detail_scroll(card, resolved_key)
 	return root == null or root.is_visible_in_tree()
@@ -360,18 +335,15 @@ func _action_card_module_visible_in_detail_scroll(card: Dictionary, card_key: St
 		var key_parts := card_key.split(":")
 		if key_parts.size() >= 2:
 			skill_id = str(key_parts[0])
-	if skill_id != host.selected_skill_id:
-		return false
+	if skill_id != host.selected_skill_id: return false
 	var stack_host: Control = _action_card_detail_stack_host(card, card_key)
-	if stack_host == null:
-		return false
+	if stack_host == null: return false
 	return _detail_stack_host_visible_in_current_view(stack_host)
 
 
 func _action_card_detail_stack_host(card: Dictionary, card_key: String) -> Control:
 	var stack := host._skill_detail_surface()._resolve_detail_lazy_stack() as Control
-	if stack == null or not is_instance_valid(stack):
-		return null
+	if not is_instance_valid(stack): return null
 	var entry: Control = host._app_lifecycle_runtime().valid_control_ref(card.get("entry"))
 	if entry != null:
 		var entry_host: Control = host._skill_detail_surface()._detail_stack_child_for_control(entry, stack)
@@ -382,8 +354,7 @@ func _action_card_detail_stack_host(card: Dictionary, card_key: String) -> Contr
 		return root_host if root_host != null else root
 	if not card_key.is_empty() and host._skill_detail_surface().detail_action_card_nodes.has(card_key):
 		var keyed_host: Control = host._app_lifecycle_runtime().valid_control_ref(host._skill_detail_surface().detail_action_card_nodes.get(card_key))
-		if keyed_host != null:
-			return keyed_host
+		if keyed_host != null: return keyed_host
 	var action_id := str(card.get("action_id", ""))
 	if action_id.is_empty() and not card_key.is_empty():
 		var key_parts := card_key.split(":")
@@ -391,20 +362,17 @@ func _action_card_detail_stack_host(card: Dictionary, card_key: String) -> Contr
 			action_id = str(key_parts[1])
 	if not action_id.is_empty() and host._skill_detail_surface().detail_action_card_nodes.has(action_id):
 		var action_host: Control = host._app_lifecycle_runtime().valid_control_ref(host._skill_detail_surface().detail_action_card_nodes.get(action_id))
-		if action_host != null:
-			return action_host
+		if action_host != null: return action_host
 	return null
 
 
 func _detail_stack_host_visible_in_current_view(stack_host: Control) -> bool:
-	if stack_host == null or not is_instance_valid(stack_host) or not stack_host.visible or not stack_host.is_visible_in_tree() or stack_host.is_queued_for_deletion():
+	if not is_instance_valid(stack_host) or not stack_host.visible or not stack_host.is_visible_in_tree() or stack_host.is_queued_for_deletion():
 		return false
 	var stack := host._skill_detail_surface()._resolve_detail_lazy_stack() as Control
-	if stack == null or not is_instance_valid(stack):
-		return false
+	if not is_instance_valid(stack): return false
 	var rect: Rect2 = host._skill_detail_surface()._detail_control_rect_in_stack(stack_host, stack)
-	if rect.size.y <= 1.0:
-		return false
+	if rect.size.y <= 1.0: return false
 	var view_top: float = host._skill_detail_surface()._detail_lazy_scroll_y()
 	var view_bottom: float = view_top + host._skill_detail_surface()._detail_lazy_viewport_height()
 	var visible_height := minf(rect.position.y + rect.size.y, view_bottom) - maxf(rect.position.y, view_top)
@@ -413,8 +381,7 @@ func _detail_stack_host_visible_in_current_view(stack_host: Control) -> bool:
 
 func _append_bonus_emphasis_entry(entries: Array, entry: Dictionary) -> void:
 	var anchor := entry.get("anchor") as Control
-	if not _is_bonus_emphasis_anchor_visible(anchor):
-		return
+	if not _is_bonus_emphasis_anchor_visible(anchor): return
 	var rect := anchor.get_global_rect()
 	entry["screen_y"] = rect.position.y
 	entry["screen_x"] = rect.position.x
@@ -422,16 +389,13 @@ func _append_bonus_emphasis_entry(entries: Array, entry: Dictionary) -> void:
 
 
 func _is_bonus_emphasis_anchor_visible(anchor: Control) -> bool:
-	if anchor == null or not is_instance_valid(anchor) or not anchor.is_visible_in_tree():
-		return false
+	if not is_instance_valid(anchor) or not anchor.is_visible_in_tree(): return false
 	var rect := anchor.get_global_rect()
-	if rect.size.x <= 1.0 or rect.size.y <= 1.0:
-		return false
+	if rect.size.x <= 1.0 or rect.size.y <= 1.0: return false
 	var visible_rect := _bonus_emphasis_visible_rect_for_anchor(anchor)
 	if visible_rect.size.x <= 1.0 or visible_rect.size.y <= 1.0 or not rect.intersects(visible_rect):
 		return false
-	if _bonus_emphasis_rect_intersects_visible_overlay(rect):
-		return false
+	if _bonus_emphasis_rect_intersects_visible_overlay(rect): return false
 	var clipped := rect.intersection(visible_rect)
 	var visible_area := clipped.size.x * clipped.size.y
 	var full_area := rect.size.x * rect.size.y
@@ -466,14 +430,12 @@ func _bonus_emphasis_rect_intersects_visible_overlay(rect: Rect2) -> bool:
 
 
 func _visible_control_global_rect(control: Control) -> Rect2:
-	if control == null or not is_instance_valid(control) or not control.is_visible_in_tree():
-		return Rect2()
+	if not is_instance_valid(control) or not control.is_visible_in_tree(): return Rect2()
 	return control.get_global_rect()
 
 
 func _play_visible_bonus_emphasis_entries(entries: Array) -> void:
-	if entries.is_empty():
-		return
+	if entries.is_empty(): return
 	entries.sort_custom(Callable(self, "_sort_bonus_emphasis_entries"))
 	var highlighted_card_delays := {}
 	var entry_count := entries.size()
@@ -510,22 +472,19 @@ func _play_bonus_emphasis_entry(entry: Dictionary, delay: float, sequence_index 
 
 
 func _emphasize_action_stat_bonus(card: Dictionary, stat_kind: String, text: String, delay := 0.0, sequence_index := 0, card_key := "") -> void:
-	if not _action_card_can_show_bonus_emphasis(card, card_key):
-		return
+	if not _action_card_can_show_bonus_emphasis(card, card_key): return
 	if delay > 0.0:
 		var delayed_card_key := card_key
 		if delayed_card_key.is_empty():
 			delayed_card_key = _action_card_key_from_card(card)
-		if delayed_card_key.is_empty():
-			return
+		if delayed_card_key.is_empty(): return
 		var delayed_tween: Tween = host.create_tween()
 		delayed_tween.tween_interval(delay)
 		delayed_tween.tween_callback(_emphasize_action_stat_bonus_by_key.bind(delayed_card_key, stat_kind, text, sequence_index))
 		return
 	var boxes := card.get("stat_boxes", {}) as Dictionary
 	var box := boxes.get(stat_kind) as Control
-	if not _is_bonus_emphasis_anchor_visible(box):
-		return
+	if not _is_bonus_emphasis_anchor_visible(box): return
 	if box.has_meta("normal_activity_stat_symbol"):
 		host._skill_detail_surface()._wiggle_normal_activity_stat_symbol(box)
 	else:
@@ -535,29 +494,24 @@ func _emphasize_action_stat_bonus(card: Dictionary, stat_kind: String, text: Str
 
 
 func _emphasize_action_stat_bonus_by_key(card_key: String, stat_kind: String, text: String, sequence_index := 0) -> void:
-	if not host.action_cards.has(card_key):
-		return
+	if not host.action_cards.has(card_key): return
 	var card := host.action_cards[card_key] as Dictionary
-	if not _action_card_can_show_bonus_emphasis(card, card_key):
-		return
+	if not _action_card_can_show_bonus_emphasis(card, card_key): return
 	_emphasize_action_stat_bonus(card, stat_kind, text, 0.0, sequence_index, card_key)
 
 
 func _action_card_key_from_card(card: Dictionary) -> String:
 	var card_key := str(card.get("key", ""))
-	if not card_key.is_empty():
-		return card_key
+	if not card_key.is_empty(): return card_key
 	var skill_id := str(card.get("skill_id", ""))
 	var action_id := str(card.get("action_id", ""))
-	if skill_id.is_empty() or action_id.is_empty():
-		return ""
+	if skill_id.is_empty() or action_id.is_empty(): return ""
 	return host._action_key(skill_id, action_id)
 
 
 func _emphasize_global_buff_label(delay := 0.0) -> void:
 	var buff_label: Label = host._achievement_overlay_surface().global_buff_anchor()
-	if buff_label == null or not is_instance_valid(buff_label) or not buff_label.is_visible_in_tree():
-		return
+	if not is_instance_valid(buff_label) or not buff_label.is_visible_in_tree(): return
 	_flash_bonus_control(buff_label, delay)
 	_float_reward(host, buff_label, "BUFF UP", 48, BONUS_EMPHASIS_FLOAT_COLOR, Vector2(0, -23), Vector2(0, -69), delay)
 
@@ -572,19 +526,18 @@ func _clear_action_crit_tweens() -> void:
 		var tree = host.get_tree()
 		group_nodes = tree.get_nodes_in_group(ACTIVITY_CRIT_OVERLAY_GROUP)
 		for node in group_nodes:
-			if node != null and is_instance_valid(node):
+			if is_instance_valid(node):
 				var canvas_item = node as CanvasItem
 				if canvas_item != null:
 					canvas_item.visible = false
 				(node as Node).queue_free()
-	if not had_crit_tweens and group_nodes.is_empty():
-		return
+	if not had_crit_tweens and group_nodes.is_empty(): return
 	for node in host.find_children("ActivityCritHighlight", "Control", true, false):
-		if node != null and is_instance_valid(node):
+		if is_instance_valid(node):
 			(node as Control).visible = false
 			(node as Control).queue_free()
 	for node in host.find_children("ActivityCritText", "Control", true, false):
-		if node != null and is_instance_valid(node):
+		if is_instance_valid(node):
 			(node as Control).visible = false
 			(node as Control).queue_free()
 
@@ -596,15 +549,14 @@ func _set_result(text: String, play_sfx = true) -> void:
 		host.button_press_runtime.play_default_button_sfx()
 
 func _play_action_feedback(key: String, success: bool, xp_amount: int, mastery_amount: float, xp_crit = false, mega_crit = false, xp_reward_map: Dictionary = {}, fish_reward_amount = 0.0, wisdom_awarded := 0) -> void:
-	if not _skill_action_reward_feedback_visible():
-		return
+	if not _skill_action_reward_feedback_visible(): return
 	var card = _reward_feedback_card_for_key(key)
 	if not _activity_reward_card_visible(key, card):
 		if success:
 			var owner_skill_id := _skill_id_from_action_key(key)
 			var visible_xp := xp_amount if xp_reward_map.is_empty() else int(xp_reward_map.get(owner_skill_id, 0))
 			if visible_xp > 0:
-				_float_activity_reward_text(key, "+%s" % GameFormatting.info_chip_number(float(visible_xp)), Color("#2ff06d"))
+				_float_activity_reward_text(key, "+%s XP" % GameFormatting.info_chip_number(float(visible_xp)), Color("#2ff06d"))
 			if xp_crit:
 				_float_activity_reward_text(key, "MEGA CRIT!!" if mega_crit else "CRIT!!", ACTIVITY_MEGA_CRIT_TEXT_COLOR if mega_crit else ACTIVITY_CRIT_TEXT_COLOR, true)
 		return
@@ -641,48 +593,40 @@ func _play_action_feedback(key: String, success: bool, xp_amount: int, mastery_a
 		shake.parallel().tween_property(art_panel, "modulate", Color.WHITE, 0.26)
 
 func _play_action_mastery_feedback(key: String, mastery_amount: float) -> void:
-	if mastery_amount <= 0.0:
-		return
-	if not _skill_action_reward_feedback_visible():
-		return
+	if mastery_amount <= 0.0: return
+	if not _skill_action_reward_feedback_visible(): return
 	_reward_feedback_card_for_key(key)
 
 func _reward_feedback_card_for_key(key: String) -> Dictionary:
 	var parts = key.split(":")
 	if parts.size() >= 2 and host.current_screen == "menu":
 		var visible_card = _visible_action_feedback_card(str(parts[0]), str(parts[1]))
-		if not visible_card.is_empty():
-			return visible_card
+		if not visible_card.is_empty(): return visible_card
 	if parts.size() >= 2 and host._fishing_rework_active_for_skill(str(parts[0])):
 		var fishing_card = host._fishing_ui_surface()._fishing_method_card_for_action(str(parts[0]), str(parts[1]))
 		if not fishing_card.is_empty() and _reward_feedback_card_has_live_target(fishing_card):
 			return fishing_card
 	if parts.size() >= 2:
 		var default_visible_card = _visible_action_feedback_card(str(parts[0]), str(parts[1]))
-		if not default_visible_card.is_empty():
-			return default_visible_card
+		if not default_visible_card.is_empty(): return default_visible_card
 	if host.action_cards.has(key):
 		var card = host.action_cards[key]
 		if typeof(card) == TYPE_DICTIONARY:
 			var card_dict = card as Dictionary
-			if _reward_feedback_card_has_live_target(card_dict):
-				return card_dict
+			if _reward_feedback_card_has_live_target(card_dict): return card_dict
 			host._skill_detail_surface()._discard_action_card_key(key)
 	return {}
 
 func _visible_action_feedback_card(skill_id: String, action_id: String) -> Dictionary:
-	if skill_id.is_empty() or action_id.is_empty():
-		return {}
+	if skill_id.is_empty() or action_id.is_empty(): return {}
 	if host.current_screen == "pinned":
 		var pinned_key = host._navigation_shell()._pinned_page_card_key(ModuleUiRuntime.action_for_record(skill_id, host._action_data(skill_id, action_id), host.FISHING_ACTION_ID_ALIASES))
 		var pinned_card = _live_action_card_for_key(pinned_key)
-		if not pinned_card.is_empty():
-			return pinned_card
+		if not pinned_card.is_empty(): return pinned_card
 	if host.current_screen == "queue":
 		var queue_key = host._navigation_shell()._queue_page_card_key(ModuleUiRuntime.action_for_record(skill_id, host._action_data(skill_id, action_id), host.FISHING_ACTION_ID_ALIASES))
 		var queue_card = _live_action_card_for_key(queue_key)
-		if not queue_card.is_empty():
-			return queue_card
+		if not queue_card.is_empty(): return queue_card
 	if host.current_screen == "menu":
 		if host._fishing_rework_active_for_skill(skill_id):
 			var fishing_method_card = host._fishing_ui_surface()._fishing_method_card_for_action(skill_id, action_id)
@@ -690,27 +634,21 @@ func _visible_action_feedback_card(skill_id: String, action_id: String) -> Dicti
 				return fishing_method_card
 		var menu_key = host._navigation_shell()._skill_menu_active_drawer_card_key(skill_id, action_id)
 		var menu_card = _live_action_card_for_key(menu_key)
-		if not menu_card.is_empty():
-			return menu_card
+		if not menu_card.is_empty(): return menu_card
 	return _live_action_card_for_key(host._action_key(skill_id, action_id))
 
 func _live_action_card_for_key(card_key: String) -> Dictionary:
-	if card_key.is_empty() or not host.action_cards.has(card_key):
-		return {}
+	if card_key.is_empty() or not host.action_cards.has(card_key): return {}
 	var card = host.action_cards[card_key]
-	if typeof(card) != TYPE_DICTIONARY:
-		return {}
+	if typeof(card) != TYPE_DICTIONARY: return {}
 	var card_dict = card as Dictionary
-	if _reward_feedback_card_has_live_target(card_dict):
-		return card_dict
+	if _reward_feedback_card_has_live_target(card_dict): return card_dict
 	host._skill_detail_surface()._discard_action_card_key(card_key)
 	return {}
 
 func _reward_feedback_card_has_live_target(card: Dictionary) -> bool:
-	if card.is_empty():
-		return false
-	if host._skill_detail_surface()._action_card_has_live_anchor(card):
-		return true
+	if card.is_empty(): return false
+	if host._skill_detail_surface()._action_card_has_live_anchor(card): return true
 	if host._app_lifecycle_runtime().valid_control_ref(card.get("art_panel")) != null:
 		return true
 	if host._app_lifecycle_runtime().valid_control_ref(card.get("mastery")) != null:
@@ -721,14 +659,11 @@ func _reward_feedback_card_has_live_target(card: Dictionary) -> bool:
 
 func _skill_menu_card_side_gauge(card: Dictionary) -> Control:
 	var fish_gauge := host._app_lifecycle_runtime().valid_control_ref(card.get("fish")) as Control
-	if fish_gauge != null:
-		return fish_gauge
+	if fish_gauge != null: return fish_gauge
 	var health_gauge := host._app_lifecycle_runtime().valid_control_ref(card.get("health")) as Control
-	if health_gauge != null:
-		return health_gauge
+	if health_gauge != null: return health_gauge
 	var stamina_gauge := host._app_lifecycle_runtime().valid_control_ref(card.get("stamina")) as Control
-	if stamina_gauge != null:
-		return stamina_gauge
+	if stamina_gauge != null: return stamina_gauge
 	return null
 
 func _skill_action_reward_feedback_visible() -> bool:
@@ -758,8 +693,7 @@ func _activity_reward_card_visible(key: String, card: Dictionary) -> bool:
 	var rect := _activity_reward_visible_rect(source)
 	if host.current_screen == "skill":
 		var scroll: Control = host._skill_detail_surface().detail_actions_scroll
-		if not is_instance_valid(scroll):
-			return false
+		if not is_instance_valid(scroll): return false
 		rect = rect.intersection(scroll.get_global_rect())
 	return rect.size.x > 1.0 and rect.size.y > 1.0
 
@@ -779,35 +713,37 @@ func _activity_reward_header(key: String) -> Dictionary:
 		var skill_card: Dictionary = host.skill_cards.get(skill_id, {})
 		xp = skill_card.get("meta") as Label
 		gauge = _skill_menu_card_side_gauge(skill_card)
-	if not is_instance_valid(xp) or not is_instance_valid(gauge):
-		return {}
+	if not is_instance_valid(xp) or not is_instance_valid(gauge): return {}
 	if not _activity_reward_visible_rect(xp).encloses(xp.get_global_rect()) or not _activity_reward_visible_rect(gauge).has_area():
 		return {}
 	return {"xp": xp, "gauge": gauge}
 
 func _activity_reward_text_position(key: String, text_size: Vector2, crit: bool) -> Vector2:
 	var header := _activity_reward_header(key)
-	if header.is_empty():
-		return Vector2.INF
+	if header.is_empty(): return Vector2.INF
+	# A bare number next to the auto-eat button reads as a candy reward.
+	if not crit and host.current_screen in ["skill", "pinned", "queue"]:
+		var bar: Control = host._skill_detail_surface().detail_xp_bar if host.current_screen == "skill" else host._navigation_shell().pinned_active_shelf_xp_bar
+		if not is_instance_valid(bar) or not _activity_reward_visible_rect(bar).encloses(bar.get_global_rect()):
+			return Vector2.INF
+		var centered := bar.get_global_rect().get_center() - text_size * 0.5 + Vector2(0, 9)
+		return host.get_global_transform_with_canvas().affine_inverse() * centered
 	var xp_rect: Rect2 = header.xp.get_global_rect()
 	var gauge_rect: Rect2 = header.gauge.get_global_rect()
 	# Keep the amount above the counter's right end, and the crit above that.
 	# There is no fallback to a viewport edge when this header is unavailable.
 	var position := Vector2(gauge_rect.position.x - text_size.x - 14.0, xp_rect.position.y - text_size.y - (92.0 if crit else 8.0))
-	if position.x < xp_rect.position.x or position.y < 24.0:
-		return Vector2.INF
+	if position.x < xp_rect.position.x or position.y < 24.0: return Vector2.INF
 	var motion_rect := Rect2(position - Vector2(0, 18), text_size + Vector2(0, 18))
 	var xp: Label = header.xp
 	for sibling in xp.get_parent().get_children():
-		if sibling == xp:
-			break
+		if sibling == xp: break
 		if sibling is Control and _activity_reward_text_overlaps(sibling as Control, motion_rect):
 			return Vector2.INF
 	return host.get_global_transform_with_canvas().affine_inverse() * position
 
 func _activity_reward_text_overlaps(control: Control, rect: Rect2) -> bool:
-	if not control.is_visible_in_tree():
-		return false
+	if not control.is_visible_in_tree(): return false
 	if control is Label:
 		var label := control as Label
 		var text_width := label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
@@ -820,8 +756,7 @@ func _activity_reward_text_overlaps(control: Control, rect: Rect2) -> bool:
 	return false
 
 func _float_activity_reward_text(key: String, text: String, color: Color, crit := false) -> Control:
-	if not _skill_action_reward_feedback_visible():
-		return null
+	if not _skill_action_reward_feedback_visible(): return null
 	var label: Label = host._label(text, 48, color, HORIZONTAL_ALIGNMENT_CENTER)
 	label.add_theme_color_override("font_outline_color", host.COLOR_INK)
 	label.add_theme_constant_override("outline_size", 8)
@@ -865,8 +800,7 @@ func _float_activity_reward_text(key: String, text: String, color: Color, crit :
 
 func _update_activity_reward_text(progress: float, holder_id: int, key: String, crit: bool) -> void:
 	var holder: Control = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(holder_id))
-	if holder == null:
-		return
+	if holder == null: return
 	var start := _activity_reward_text_position(key, holder.size, crit)
 	if not _skill_action_reward_feedback_visible() or _activity_reward_card_visible(key, _reward_feedback_card_for_key(key)) or not start.is_finite():
 		_hide_and_queue_free_activity_crit_node(holder, "reward_float_tween")
@@ -877,17 +811,14 @@ func _clear_skill_reward_floats() -> void:
 	for group in [SKILL_REWARD_FLOAT_GROUP, REWARD_ICON_FLOAT_GROUP]:
 		for raw_node in host.get_tree().get_nodes_in_group(group):
 			var node = raw_node as Node
-			if node == null or not is_instance_valid(node) or node.is_queued_for_deletion():
-				continue
+			if not is_instance_valid(node) or node.is_queued_for_deletion(): continue
 			host._app_lifecycle_runtime()._kill_meta_tween(node, "reward_float_tween")
 			node.queue_free()
 
 func _play_activity_crit_feedback(key: String, card: Dictionary, mega_crit = false) -> void:
-	if not _activity_reward_card_visible(key, card):
-		return
+	if not _activity_reward_card_visible(key, card): return
 	var pop_card = host._app_lifecycle_runtime().valid_control_ref(card.get("pop"))
-	if pop_card == null:
-		return
+	if pop_card == null: return
 	if action_crit_tweens.has(key):
 		host._app_lifecycle_runtime()._kill_tween_value(action_crit_tweens[key])
 		if pop_card.has_meta("activity_crit_start_position"):
@@ -971,8 +902,7 @@ func _finish_activity_crit_feedback(key: String, pop_card_id: int, start_positio
 
 func _activity_crit_art_burst(card: Dictionary, pop_card: Control, mega_crit = false) -> TextureRect:
 	var art = host._app_lifecycle_runtime().state_object_ref(card.get("reward_art",card.get("art"))) as TextureRect
-	if art == null or art.texture == null or not art.is_visible_in_tree():
-		return null
+	if art == null or art.texture == null or not art.is_visible_in_tree(): return null
 	var burst = TextureRect.new()
 	burst.name = "ActivityCritArtBurst"
 	burst.texture = art.texture
@@ -1059,8 +989,7 @@ func _finish_activity_crit_text_burst(pop_card_id: int, holder_id: int) -> void:
 		_hide_and_queue_free_activity_crit_node(callback_holder, "activity_crit_text_tween")
 
 func _hide_and_queue_free_activity_crit_node(node: Node, tween_meta = "") -> void:
-	if node == null or not is_instance_valid(node) or node.is_queued_for_deletion():
-		return
+	if not is_instance_valid(node) or node.is_queued_for_deletion(): return
 	if not tween_meta.is_empty():
 		host._app_lifecycle_runtime()._kill_meta_tween(node, tween_meta)
 	if node is CanvasItem:
@@ -1069,8 +998,7 @@ func _hide_and_queue_free_activity_crit_node(node: Node, tween_meta = "") -> voi
 
 func _apply_activity_crit_text_frame(progress: float, holder_id: int, start_position: Vector2, float_pixels: float, mega_crit: bool, quake_portion: float, start_rotation: float, settle_rotation: float, motion_seed: float) -> void:
 	var holder = host._app_lifecycle_runtime().valid_control_ref(instance_from_id(holder_id))
-	if holder == null:
-		return
+	if holder == null: return
 	if progress < quake_portion:
 		var quake_progress = clampf(progress / maxf(0.001, quake_portion), 0.0, 1.0)
 		var quake_damping = pow(1.0 - quake_progress, 0.72)
@@ -1121,7 +1049,7 @@ func _apply_activity_crit_feedback_frame(progress: float, pop_card: Control, sta
 	var linger_pulse = sin(clampf((progress - 0.34) / 0.52, 0.0, 1.0) * PI) * (0.54 if mega_crit else 0.34)
 	var glow_alpha = clampf(lerpf(1.0, 0.0, fade_progress) + flash_pulse * (0.38 if mega_crit else 0.22) + linger_pulse, 0.0, 1.0)
 	highlight.modulate.a = minf(glow_alpha, lerpf(1.0, 0.42, fill_fade_progress)) if mega_crit else glow_alpha
-	if art_burst != null and is_instance_valid(art_burst):
+	if is_instance_valid(art_burst):
 		var art_local_variant = art_burst.get_meta("activity_crit_art_local_position", art_burst.position - pop_card.global_position)
 		var art_local_position: Vector2 = art_local_variant if art_local_variant is Vector2 else art_burst.position - pop_card.global_position
 		var art_drift_variant = art_burst.get_meta("activity_crit_art_drift", Vector2.ZERO)
@@ -1200,27 +1128,23 @@ func _float_reward_icon(texture: Texture2D, start: Vector2, icon_size: Vector2, 
 	return icon
 
 func _float_xp(parent: Control, anchor: Control, xp_amount: int) -> Control:
-	if xp_amount <= 0:
-		return null
+	if xp_amount <= 0: return null
 	return _float_reward(parent, anchor, "+%s XP" % xp_amount, 48, Color("#2ff06d"), Vector2(0, -43), Vector2(0, -50), 0.0, false, -1.0, SKILL_REWARD_FLOAT_GROUP)
 
 func _float_xp_rewards(parent: Control, anchor: Control, reward_map: Dictionary, owner_skill_id = "") -> Control:
-	if reward_map.is_empty():
-		return null
+	if reward_map.is_empty(): return null
 	var ordered_skill_ids = host._action_runtime()._ordered_xp_reward_skill_ids(owner_skill_id, reward_map)
 	var visible_count = 0
 	for raw_skill_id in ordered_skill_ids:
 		if int(reward_map.get(str(raw_skill_id), 0)) > 0:
 			visible_count += 1
-	if visible_count <= 0:
-		return null
+	if visible_count <= 0: return null
 	var visible_index = 0
 	var first_float: Control
 	for raw_skill_id in ordered_skill_ids:
 		var skill_id = str(raw_skill_id)
 		var amount = maxi(0, int(reward_map.get(skill_id, 0)))
-		if amount <= 0:
-			continue
+		if amount <= 0: continue
 		var multi_reward = visible_count > 1
 		var amount_text = GameFormatting.info_chip_number(float(amount))
 		var text = "+%s XP" % amount_text
@@ -1263,8 +1187,7 @@ func _float_stamina_full(source: Control = null) -> void:
 
 func _float_stamina_gauge_feedback(source: Control, text: String, color: Color) -> void:
 	var target: Control = source if source != null else host._skill_detail_surface().detail_regen_circle
-	if target == null or not is_instance_valid(target) or not target.is_inside_tree():
-		return
+	if not is_instance_valid(target) or not target.is_inside_tree(): return
 	_float_reward(
 		host,
 		target,
@@ -1281,30 +1204,27 @@ func _float_stamina_gauge_feedback(source: Control, text: String, color: Color) 
 
 func _play_stamina_gauge_eat_fail(source: RegenCircle = null) -> void:
 	var target: Control = source if source != null else host._skill_detail_surface().detail_regen_circle
-	if target != null and is_instance_valid(target):
+	if is_instance_valid(target):
 		_play_stamina_gauge_fail_shake(target)
 	host._audio_director()._play_failure_sfx()
 
 func _play_stamina_gauge_fail_shake(target: Control) -> void:
-	if target == null or not is_instance_valid(target) or not target.has_method("play_fail_shake"):
-		return
+	if not is_instance_valid(target) or not target.has_method("play_fail_shake"): return
 	target.call("play_fail_shake")
 
 func _pop_stamina_gauge(source: RegenCircle = null) -> void:
 	var target: RegenCircle = source if source != null else host._skill_detail_surface().detail_regen_circle
-	if target == null or not is_instance_valid(target):
-		return
+	if not is_instance_valid(target): return
 	_clear_stamina_gauge_pop_tween()
 	target.play_pop()
 
 func _visible_stamina_gauge_for_skill(skill_id: String, fallback: RegenCircle = null) -> RegenCircle:
-	if fallback != null and is_instance_valid(fallback) and fallback.is_inside_tree() and fallback.is_visible_in_tree():
+	if is_instance_valid(fallback) and fallback.is_inside_tree() and fallback.is_visible_in_tree():
 		return fallback
 	if host.current_screen == "menu" and host.skill_cards.has(skill_id):
 		var card := host.skill_cards.get(skill_id, {}) as Dictionary
 		var menu_gauge := card.get("stamina") as RegenCircle
-		if menu_gauge != null and is_instance_valid(menu_gauge) and menu_gauge.is_inside_tree():
-			return menu_gauge
+		if is_instance_valid(menu_gauge) and menu_gauge.is_inside_tree(): return menu_gauge
 	if host.current_screen == "skill" and host.selected_skill_id == skill_id and host._skill_detail_surface().detail_regen_circle != null and is_instance_valid(host._skill_detail_surface().detail_regen_circle):
 		return host._skill_detail_surface().detail_regen_circle
 	var navigation_shell = host._navigation_shell()
@@ -1312,7 +1232,7 @@ func _visible_stamina_gauge_for_skill(skill_id: String, fallback: RegenCircle = 
 		return navigation_shell.pinned_active_shelf_regen_circle
 	if (host.current_screen == "pinned" or host.current_screen == "queue") and navigation_shell.pinned_active_shelf_stamina_gauges.has(skill_id):
 		var pinned_strip_gauge := navigation_shell.pinned_active_shelf_stamina_gauges.get(skill_id, null) as RegenCircle
-		if pinned_strip_gauge != null and is_instance_valid(pinned_strip_gauge) and pinned_strip_gauge.is_inside_tree() and pinned_strip_gauge.is_visible_in_tree():
+		if is_instance_valid(pinned_strip_gauge) and pinned_strip_gauge.is_inside_tree() and pinned_strip_gauge.is_visible_in_tree():
 			return pinned_strip_gauge
 	return host._skill_detail_surface().detail_regen_circle if host._skill_detail_surface().detail_regen_circle != null and is_instance_valid(host._skill_detail_surface().detail_regen_circle) else null
 
@@ -1326,21 +1246,19 @@ func _clear_stamina_gauge_pop_tween() -> void:
 		navigation_shell.pinned_active_shelf_regen_circle.clear_pop_tween()
 	for raw_gauge in navigation_shell.pinned_active_shelf_stamina_gauges.values():
 		var pinned_strip_gauge := raw_gauge as RegenCircle
-		if pinned_strip_gauge != null and is_instance_valid(pinned_strip_gauge):
+		if is_instance_valid(pinned_strip_gauge):
 			pinned_strip_gauge.clear_pop_tween()
 	for raw_card in host.skill_cards.values():
 		var card := raw_card as Dictionary
 		var menu_gauge := card.get("stamina") as RegenCircle
-		if menu_gauge != null and is_instance_valid(menu_gauge):
+		if is_instance_valid(menu_gauge):
 			menu_gauge.clear_pop_tween()
 
 func _float_action_card_warning_feedback(action_key: String, text: String, color: Color) -> void:
-	if not host.action_cards.has(action_key):
-		return
+	if not host.action_cards.has(action_key): return
 	var card = host.action_cards[action_key] as Dictionary
 	var progress = host._app_lifecycle_runtime().valid_control_ref(card.get("progress"))
-	if progress == null or not progress.is_inside_tree():
-		return
+	if progress == null or not progress.is_inside_tree(): return
 	var reward_size = Vector2(210, 84)
 	var holder = Control.new()
 	holder.name = "ActivityWarningFloat"
@@ -1382,21 +1300,25 @@ func _float_action_card_warning_feedback(action_key: String, text: String, color
 
 func _show_visible_skill_level_up_float(skill_id: String) -> void:
 	var xp_bar = _skill_level_up_float_bar(skill_id)
-	if xp_bar == null:
-		return
-	_float_reward(
+	if xp_bar == null: return
+	# The first row in both XP stacks is the skill heading. Keep the
+	# announcement in the space above it, clear of the numbers and gauge.
+	var heading := xp_bar.get_parent().get_child(0) as Control
+	var notice := _float_reward(
 		host,
-		xp_bar,
+		heading,
 		tr("LEVEL UP!"),
-		60,
+		52 if host.desktop_layout.enabled() else 60,
 		Color("#ffd238"),
-		Vector2(0, -21),
-		Vector2(0, -63),
+		Vector2.ZERO,
+		Vector2(0, -28),
 		0.0,
-		true,
-		-1.0,
+		false,
+		xp_bar.get_rect().get_center().x - heading.position.x,
 		SKILL_REWARD_FLOAT_GROUP
 	)
+	if is_instance_valid(notice):
+		notice.pivot_offset = notice.size * 0.5
 
 func _skill_level_up_float_bar_visible(skill_id: String) -> bool:
 	return _skill_level_up_float_bar(skill_id) != null
@@ -1434,14 +1356,12 @@ func _level_up_float_bar_is_visible(xp_bar: CleanProgressBar) -> bool:
 
 func _action_opportunity_window_is_visible(skill_id: String, action_id: String) -> bool:
 	var rail = _visible_action_opportunity_rail(skill_id, action_id)
-	if rail == null or not is_instance_valid(rail):
-		return false
+	if not is_instance_valid(rail): return false
 	return not rail.opportunity_windows.is_empty() and rail.opportunity_target_alpha > 0.0
 
 func _play_action_opportunity_window_feedback(skill_id: String, action_id: String, success: bool, clicked_windows: Array[Vector2] = []) -> void:
 	var rail = _visible_action_opportunity_rail(skill_id, action_id)
-	if rail == null or not is_instance_valid(rail):
-		return
+	if not is_instance_valid(rail): return
 	var feedback_windows := clicked_windows.duplicate()
 	if feedback_windows.is_empty():
 		feedback_windows = host._action_runtime()._action_opportunity_pattern_windows(skill_id, action_id)
@@ -1454,7 +1374,7 @@ func _play_action_opportunity_window_feedback(skill_id: String, action_id: Strin
 
 func _float_action_opportunity_feedback(skill_id: String, action_id: String, text := "nice!", color := Color.TRANSPARENT) -> void:
 	var rail = _visible_action_opportunity_rail(skill_id, action_id)
-	if rail == null or not is_instance_valid(rail) or rail.is_queued_for_deletion() or not rail.is_inside_tree():
+	if not is_instance_valid(rail) or rail.is_queued_for_deletion() or not rail.is_inside_tree():
 		return
 	var reward_size := Vector2(150, 46)
 	var holder := Control.new()
@@ -1479,8 +1399,7 @@ func _float_action_opportunity_feedback(skill_id: String, action_id: String, tex
 
 func _visible_action_opportunity_rail(skill_id: String, action_id: String) -> ActivityProgressRail:
 	var card := _visible_action_feedback_card(skill_id, action_id)
-	if card.is_empty():
-		return null
+	if card.is_empty(): return null
 	return card.get("progress") as ActivityProgressRail
 
 func _float_reward(parent: Control, anchor: Control, text: String, font_size: int, color: Color, start_offset: Vector2, rise: Vector2, delay: float, at_right_end = false, anchor_x_override = -1.0, group_name = "") -> Control:
@@ -1502,6 +1421,7 @@ func _float_reward(parent: Control, anchor: Control, text: String, font_size: in
 	if not group_name.is_empty():
 		holder.add_to_group(group_name)
 	var is_skill_reward_float = group_name == SKILL_REWARD_FLOAT_GROUP
+	var is_level_up: bool = is_skill_reward_float and text == tr("LEVEL UP!")
 	parent.add_child(holder)
 	var shadow = host._label(text, font_size, Color("#171615"), HORIZONTAL_ALIGNMENT_CENTER)
 	shadow.size = reward_size
@@ -1512,7 +1432,7 @@ func _float_reward(parent: Control, anchor: Control, text: String, font_size: in
 	label.size = reward_size
 	if is_skill_reward_float:
 		label.add_theme_color_override("font_outline_color", host.COLOR_INK)
-		label.add_theme_constant_override("outline_size", maxi(14, roundi(font_size * 0.23)) if text == tr("LEVEL UP!") else maxi(10, roundi(font_size * 0.16)))
+		label.add_theme_constant_override("outline_size", maxi(14, roundi(font_size * 0.23)) if is_level_up else maxi(10, roundi(font_size * 0.16)))
 	holder.add_child(label)
 	# Clamp the actual text width, including messages wider than the default box.
 	reward_size = reward_size.max(label.get_combined_minimum_size()).max(shadow.get_combined_minimum_size())
@@ -1529,6 +1449,11 @@ func _float_reward(parent: Control, anchor: Control, text: String, font_size: in
 		anchor_x,
 		anchor.size.y * 0.18 - reward_size.y * 0.5
 	) + start_offset
+	if is_level_up:
+		desired_position.y = local_pos.y - reward_size.y - 4.0
+		# The pinned shelf has a separate page title above the skill.
+		var top := 94.0 if host.current_screen == "pinned" else 18.0
+		rise.y = maxf(rise.y, minf(0.0, top - desired_position.y))
 	holder.position = _clamp_reward_holder_position(parent, desired_position, reward_size)
 	if is_skill_reward_float and text.ends_with(" XP"):
 		holder.set_meta("routine_xp", true)
@@ -1551,8 +1476,7 @@ func _update_anchored_reward_float(progress: float, holder_id: int, rise: Vector
 	holder.position = start + rise * progress
 
 func _start_reward_float_tween(holder: Control, rise: Vector2, delay: float) -> void:
-	if holder == null or not is_instance_valid(holder) or holder.is_queued_for_deletion():
-		return
+	if not is_instance_valid(holder) or holder.is_queued_for_deletion(): return
 	host._app_lifecycle_runtime().set_canvas_item_modulate_if_changed(holder, Color(1, 1, 1, 0))
 	var routine := bool(holder.get_meta("routine_xp", false))
 	holder.scale = Vector2.ONE if routine else Vector2(0.82, 0.82)

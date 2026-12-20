@@ -30,10 +30,10 @@ func setup(host_ref, skill: String) -> void:
 	icon.size = Vector2(80, 80)
 	icon.position = (size - icon.size) * 0.5
 	icon.pivot_offset = icon.size * 0.5
-	icon.rotation = deg_to_rad(-45.0)
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	off_material = host._fishing_ui_surface()._auto_eat_fish_solid_material(icon.texture)
-	off_material.set_shader_parameter("fill_color", Color("#77726d", 0.35))
+	off_material.set_shader_parameter("fill_color", Color("#a09c97", 0.8))
 	add_child(icon)
 	host._fishing_ui_surface()._connect_fishing_button(self, toggle_candy)
 	host._halloween_runtime().changed.connect(sync)

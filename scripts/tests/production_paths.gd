@@ -59,7 +59,18 @@ func run() -> void:
 	check(production.activated_seconds()==10,"Banked effect survives reload")
 	check(production.spend_honey() and production.activated_seconds()==0,"Activated honey feeds one existing dose")
 	check(production.spend_offline_units(7)==7 and production.activated_seconds()==0,"Disabled bottles remain stored during offline debit")
-	production.state.wheel_clearance = 8
+	var barriers = game._project_runtime()
+	var target: Dictionary = game._action_data("build", "repair-waterwheel")
+	production.state.wheel_clearance = 4
+	check(is_equal_approx(barriers.fraction(target), 0.5), "Legacy clearance becomes half progress")
+	var inventory: Dictionary = mats.wallet.duplicate(true)
+	barriers.toggle_barrier(str(target.unlock_project.id))
+	barriers.advance_barrier(180.0)
+	check(barriers.complete(target) and production.state.wheel_clearance == 8, "Barrier unlocks the repair")
+	check(inventory == mats.wallet, "Clearing requires no materials")
+	var completed: Dictionary = barriers.for_save()
+	barriers.restore({"activity_projects":completed})
+	check(barriers.complete(target) and not barriers.regresses(completed, barriers.for_save()), "Clearance survives a save cycle")
 	mats.set_amount("softwood",22)
 	mats.set_amount("wooden-parts",4)
 	mats.set_amount("glass",4)
@@ -89,18 +100,24 @@ func run() -> void:
 	game.fishing_runtime.equipped_tool_id="net"
 	production.fishing_success("river-bend")
 	check(mats.amount("pearl-scale")==3 and mats.amount("bait")==0,"Owned selective net doubles targeted material, consuming only one bait")
-	var explore: Dictionary = game._action_data("thieving","explore-dark-passage")
+	for pair in [["thieving","explore-dark-passage"],["thieving","collect-beeswax"],["build","make-candles"],["build","assemble-lantern"]]:
+		check(game._action_data(pair[0],pair[1]).is_empty(),"Inactive light branch is absent from the playable catalog: "+str(pair[1]))
+	var explore: Dictionary = {"id":"explore-dark-passage","production":{"recipe":"explore-dark-passage"}}
 	mats.set_amount("lantern",1)
 	mats.set_amount("candle",1)
-	for i in 3:
-		check(production.cycle_ready(explore),"Lantern covers three exploration attempts")
-		production.complete(explore)
-	check(not production.cycle_ready(explore) and mats.amount("candle")==0,"Lantern charges stop without another candle")
+	production.state.light_charges=2
+	var prior_glass: float=mats.amount("glass")
+	check(not production.cycle_ready(explore),"A stale dark-passage action cannot reserve a candle")
+	production.complete(explore)
+	check(mats.amount("candle")==1 and mats.amount("glass")==prior_glass and production.state.light_charges==2,"Inactive exploration cannot spend light or generate loot")
+	check(not production.supports_queue("make-candles") and not production.enqueue("make-candles"),"Inactive candle crafting cannot enter the queue")
+	production.state.scout_index = 102
 	var payload: Dictionary = game._save_runtime()._save_payload(game._unix_now())
 	check(payload.production == production.for_save(),"Production state uses the actual save serializer")
 	production.reset()
 	game._save_runtime()._load_game_core(payload)
 	check(production.state.wheel_built and mats.amount("spyglass")==1,"Production facilities and items restore through the actual loader")
+	check(production.state.scout_index == 102 % production.rules.scouting.size(), "The Spyglass keeps the selected location after many presses and a reload.")
 	var normalizers=preload("res://scripts/save_state/normalizers.gd")
 	var older: Dictionary=payload.duplicate(true)
 	older.mats["spyglass"]=0
@@ -125,9 +142,13 @@ func run() -> void:
 	check(mats.amount("wooden-parts")==7 and mats.amount("spyglass")==1,"Prototype tubes migrate into shared parts without losing existing parts or equipment")
 	check(not mats.save_wallet().has("spyglass-tube"),"Retired tubes do not remain in saved inventory")
 	var old_reservations := {"assemble-spyglass":{"lens":2,"spyglass-tube":1},"assemble-lantern":{"glass":3,"hardwood":2},"weave-selective-net":{"pearl-scale":12,"softwood":6},"waterwheel":{"softwood":30,"glass":4}}
+	var refund_glass: float=mats.amount("glass")
+	var refund_hardwood: float=mats.amount("hardwood")
 	production.restore({"escrow":old_reservations})
 	for key in old_reservations:
+		if key=="assemble-lantern": continue
 		check(production.state.escrow.has(key) and production.state.escrow[key].has("wooden-parts"),"Previously paid construction migrates without a second charge: "+key)
+	check(not production.state.escrow.has("assemble-lantern") and mats.amount("glass")==refund_glass + 3 and mats.amount("hardwood")==refund_hardwood + 2,"Retired Lantern work refunds the original glass and hardwood")
 	mats.set_amount("softwood",4)
 	production.restore({"escrow":{"queue:23":{"softwood":4}},"queue":[{"id":"carve-spyglass-tube","key":"queue:23","elapsed":0}]})
 	var parts_before: float=mats.amount("wooden-parts")
@@ -166,7 +187,8 @@ func run() -> void:
 		for entry in game._skill_detail_surface()._visible_action_entries_for_skill(str(skill)):
 			var action: Dictionary=entry.action
 			if not action.get("presentation",{}).is_empty():
-				check(not action.get("production",{}).is_empty() or bool(action.get("production_tier_perks_exempt",false)),"Special presentation serves a gameplay system: "+str(action.id))
+				var workshop: bool = str(action.id) == game.christmas.ACTION_ID and action.get("seasonal_event") == "christmas-2026"
+				check(not action.get("production",{}).is_empty() or bool(action.get("production_tier_perks_exempt",false)) or workshop,"Special presentation serves a gameplay system: "+str(action.id))
 			var special: bool = not action.get("presentation",{}).is_empty() or not action.get("combat",{}).is_empty() or not action.get("recovery",{}).is_empty() or str(skill)=="fishing" or game._passive_modules_runtime().is_passive_action(action)
 			run_length=0 if special else run_length+1
 			longest=maxi(longest,run_length)

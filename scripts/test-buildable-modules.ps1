@@ -103,7 +103,12 @@ func _run() -> void:
 	var built_card := scene.call("_skill_detail_surface").call("_build_detail_interactive_action_card", "fight", action, 1080.0, 1080.0) as Dictionary
 	var normal_card := built_card.get("card", {}) as Dictionary
 	_expect((normal_card.get("build_overlay") as Control) == null, "built card should no longer show blueprint overlay")
+	built.card_root.free()
+	locked_built.root.free()
+	built_card.card_root.free()
+	await scene._app_lifecycle_runtime().shutdown()
 	scene.queue_free()
+	await process_frame
 	if test_failed:
 		quit(1)
 		return
@@ -126,7 +131,7 @@ func _fail(message: String) -> void:
     $output | Write-Output
     if ($LASTEXITCODE -ne 0) { throw "Buildable modules test failed with exit code $LASTEXITCODE." }
     Assert-True (($output | Out-String) -match "buildable-modules-ok") "Buildable modules test did not report success."
-    Assert-NoUnexpectedGodotErrors $output "buildable modules validation"
+    Assert-NoUnexpectedGodotErrors $output "buildable modules validation" -RequireCleanShutdown
 }
 finally {
     if ($null -eq $previousTimeout) {

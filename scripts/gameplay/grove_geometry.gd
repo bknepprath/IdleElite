@@ -3,7 +3,7 @@ extends RefCounted
 const HERO_SIDE := 152.5
 const HERO_FRAME_SIZE := 640.0
 const HERO_GROUND := Vector2(320,600)
-const AXE_CONTACT := Vector2(604,464)
+const AXE_CONTACT := Vector2(591.708,461.99)
 const TREE_SIDE := 200.0
 # Authored left/right bark edges at the swing's strike height in each 512px tree.
 const TRUNK_EDGES := [Vector2(210,308),Vector2(199,283),Vector2(174,299),Vector2(190,306),Vector2(124,359),Vector2(149,335)]

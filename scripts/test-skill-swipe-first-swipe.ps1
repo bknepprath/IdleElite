@@ -57,8 +57,9 @@ func _run() -> void:
 			failures.append("swipe %s from Building landed on %s instead of Woodcutting" % [attempt + 1, landed])
 	if failures.is_empty():
 		print("skill-swipe-first-swipe-ok")
+	await scene._app_lifecycle_runtime().shutdown()
 	scene.queue_free()
-	await _frames(2)
+	await process_frame
 	if failures.is_empty():
 		quit(0)
 		return

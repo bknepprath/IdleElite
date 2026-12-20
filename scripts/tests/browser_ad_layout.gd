@@ -49,7 +49,10 @@ func _run() -> void:
 		root.size = dimensions
 		proof_size = dimensions
 		await settle(1.0)
-		var ad_tab: Control = game.desktop_layout.ribbon_buttons.shop if game.desktop_layout.enabled() else game._navigation_shell().shop_tab
+		var settings_nav: Control = game.desktop_layout.ribbon_buttons.settings if game.desktop_layout.enabled() else game.settings_tab
+		await click(settings_nav.get_global_rect().get_center())
+		await settle(.8)
+		var ad_tab: Control = game._navigation_shell().shop_tab
 		await click(ad_tab.get_global_rect().get_center())
 		await settle(1.5)
 		check(game.current_screen == "shop", "Actual ribbon opens ad page")

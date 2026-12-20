@@ -1,6 +1,7 @@
 extends RefCounted
 
 const BuildableModules = preload("res://scripts/gameplay/buildable_modules.gd")
+const ArenaOffline = preload("res://scripts/gameplay/arena_offline.gd")
 const RecoveryModules = preload("res://scripts/gameplay/recovery_modules.gd")
 const ModuleUiRuntime = preload("res://scripts/module_ui/runtime.gd")
 const AchievementState = preload("res://scripts/achievements/state.gd")
@@ -108,8 +109,10 @@ var activity_completion_count := 0
 var guaranteed_success_action_completions := 0
 var consecutive_activity_crit_count := 0
 var stat_cache_version := 0
+const ACTION_STAT_VALUE_CACHE_MAX_ENTRIES := 2048
 var action_stat_value_cache := {}
 var action_stat_value_cache_context := 0
+var action_stat_value_cache_flushes := 0
 var stamina_regen_callables_ready := false
 var stamina_regen_max_stamina: Callable
 var stamina_regen_honey_can_consume: Callable
@@ -123,8 +126,7 @@ func _on_stamina_gauge_input(event: InputEvent, skill_id: String = "", source: R
 		return
 	var pressed: bool
 	if event is InputEventMouseButton:
-		if event.button_index != MOUSE_BUTTON_LEFT:
-			return
+		if event.button_index != MOUSE_BUTTON_LEFT: return
 		pressed = event.pressed
 	elif event is InputEventScreenTouch:
 		pressed = event.pressed
@@ -142,8 +144,7 @@ func _cancel_pending_stamina_gauge_click() -> void:
 	stamina_gauge_pending_hold_seconds = 0.0
 	stamina_gauge_press_source = null
 func _is_stamina_gauge_release_event(event: InputEvent) -> bool:
-	if not stamina_gauge_press_active and not stamina_gauge_pending_click:
-		return false
+	if not stamina_gauge_press_active and not stamina_gauge_pending_click: return false
 	if event is InputEventMouseButton:
 		return event.button_index == MOUSE_BUTTON_LEFT and not event.pressed
 	if event is InputEventScreenTouch:
@@ -151,8 +152,7 @@ func _is_stamina_gauge_release_event(event: InputEvent) -> bool:
 	return false
 func _begin_stamina_gauge_click_or_hold(skill_id: String = "", source: RegenCircle = null) -> void:
 	var target_skill_id: String = skill_id if not skill_id.is_empty() else host.selected_skill_id
-	if target_skill_id.is_empty() or not _stamina_gauge_interaction_screen_active():
-		return
+	if target_skill_id.is_empty() or not _stamina_gauge_interaction_screen_active(): return
 	host._skill_swipe_activity_surface()._cancel_skill_swipe_feedback(false)
 	stamina_gauge_pending_click = true
 	stamina_gauge_pending_skill_id = target_skill_id
@@ -210,8 +210,7 @@ func _release_current_stamina_gauge_press_state() -> void:
 	stamina_gauge_press_active = false
 	stamina_gauge_press_source = null
 func _process_stamina_gauge_regen_boost(delta: float) -> void:
-	if delta <= 0.0:
-		return
+	if delta <= 0.0: return
 	if (
 		not stamina_gauge_pending_click
 		and not stamina_gauge_press_active
@@ -246,8 +245,7 @@ func _stamina_gauge_regen_multiplier_for_skill(skill_id: String) -> float:
 func _apply_stamina_regen_seconds(seconds: float, allow_gauge_boost := false) -> void:
 	_apply_stamina_regen_seconds_except(seconds, allow_gauge_boost, "")
 func _apply_stamina_regen_seconds_except(seconds: float, allow_gauge_boost := false, excluded_skill_id := "") -> void:
-	if seconds <= 0.0:
-		return
+	if seconds <= 0.0: return
 	if not stamina_regen_callables_ready:
 		stamina_regen_max_stamina = Callable(self, "_max_stamina_for_regen")
 		stamina_regen_honey_can_consume = Callable(self, "_honey_can_consume_for_stamina")
@@ -269,10 +267,9 @@ func _apply_stamina_regen_seconds_except(seconds: float, allow_gauge_boost := fa
 	var now_unix: int = host._unix_now()
 	for def in host.skill_defs:
 		var skill_id := str(def["id"])
-		if skill_id == excluded_skill_id:
-			continue
+		if skill_id == excluded_skill_id: continue
 		var max_stamina: int = SkillState.max_stamina(host, skill_id)
-		if SkillState.host_stamina_value(skill_id, host) >= float(max_stamina):
+		if float(host.stamina.get(skill_id, max_stamina)) >= float(max_stamina):
 			host.stamina_bank[skill_id] = 0.0
 			continue
 		var regen_delta: float = honey_adjusted_seconds * pond_regen_mult
@@ -286,12 +283,13 @@ func _apply_stamina_regen_seconds_except(seconds: float, allow_gauge_boost := fa
 func _bank_stamina_regen(skill_id: String, regen_delta: float, max_stamina: int) -> void:
 	var next_bank: float = clampf(float(host.stamina_bank.get(skill_id, 0.0)), 0.0, host.STAMINA_REGEN_SECONDS) + regen_delta
 	var recovered_stamina := int(floor(next_bank / host.STAMINA_REGEN_SECONDS))
-	var next_stamina: float = SkillState.host_stamina_value(skill_id, host)
+	var next_stamina := SkillState.stamina_with_capacity(host.stamina, skill_id, max_stamina)
 	if recovered_stamina > 0:
 		next_stamina = minf(float(max_stamina), next_stamina + float(recovered_stamina))
 	host.stamina[skill_id] = next_stamina
-	host.stamina_bank[skill_id] = 0.0 if next_stamina >= float(max_stamina) - 0.0001 else fmod(next_bank, host.STAMINA_REGEN_SECONDS)
-	SkillState.host_sync_stamina_bank(skill_id, host)
+	# Both values are already bounded here. Keep the fractional remainder
+	# without re-querying the capacity and re-clamping both dictionaries.
+	host.stamina_bank[skill_id] = 0.0 if next_stamina >= float(max_stamina) - 0.0001 else maxf(0.0, fmod(next_bank, host.STAMINA_REGEN_SECONDS))
 
 func _max_stamina_for_regen(skill_id: String) -> int:
 	return SkillState.max_stamina(host, skill_id)
@@ -307,8 +305,7 @@ func player_has_stamina_honey() -> bool:
 
 func _try_eat_fish_for_stamina(skill_id: String = "", source: RegenCircle = null) -> void:
 	var target_skill_id: String = skill_id if not skill_id.is_empty() else host.selected_skill_id
-	if target_skill_id.is_empty() or not _stamina_gauge_interaction_screen_active():
-		return
+	if target_skill_id.is_empty() or not _stamina_gauge_interaction_screen_active(): return
 	var target: RegenCircle = host._reward_feedback_surface()._visible_stamina_gauge_for_skill(target_skill_id, source)
 	host._skill_swipe_activity_surface()._cancel_skill_swipe_feedback(false)
 	if SkillState.host_stamina_value(target_skill_id, host) >= float(SkillState.max_stamina(host, target_skill_id)) - 0.0001:
@@ -357,8 +354,7 @@ func reset_consecutive_activity_crits() -> void:
 
 static func uses_diamond_arena(action: Dictionary) -> bool:
 	var combat: Variant = action.get("combat", {})
-	if typeof(combat) != TYPE_DICTIONARY:
-		return false
+	if typeof(combat) != TYPE_DICTIONARY: return false
 	return str((combat as Dictionary).get("arena_shape", "")).to_lower() == "diamond"
 
 func _action_xp_reward_parts_for_display(skill_id: String, action: Dictionary) -> Array:
@@ -366,8 +362,7 @@ func _action_xp_reward_parts_for_display(skill_id: String, action: Dictionary) -
 	var parts := []
 	for reward_skill_id in _ordered_xp_reward_skill_ids(skill_id, rewards):
 		var amount := maxi(0, int(rewards.get(reward_skill_id, 0)))
-		if amount <= 0:
-			continue
+		if amount <= 0: continue
 		parts.append({
 			"skill": reward_skill_id,
 			"amount": amount,
@@ -385,8 +380,7 @@ func _base_xp_reward_parts_for_display(skill_id: String, action: Dictionary) -> 
 	var parts := []
 	for reward_skill_id in _ordered_xp_reward_skill_ids(skill_id, rewards):
 		var amount := maxi(0, int(rewards.get(reward_skill_id, 0)))
-		if amount <= 0:
-			continue
+		if amount <= 0: continue
 		parts.append({
 			"skill": reward_skill_id,
 			"amount": amount,
@@ -409,8 +403,7 @@ func _xp_reward_result_phrase(reward_map: Dictionary, owner_skill_id := "") -> S
 	for raw_skill_id in ordered_skill_ids:
 		var skill_id := str(raw_skill_id)
 		var amount := maxi(0, int(reward_map.get(skill_id, 0)))
-		if amount <= 0:
-			continue
+		if amount <= 0: continue
 		if visible_count > 1:
 			packed.append("+%s %s XP" % [GameFormatting.info_chip_number(float(amount)), SkillState.skill_name(host.skill_defs, skill_id)])
 		else:
@@ -438,8 +431,7 @@ func _ordered_xp_reward_skill_ids(owner_skill_id: String, rewards: Dictionary) -
 func _action_xp_reward_total(parts: Array) -> int:
 	var total := 0
 	for raw_part in parts:
-		if typeof(raw_part) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_part) != TYPE_DICTIONARY: continue
 		total += maxi(0, int((raw_part as Dictionary).get("amount", 0)))
 	return maxi(1, total)
 func _distribute_xp_reward_map_to_total(template: Dictionary, owner_skill_id: String, target_total: int) -> Dictionary:
@@ -464,8 +456,7 @@ func _distribute_xp_reward_map_to_total(template: Dictionary, owner_skill_id: St
 	for raw_skill_id in ordered_skill_ids:
 		var reward_skill_id := str(raw_skill_id)
 		var template_amount := maxi(0, int(template.get(reward_skill_id, 0)))
-		if reward_skill_id.is_empty() or template_amount <= 0:
-			continue
+		if reward_skill_id.is_empty() or template_amount <= 0: continue
 		var amount := maxi(1, int(floor(float(maxi(1, target_total)) * float(template_amount) / float(template_total))))
 		rewards[reward_skill_id] = amount
 		assigned += amount
@@ -483,7 +474,7 @@ func _effective_xp(action: Dictionary, skill_id := "", force_plank_bonus := fals
 	if action_stat_value_cache.has(cache_key):
 		return int(action_stat_value_cache[cache_key])
 	var value := _effective_xp_reward_amount(action, skill_id, skill_id, maxi(1, int(action.get("xp", 1))), force_plank_bonus)
-	action_stat_value_cache[cache_key] = value
+	_store_action_stat_value_cache(cache_key, value)
 	return value
 
 func _effective_xp_reward_map(action: Dictionary, owner_skill_id := "", force_plank_bonus := false) -> Dictionary:
@@ -492,8 +483,7 @@ func _effective_xp_reward_map(action: Dictionary, owner_skill_id := "", force_pl
 	for raw_skill_id in base_rewards.keys():
 		var reward_skill_id := str(raw_skill_id)
 		var base_amount := maxi(0, int(base_rewards.get(raw_skill_id, 0)))
-		if reward_skill_id.is_empty() or base_amount <= 0:
-			continue
+		if reward_skill_id.is_empty() or base_amount <= 0: continue
 		rewards[reward_skill_id] = _effective_xp_reward_amount(action, owner_skill_id, reward_skill_id, base_amount, force_plank_bonus)
 	if rewards.is_empty():
 		rewards[owner_skill_id] = _effective_xp(action, owner_skill_id, force_plank_bonus)
@@ -501,17 +491,14 @@ func _effective_xp_reward_map(action: Dictionary, owner_skill_id := "", force_pl
 
 func _cap_xp_reward_map_total(action: Dictionary, owner_skill_id: String, reward_map: Dictionary) -> Dictionary:
 	var cap: int = _xp_reward_cap_for_action(action)
-	if cap <= 0:
-		return reward_map
+	if cap <= 0: return reward_map
 	var total := _reward_map_total(reward_map)
-	if total <= cap:
-		return reward_map
+	if total <= cap: return reward_map
 	return _distribute_xp_reward_map_to_total(reward_map, owner_skill_id, cap)
 
 func _xp_reward_cap_for_action(action: Dictionary) -> int:
 	var cap := int(action.get("xp_reward_cap", 0))
-	if cap > 0:
-		return cap
+	if cap > 0: return cap
 	var event_meta = action.get("event", {})
 	if typeof(event_meta) == TYPE_DICTIONARY:
 		return maxi(0, int((event_meta as Dictionary).get("xp_reward_cap", 0)))
@@ -520,8 +507,7 @@ func _xp_reward_cap_for_action(action: Dictionary) -> int:
 func _completion_xp_reward_map(action: Dictionary, owner_skill_id: String, force_plank_bonus: bool, xp_crit: bool, mega_crit: bool, streak_bonus: bool) -> Dictionary:
 	var rewards := _effective_xp_reward_map(action, owner_skill_id, force_plank_bonus)
 	var multiplier := _completion_xp_multiplier(xp_crit, mega_crit, streak_bonus)
-	if multiplier <= 1:
-		return rewards
+	if multiplier <= 1: return rewards
 	for raw_skill_id in rewards.keys():
 		var skill_id := str(raw_skill_id)
 		rewards[skill_id] = maxi(1, int(rewards.get(raw_skill_id, 0)) * multiplier)
@@ -536,8 +522,7 @@ func _apply_xp_reward_map(owner_skill_id: String, reward_map: Dictionary) -> Arr
 	var affected_skill_ids := []
 	for reward_skill_id in _ordered_xp_reward_skill_ids(owner_skill_id, reward_map):
 		var amount := maxi(0, int(reward_map.get(reward_skill_id, 0)))
-		if amount <= 0 or not host.skills.has(reward_skill_id):
-			continue
+		if amount <= 0 or not host.skills.has(reward_skill_id): continue
 		host.skills[reward_skill_id]["xp"] = int(host.skills[reward_skill_id].get("xp", 0)) + amount
 		if not affected_skill_ids.has(reward_skill_id):
 			affected_skill_ids.append(reward_skill_id)
@@ -559,19 +544,15 @@ func _reward_map_total(reward_map: Dictionary) -> int:
 func _any_reward_skill_leveled_up(affected_skill_ids: Array, old_levels: Dictionary) -> bool:
 	for raw_skill_id in affected_skill_ids:
 		var skill_id := str(raw_skill_id)
-		if not host.skills.has(skill_id):
-			continue
+		if not host.skills.has(skill_id): continue
 		if SkillState.host_skill_level(host, skill_id) > int(old_levels.get(skill_id, SkillState.host_skill_level(host, skill_id))):
 			return true
 	return false
 
 func _completion_xp_multiplier(xp_crit: bool, mega_crit: bool, streak_bonus: bool) -> int:
-	if mega_crit:
-		return 9
-	if xp_crit:
-		return ACTIVITY_CRIT_XP_MULT
-	if streak_bonus:
-		return 2
+	if mega_crit: return 9
+	if xp_crit: return ACTIVITY_CRIT_XP_MULT
+	if streak_bonus: return 2
 	return 1
 func _base_xp_reward_map(action: Dictionary, owner_skill_id := "") -> Dictionary:
 	var rewards := {}
@@ -613,11 +594,12 @@ func _action_opportunity_pattern_windows(skill_id: String, action_id: String) ->
 	return _action_opportunity_apply_speed_forgiveness(skill_id, action_id, _action_opportunity_apply_miss_expansion(_action_opportunity_raw_pattern_windows(skill_id, action_id)))
 
 func _action_opportunity_raw_pattern_windows(skill_id: String, action_id: String) -> Array[Vector2]:
+	# Street uses its own visible pull window instead of the regular timing rail.
+	if skill_id == "thieving" and action_id == host.thieving_state.street.ACTION: return []
 	if RecoveryModules.has_recovery(host._action_data(skill_id, action_id)) or not MasteryState.action_has_mastery(host, host._action_data(skill_id, action_id)):
 		return []
 	var medal_level: int = int(MasteryState.level(host.mastery, host._action_key(skill_id, action_id)))
-	if medal_level < ACTION_OPPORTUNITY_MIN_MEDAL_LEVEL:
-		return []
+	if medal_level < ACTION_OPPORTUNITY_MIN_MEDAL_LEVEL: return []
 	if (
 		_action_opportunity_uses_persistent_window(skill_id, action_id)
 		and action_opportunity_persistent_key == host._action_key(skill_id, action_id)
@@ -639,17 +621,14 @@ func _action_opportunity_raw_pattern_windows(skill_id: String, action_id: String
 	return [ACTION_OPPORTUNITY_SILVER_WINDOW]
 
 func _action_opportunity_apply_speed_forgiveness(skill_id: String, action_id: String, windows: Array[Vector2]) -> Array[Vector2]:
-	if windows.is_empty():
-		return []
+	if windows.is_empty(): return []
 	var effective_cycle_seconds := _action_opportunity_effective_cycle_seconds(skill_id, action_id)
-	if effective_cycle_seconds <= 0.0:
-		return windows.duplicate()
+	if effective_cycle_seconds <= 0.0: return windows.duplicate()
 	var adjusted: Array[Vector2] = []
 	for raw_window in windows:
 		var window := raw_window as Vector2
 		var width := clampf(window.y - window.x, 0.0, 1.0)
-		if width <= 0.001:
-			continue
+		if width <= 0.001: continue
 		var window_seconds := width * effective_cycle_seconds
 		var cramped := inverse_lerp(
 			ACTION_OPPORTUNITY_FORGIVENESS_IDEAL_SECONDS,
@@ -674,17 +653,14 @@ func _action_opportunity_apply_miss_expansion(windows: Array[Vector2]) -> Array[
 	for raw_window in windows:
 		var window := raw_window as Vector2
 		var width := clampf(window.y - window.x, 0.0, 1.0)
-		if width <= 0.001:
-			continue
+		if width <= 0.001: continue
 		var next_width := clampf(width + action_opportunity_miss_expand_per_side * 2.0, width, 1.0)
 		adjusted.append(_action_opportunity_resize_window(window, next_width))
 	return adjusted
 func _action_opportunity_effective_cycle_seconds(skill_id: String, action_id: String) -> float:
-	if host.running_skill_id != skill_id or host.running_action_id != action_id:
-		return 0.0
+	if host.running_skill_id != skill_id or host.running_action_id != action_id: return 0.0
 	var action: Dictionary = host._action_data(skill_id, action_id)
-	if action.is_empty():
-		return 0.0
+	if action.is_empty(): return 0.0
 	var speed_mult := maxf(0.01, maxf(1.0, action_progress_speed_mult_current))
 	return _action_cycle_seconds(skill_id, action) / speed_mult
 func _action_opportunity_resize_window(window: Vector2, next_width: float) -> Vector2:
@@ -830,27 +806,23 @@ func _action_opportunity_diamond_window() -> Vector2:
 func _action_opportunity_sway_offset(sway: float, move: float, pause: float) -> float:
 	var total := pause * 2.0 + move * 2.0
 	var phase := fposmod(float(Time.get_ticks_msec()) / 1000.0, total)
-	if phase < pause:
-		return -sway
+	if phase < pause: return -sway
 	phase -= pause
 	if phase < move:
 		return lerpf(-sway, sway, smoothstep(0.0, 1.0, phase / move))
 	phase -= move
-	if phase < pause:
-		return sway
+	if phase < pause: return sway
 	phase -= pause
 	return lerpf(sway, -sway, smoothstep(0.0, 1.0, phase / move))
 
 
 func _action_opportunity_active(skill_id: String, action_id: String, progress := -1.0) -> bool:
-	if action_opportunity_missed:
-		return false
+	if action_opportunity_missed: return false
 	if action_opportunity_consumed and not _action_opportunity_uses_triple_click(skill_id, action_id):
 		return false
 	var checked_progress: float = host.action_progress if progress < 0.0 else progress
 	for window in _action_opportunity_pattern_windows(skill_id, action_id):
-		if checked_progress >= window.x and checked_progress <= window.y:
-			return true
+		if checked_progress >= window.x and checked_progress <= window.y: return true
 	return false
 
 
@@ -892,8 +864,7 @@ func _action_opportunity_uses_step_window(skill_id: String, action_id: String) -
 	)
 
 func _action_opportunity_persistent_window_reached_wait_point(skill_id: String, action_id: String) -> bool:
-	if not _action_opportunity_uses_persistent_window(skill_id, action_id):
-		return false
+	if not _action_opportunity_uses_persistent_window(skill_id, action_id): return false
 	return action_opportunity_cycle_elapsed >= ACTION_OPPORTUNITY_SAPPHIRE_SLIDE_SECONDS
 
 func _try_action_opportunity_click(skill_id: String, action_id: String, _press_position: Vector2) -> bool:
@@ -901,8 +872,7 @@ func _try_action_opportunity_click(skill_id: String, action_id: String, _press_p
 		return false
 	if action_opportunity_consumed and not _action_opportunity_uses_triple_click(skill_id, action_id):
 		return _action_opportunity_progress_hit_test(skill_id, action_id)
-	if not _action_opportunity_progress_hit_test(skill_id, action_id):
-		return false
+	if not _action_opportunity_progress_hit_test(skill_id, action_id): return false
 	var feedback_windows := _action_opportunity_pattern_windows(skill_id, action_id)
 	var opportunity_key: String = host._action_key(skill_id, action_id)
 	var now := Time.get_ticks_msec()
@@ -959,12 +929,10 @@ func _miss_action_opportunity_click(skill_id: String, action_id: String, _press_
 	if host.running_skill_id != skill_id or host.running_action_id != action_id or action_opportunity_consumed or action_opportunity_missed:
 		return false
 	var feedback_windows := _action_opportunity_pattern_windows(skill_id, action_id)
-	if feedback_windows.is_empty():
-		return false
+	if feedback_windows.is_empty(): return false
 	if not host._reward_feedback_surface()._action_opportunity_window_is_visible(skill_id, action_id):
 		return false
-	if _action_opportunity_progress_hit_test(skill_id, action_id):
-		return false
+	if _action_opportunity_progress_hit_test(skill_id, action_id): return false
 	action_opportunity_persistent_windows.clear()
 	action_opportunity_persistent_key = ""
 	_bump_action_opportunity_miss_expansion()
@@ -979,11 +947,9 @@ func _miss_action_opportunity_click(skill_id: String, action_id: String, _press_
 func _action_opportunity_progress_hit_test(skill_id: String, action_id: String) -> bool:
 	var checked_progress: float = clampf(host.action_progress, 0.0, 1.0)
 	for window in _action_opportunity_pattern_windows(skill_id, action_id):
-		if checked_progress >= window.x and checked_progress <= window.y:
-			return true
+		if checked_progress >= window.x and checked_progress <= window.y: return true
 	var rail: Variant = host._reward_feedback_surface()._visible_action_opportunity_rail(skill_id, action_id)
-	if rail == null or not is_instance_valid(rail):
-		return false
+	if not is_instance_valid(rail): return false
 	return rail.has_opportunity_progress(host.action_progress)
 
 
@@ -1075,10 +1041,8 @@ func invalidate_stat_cache() -> void:
 
 func _effective_stamina(skill_id: String, action: Dictionary) -> float:
 	if bool(action.get("presentation", {}).get("building", false)): return 0.0
-	if host._convergence_runtime()._is_convergence_action(action):
-		return 0.0
-	if _is_fishing_event_action(skill_id, action):
-		return 0.0
+	if host._convergence_runtime()._is_convergence_action(action): return 0.0
+	if _is_fishing_event_action(skill_id, action): return 0.0
 	if host._fishing_rework_active_for_skill(skill_id) and not host._is_event_action(action):
 		return 0.0
 	var cache_key := _action_stat_value_cache_key("stamina", skill_id, action)
@@ -1086,7 +1050,7 @@ func _effective_stamina(skill_id: String, action: Dictionary) -> float:
 		return float(action_stat_value_cache[cache_key])
 	var base_stamina := int(action.get("stamina", 1))
 	if base_stamina <= 0:
-		action_stat_value_cache[cache_key] = float(base_stamina)
+		_store_action_stat_value_cache(cache_key, float(base_stamina))
 		return float(base_stamina)
 	var medal_reduction: float = AchievementState.activity_medal_stamina_cost_reduction(host, skill_id, action)
 	var tier_reduction: float = AchievementState.activity_tier_stamina_cost_reduction(host, skill_id, action)
@@ -1094,13 +1058,12 @@ func _effective_stamina(skill_id: String, action: Dictionary) -> float:
 	var value := maxf(0.01, float(base_stamina) * (1.0 - clampf(medal_reduction + tier_reduction + mission_reduction, 0.0, 0.92)))
 	if AchievementState.action_tier(host, action) >= 2:
 		value = maxf(value, maxf(0.7, float(base_stamina) * 0.12))
-	action_stat_value_cache[cache_key] = value
+	_store_action_stat_value_cache(cache_key, value)
 	return value
 
 
 func _active_action_stamina_cost() -> float:
-	if host.running_skill_id.is_empty() or host.running_action_id.is_empty():
-		return 0.0
+	if host.running_skill_id.is_empty() or host.running_action_id.is_empty(): return 0.0
 	var action: Dictionary = host._action_data(host.running_skill_id, host.running_action_id)
 	return 0.0 if action.is_empty() else _effective_stamina(host.running_skill_id, action)
 
@@ -1131,16 +1094,20 @@ func _fishing_tool_applies(skill_id: String, action: Dictionary) -> bool:
 	return _fishing_attempt_applies(skill_id, action) and not host.fishing_runtime.action_should_render_standalone(host, skill_id, action)
 
 
-func _fishing_net_soak_active(skill_id: String, action: Dictionary) -> bool:
-	return _fishing_tool_applies(skill_id, action) and host.fishing_runtime.equipped_tool_id == "net"
+func _effective_fishing_tool_id(tool_override := "") -> String:
+	return host.fishing_runtime.equipped_tool_id if tool_override.is_empty() else tool_override
 
 
-func _fishing_boat_soak_active(skill_id: String, action: Dictionary) -> bool:
-	return _fishing_tool_applies(skill_id, action) and host.fishing_runtime.equipped_tool_id == "boat"
+func _fishing_net_soak_active(skill_id: String, action: Dictionary, tool_override := "") -> bool:
+	return _fishing_tool_applies(skill_id, action) and _effective_fishing_tool_id(tool_override) == "net"
 
 
-func _fishing_batch_soak_active(skill_id: String, action: Dictionary) -> bool:
-	return _fishing_net_soak_active(skill_id, action) or _fishing_boat_soak_active(skill_id, action)
+func _fishing_boat_soak_active(skill_id: String, action: Dictionary, tool_override := "") -> bool:
+	return _fishing_tool_applies(skill_id, action) and _effective_fishing_tool_id(tool_override) == "boat"
+
+
+func _fishing_batch_soak_active(skill_id: String, action: Dictionary, tool_override := "") -> bool:
+	return _fishing_net_soak_active(skill_id, action, tool_override) or _fishing_boat_soak_active(skill_id, action, tool_override)
 
 
 func _fishing_net_tick_seconds(action: Dictionary) -> float:
@@ -1152,38 +1119,41 @@ func _fishing_boat_tick_seconds(action: Dictionary) -> float:
 	return clampf(maxf(1.0, float(action.get("seconds", 1.0))), 1.0, 6.0)
 
 
-func _action_cycle_seconds(skill_id: String, action: Dictionary) -> float:
+func _store_action_stat_value_cache(cache_key: String, value: Variant) -> void:
+	if action_stat_value_cache.size() >= ACTION_STAT_VALUE_CACHE_MAX_ENTRIES and not action_stat_value_cache.has(cache_key):
+		action_stat_value_cache.clear()
+	action_stat_value_cache[cache_key] = value
+
+
+func _action_cycle_seconds(skill_id: String, action: Dictionary, tool_override := "") -> float:
 	if host._convergence_runtime()._is_convergence_action(action):
 		return host._convergence_runtime()._convergence_total_cycle_seconds(action)
-	var cache_key := _action_stat_value_cache_key("seconds", skill_id, action)
+	var cache_key := _action_stat_value_cache_key("seconds", skill_id, action, tool_override)
 	if action_stat_value_cache.has(cache_key):
 		return float(action_stat_value_cache[cache_key])
 	var value := 0.0
 	if FishingState.is_xp_training(action):
 		value = _effective_seconds(skill_id, action)
-	elif _fishing_net_soak_active(skill_id, action):
+	elif _fishing_net_soak_active(skill_id, action, tool_override):
 		value = _apply_mission_time_reduction(skill_id, action, _apply_medal_time_reduction_to_seconds(skill_id, action, _fishing_net_tick_seconds(action)))
-	elif _fishing_boat_soak_active(skill_id, action):
+	elif _fishing_boat_soak_active(skill_id, action, tool_override):
 		value = _apply_mission_time_reduction(skill_id, action, _apply_medal_time_reduction_to_seconds(skill_id, action, _fishing_boat_tick_seconds(action)))
 	elif _fishing_tool_applies(skill_id, action):
-		value = _apply_mission_time_reduction(skill_id, action, _apply_medal_time_reduction_to_seconds(skill_id, action, maxf(0.1, float(action.get("seconds", 1.0))) * host.fishing_runtime.tool_time_multiplier()))
+		value = _apply_mission_time_reduction(skill_id, action, _apply_medal_time_reduction_to_seconds(skill_id, action, maxf(0.1, float(action.get("seconds", 1.0))) * host.fishing_runtime.tool_time_multiplier(tool_override)))
 	else:
 		value = _effective_seconds(skill_id, action)
-	action_stat_value_cache[cache_key] = value
+	_store_action_stat_value_cache(cache_key, value)
 	return value
 
 
 func _apply_mission_time_reduction(skill_id: String, action: Dictionary, seconds: float) -> float:
-	if not host._hub_runtime().mission_bonus_applies(skill_id, action):
-		return seconds
+	if not host._hub_runtime().mission_bonus_applies(skill_id, action): return seconds
 	return maxf(0.1, maxf(0.1, seconds) * (1.0 - host._hub_runtime().mission_time_reduction()))
 
 
 func _action_progress_speed_multiplier(skill_id: String, action: Dictionary, has_stamina_for_action: bool) -> float:
-	if host._convergence_runtime()._is_convergence_action(action):
-		return 1.0
-	if _fishing_batch_soak_active(skill_id, action):
-		return 1.0
+	if host._convergence_runtime()._is_convergence_action(action): return 1.0
+	if _fishing_batch_soak_active(skill_id, action): return 1.0
 	return 1.0 if has_stamina_for_action else host.LOW_STAMINA_ACTION_SPEED_MULT
 
 
@@ -1199,15 +1169,14 @@ func _smoothed_action_progress_speed_multiplier(action_key: String, target: floa
 		action_progress_speed_mult_current = clamped_target
 	return action_progress_speed_mult_current
 
-func _action_stat_value_cache_key(kind: String, skill_id: String, action: Dictionary) -> String:
-	# Everything outside the action that a cached stat depends on. When any of it
-	# changes (a mission ticks on every completion) the old entries can never be
-	# read again, so drop them instead of keeping one dead entry per stat forever.
+func _action_stat_value_cache_key(kind: String, skill_id: String, action: Dictionary, tool_override := "") -> String:
+	# Everything outside the action that a cached stat depends on. Keep the
+	# fishing tool in the fishing entry key instead of the global context so
+	# area-card tool previews never flush cached stats for other skills or tools.
 	var hub = host._hub_runtime()
 	var fishing = host.fishing_runtime
 	var context: int = stat_cache_version
 	context = context * 31 + host._ad_bonus_runtime().bonus_percent()
-	context = context * 31 + hash(fishing.equipped_tool_id)
 	context = context * 31 + (1 if host.plank_boost_enabled else 0)
 	context = context * 31 + (1 if host.material_runtime.amount("softwood") >= 1.0 else 0)
 	context = context * 31 + hash(hub.hub_modules)
@@ -1216,29 +1185,31 @@ func _action_stat_value_cache_key(kind: String, skill_id: String, action: Dictio
 	if context != action_stat_value_cache_context:
 		action_stat_value_cache_context = context
 		action_stat_value_cache.clear()
+		action_stat_value_cache_flushes += 1
 	var active_event = action.get("active_event", {})
 	var event_spawn_level := 0
 	if typeof(active_event) == TYPE_DICTIONARY:
 		event_spawn_level = int((active_event as Dictionary).get("spawn_level", 0))
-	return "%s|%s|%s|%s|%s" % [kind, skill_id, str(action.get("id", "")), event_spawn_level, context]
+	var tool_key := _effective_fishing_tool_id(tool_override) if skill_id == "fishing" else ""
+	return "%s|%s|%s|%s|%s|%s" % [kind, skill_id, str(action.get("id", "")), tool_key, event_spawn_level, context]
 
-func _success_chance(skill_id: String, action: Dictionary) -> float:
+func _success_chance(skill_id: String, action: Dictionary, tool_override := "") -> float:
 	if bool(action.get("presentation", {}).get("building", false)): return 100.0
-	if _fishing_tool_applies(skill_id, action) and FishingState.tool_catches_nothing_for_action(host.fishing_runtime.equipped_tool_id, str(action.get("id", ""))):
+	var active_tool_id := _effective_fishing_tool_id(tool_override)
+	if _fishing_tool_applies(skill_id, action) and FishingState.tool_catches_nothing_for_action(active_tool_id, str(action.get("id", ""))):
 		return 0.0
-	if host._convergence_runtime()._is_convergence_action(action):
-		return 100.0
-	var cache_key := _action_stat_value_cache_key("success", skill_id, action)
+	if host._convergence_runtime()._is_convergence_action(action): return 100.0
+	var cache_key := _action_stat_value_cache_key("success", skill_id, action, tool_override)
 	if action_stat_value_cache.has(cache_key):
 		return float(action_stat_value_cache[cache_key])
-	var value := clampf(_raw_success_chance(skill_id, action), 5.0, 100.0)
-	action_stat_value_cache[cache_key] = value
+	var value := clampf(_raw_success_chance(skill_id, action, tool_override), 5.0, 100.0)
+	_store_action_stat_value_cache(cache_key, value)
 	return value
 
 # Base chances and earned bonuses remain additive, up to guaranteed success.
-func _raw_success_chance(skill_id: String, action: Dictionary) -> float:
+func _raw_success_chance(skill_id: String, action: Dictionary, tool_override := "") -> float:
 	if _fishing_tool_applies(skill_id, action):
-		return host.fishing_runtime.attempt_success_chance(host, str(action.get("id", ""))) + AchievementState.activity_medal_rate_bonus(host, skill_id, action)
+		return host.fishing_runtime.attempt_success_chance(host, str(action.get("id", "")), tool_override) + AchievementState.activity_medal_rate_bonus(host, skill_id, action)
 	var base_success := float(action.get("success", 90.0))
 	var medal_success := AchievementState.global_reward_bonus(host, "success_bonus", skill_id) + AchievementState.activity_medal_rate_bonus(host, skill_id, action)
 	var nominal := base_success + medal_success
@@ -1281,8 +1252,7 @@ func _reset_action_opportunity_state(clear_boost := true) -> void:
 		action_progress_speed_mult_current = 1.0
 
 func _process_canceled_action_progress(delta: float) -> void:
-	if host.canceled_action_progress_by_key.is_empty():
-		return
+	if host.canceled_action_progress_by_key.is_empty(): return
 	var active_key = host._action_key(host.running_skill_id, host.running_action_id) if not host.running_skill_id.is_empty() and not host.running_action_id.is_empty() else ""
 	var keys_to_clear = []
 	for raw_action_key in host.canceled_action_progress_by_key.keys():
@@ -1301,8 +1271,7 @@ func _process_canceled_action_progress(delta: float) -> void:
 
 
 func _remember_canceled_action_progress(skill_id: String, action_id: String, progress: float) -> void:
-	if skill_id.is_empty() or action_id.is_empty():
-		return
+	if skill_id.is_empty() or action_id.is_empty(): return
 	var clamped_progress := clampf(progress, 0.0, 0.999)
 	var action_key: String = host._action_key(skill_id, action_id)
 	if clamped_progress <= 0.001:
@@ -1312,8 +1281,7 @@ func _remember_canceled_action_progress(skill_id: String, action_id: String, pro
 
 
 func _canceled_action_progress(skill_id: String, action_id: String) -> float:
-	if skill_id.is_empty() or action_id.is_empty():
-		return 0.0
+	if skill_id.is_empty() or action_id.is_empty(): return 0.0
 	return clampf(float(host.canceled_action_progress_by_key.get(host._action_key(skill_id, action_id), 0.0)), 0.0, 0.999)
 
 
@@ -1327,15 +1295,12 @@ func _consume_canceled_action_progress(skill_id: String, action_id: String) -> f
 func _auto_eat_fish_for_action(skill_id: String, stamina_cost: float, source: RegenCircle = null, show_fail := false) -> bool:
 	_clear_auto_eat_fish_after_spend_delay(skill_id)
 	host._halloween_runtime().auto_eat(skill_id, stamina_cost)
-	if stamina_cost <= 0.0:
-		return true
+	if stamina_cost <= 0.0: return true
 	if not host.fishing_runtime.auto_eat_fish_enabled_for_skill(host, skill_id) or skill_id.is_empty() or host._fishing_rework_active_for_skill(skill_id):
 		return SkillState.host_stamina_value(skill_id, host) + 0.0001 >= stamina_cost
-	if SkillState.host_stamina_value(skill_id, host) + 0.0001 >= stamina_cost:
-		return true
+	if SkillState.host_stamina_value(skill_id, host) + 0.0001 >= stamina_cost: return true
 	var maximum := float(SkillState.max_stamina(host, skill_id))
-	if maximum <= 0.0 or stamina_cost > maximum + 0.0001:
-		return false
+	if maximum <= 0.0 or stamina_cost > maximum + 0.0001: return false
 	var current_stamina: float = SkillState.host_stamina_value(skill_id, host)
 	var stamina_room := maxi(0, int(ceil(maximum - current_stamina - 0.0001)))
 	var needed_fish := maxi(0, int(ceil(stamina_cost - current_stamina - 0.0001)))
@@ -1359,8 +1324,7 @@ func _auto_eat_fish_for_action(skill_id: String, stamina_cost: float, source: Re
 func _schedule_auto_eat_fish_after_spend_delay(skill_id: String, stamina_cost: float) -> void:
 	if skill_id.is_empty() or stamina_cost <= 0.0 or host._fishing_rework_active_for_skill(skill_id):
 		return
-	if not host.fishing_runtime.auto_eat_fish_enabled_for_skill(host, skill_id):
-		return
+	if not host.fishing_runtime.auto_eat_fish_enabled_for_skill(host, skill_id): return
 	if SkillState.host_stamina_value(skill_id, host) + 0.0001 >= stamina_cost:
 		_clear_auto_eat_fish_after_spend_delay(skill_id)
 		return
@@ -1371,8 +1335,7 @@ func _schedule_auto_eat_fish_after_spend_delay(skill_id: String, stamina_cost: f
 
 
 func _clear_auto_eat_fish_after_spend_delay(skill_id: String) -> void:
-	if skill_id.is_empty():
-		return
+	if skill_id.is_empty(): return
 	auto_eat_fish_after_spend_due_msec_by_skill.erase(skill_id)
 
 
@@ -1381,8 +1344,7 @@ func _auto_eat_fish_after_spend_delay_active(skill_id: String) -> bool:
 
 
 func _auto_eat_fish_after_spend_delay_due(skill_id: String) -> bool:
-	if not _auto_eat_fish_after_spend_delay_active(skill_id):
-		return false
+	if not _auto_eat_fish_after_spend_delay_active(skill_id): return false
 	return Time.get_ticks_msec() >= int(auto_eat_fish_after_spend_due_msec_by_skill.get(skill_id, 0))
 
 
@@ -1392,8 +1354,7 @@ func _auto_eat_fish_can_cover_action(skill_id: String, stamina_cost: float) -> b
 	if stamina_cost <= 0.0 or SkillState.host_stamina_value(skill_id, host) + 0.0001 >= stamina_cost:
 		return true
 	var maximum := float(SkillState.max_stamina(host, skill_id))
-	if maximum <= 0.0 or stamina_cost > maximum + 0.0001:
-		return false
+	if maximum <= 0.0 or stamina_cost > maximum + 0.0001: return false
 	var current_stamina: float = SkillState.host_stamina_value(skill_id, host)
 	var stamina_room := maxi(0, int(ceil(maximum - current_stamina - 0.0001)))
 	var needed_fish := maxi(0, int(ceil(stamina_cost - current_stamina - 0.0001)))
@@ -1405,18 +1366,17 @@ func _low_stamina_training_text(action: Dictionary) -> String:
 	return "%s is training tired at 20%% speed." % str(action.get("name", "Activity"))
 
 
-func _stop_running_action(skill_id: String, action_id: String) -> bool:
-	if host.running_skill_id != skill_id or host.running_action_id != action_id:
-		return false
+func _stop_running_action(skill_id: String, action_id: String, completed := false) -> bool:
+	if host.running_skill_id != skill_id or host.running_action_id != action_id: return false
+	# The launch absence can itself end the activity, leaving nothing to stop.
+	if host._save_runtime().settle_launch_absence() and (host.running_skill_id != skill_id or host.running_action_id != action_id): return false
 	var action: Dictionary = host._action_data(skill_id, action_id)
-	if action.is_empty():
-		return false
+	if action.is_empty(): return false
 	var stop_action_key: String = host._action_key(skill_id, action_id)
-	_remember_canceled_action_progress(skill_id, action_id, host.action_progress)
+	if not completed:
+		_remember_canceled_action_progress(skill_id, action_id, host.action_progress)
 	_clear_auto_eat_fish_after_spend_delay(skill_id)
-	host.running_skill_id = ""
-	host.running_action_id = ""
-	host.action_progress = 0.0
+	clear_running_action()
 	host.tired_activity_zero_float_action_key = ""
 	host.fishing_runtime.net_set_in_water = false
 	host.fishing_runtime.boat_set_in_water = false
@@ -1424,9 +1384,10 @@ func _stop_running_action(skill_id: String, action_id: String) -> bool:
 	host.fishing_runtime.rod_haul_visual_seconds = 0.0
 	_reset_action_opportunity_state()
 	host._audio_director()._nudge_music_flow_down(0.4)
-	host._reward_feedback_surface()._set_result("%s stopped." % action["name"])
-	host._audio_director()._play_click_sfx()
-	host._skill_swipe_activity_surface()._pop_activity_button(stop_action_key)
+	if not completed:
+		host._reward_feedback_surface()._set_result("%s stopped." % action["name"])
+		host._audio_director()._play_click_sfx()
+		host.activity_card_feedback._pop_activity_button(stop_action_key)
 	host._material_collection_surface()._sync_visible_mat_collection_for_action(skill_id, action_id, false)
 	host._update_ui(0.0, false)
 	host._mark_save_dirty("activity stopped")
@@ -1436,8 +1397,7 @@ func _action_mat_reward_defs(action: Dictionary) -> Array:
 	var normalized = []
 	if typeof(rewards) == TYPE_ARRAY:
 		for raw_reward in rewards as Array:
-			if typeof(raw_reward) != TYPE_DICTIONARY:
-				continue
+			if typeof(raw_reward) != TYPE_DICTIONARY: continue
 			var reward = raw_reward as Dictionary
 			var mat_id = host.material_runtime.normalize_id(str(reward.get("id", reward.get("mat", ""))))
 			if host.material_runtime.has_definition(mat_id):
@@ -1447,8 +1407,7 @@ func _action_mat_reward_defs(action: Dictionary) -> Array:
 	elif typeof(rewards) == TYPE_DICTIONARY:
 		for raw_mat_id in (rewards as Dictionary).keys():
 			var mat_id = host.material_runtime.normalize_id(str(raw_mat_id))
-			if not host.material_runtime.has_definition(mat_id):
-				continue
+			if not host.material_runtime.has_definition(mat_id): continue
 			var amount_value = float((rewards as Dictionary).get(raw_mat_id, 0.0))
 			normalized.append({"id": mat_id, "min": amount_value, "max": amount_value})
 	return normalized
@@ -1477,11 +1436,17 @@ func _award_action_mat_rewards(action: Dictionary, multiplier := 1.0, skill_id :
 	preload("res://scripts/progression/wisdom_state.gd").award(host, action)
 	var awarded = []
 	var owner_skill: String=skill_id if not skill_id.is_empty() else host.running_skill_id
+	if owner_skill == "thieving" and action.get("id", "") == host.thieving_state.street.ACTION:
+		return host.thieving_state.advance_street(feedback, multiplier > 1.0)
 	var reward_key: String=host._action_key(owner_skill,str(action.get("id",""))) if feedback and not owner_skill.is_empty() else ""
 	for raw_roll in _roll_action_mat_rewards(action):
 		var roll = raw_roll as Dictionary
 		var mat_id = str(roll.get("id", ""))
 		var amount = host.material_runtime.buffed_log_collection_amount_for_host(mat_id, float(roll.get("amount", 0.0)) * maxf(0.0, multiplier), host)
+		if mat_id == "berries" and action.get("production", {}).get("orchard", false):
+			var yield_items: Dictionary = host._production_runtime().orchard.harvest(int(amount), false, feedback)
+			for id in yield_items: awarded.append({"id":id, "amount":yield_items[id]})
+			continue
 		if mat_id == "honey":
 			var bottles_before: float = host.material_runtime.amount("bottled-honey")
 			amount = host._production_runtime().divert_honey(amount,reward_key,2 if multiplier>1 else 1)
@@ -1494,19 +1459,20 @@ func _award_action_mat_rewards(action: Dictionary, multiplier := 1.0, skill_id :
 func _mat_reward_result_text(awarded_mats: Array) -> String:
 	var parts = []
 	for raw_reward in awarded_mats:
-		if typeof(raw_reward) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_reward) != TYPE_DICTIONARY: continue
 		var reward = raw_reward as Dictionary
 		var mat_id = str(reward.get("id", ""))
 		var amount = maxf(0.0, float(reward.get("amount", 0.0)))
-		if amount <= 0.0001:
-			continue
+		if amount <= 0.0001: continue
 		parts.append("+%s %s" % [host.material_runtime.amount_text_for_host(mat_id, amount, host), host.material_runtime.display_name(mat_id)])
-	if parts.is_empty():
-		return ""
+	if parts.is_empty(): return ""
 	return ", ".join(parts)
-func _process_action(delta: float) -> void:
-	host._production_runtime().advance_queue(delta)
+# The main loop pays production time itself, because delta here can include
+# repaid seconds that the Waterwheel and orchard have already received.
+func _process_action(delta: float, advance_production := true) -> void:
+	if advance_production:
+		host._save_runtime().settle_launch_absence()
+		host._production_runtime().advance_queue(delta)
 	host._rockslide_runtime().advance(delta)
 	host._grove_runtime().advance(delta)
 	host._slingshot_range_runtime().advance(delta)
@@ -1524,9 +1490,7 @@ func _process_action(delta: float) -> void:
 	var action = host._action_data(host.running_skill_id, host.running_action_id)
 	if action.is_empty():
 		_clear_auto_eat_fish_after_spend_delay(host.running_skill_id)
-		host.running_skill_id = ""
-		host.running_action_id = ""
-		host.action_progress = 0.0
+		clear_running_action()
 		host.tired_activity_zero_float_action_key = ""
 		host.fishing_runtime.net_set_in_water = false
 		host.fishing_runtime.boat_set_in_water = false
@@ -1536,11 +1500,11 @@ func _process_action(delta: float) -> void:
 		return
 	if host._rockslide_runtime().applies(host.running_skill_id,host.running_action_id) or host._grove_runtime().applies(host.running_skill_id,host.running_action_id) or host._slingshot_range_runtime().applies(host.running_skill_id,host.running_action_id):
 		return
-	if action.has("seasonal_event") and not host._halloween_runtime().active():
-		_stop_running_action(host.running_skill_id, host.running_action_id)
+	if action.has("seasonal_event") and not host.activity_data_catalog.season_active(host, action):
+		_stop_running_action(host.running_skill_id, host.running_action_id, true)
 		return
 	if not host._production_runtime().cycle_ready(action):
-		if host._production_runtime().finished(action): _stop_running_action(host.running_skill_id, host.running_action_id)
+		if host._production_runtime().finished(action): _stop_running_action(host.running_skill_id, host.running_action_id, true)
 		return
 	if _fishing_tool_applies(host.running_skill_id, action) and FishingState.tool_catches_nothing_for_action(host.fishing_runtime.equipped_tool_id, host.running_action_id):
 		_stop_running_action(host.running_skill_id, host.running_action_id)
@@ -1571,9 +1535,7 @@ func _process_action(delta: float) -> void:
 	if host._is_event_action(action) and not has_stamina_for_action:
 		host._reward_feedback_surface()._set_result(host._temporary_event_runtime()._event_needs_stamina_text(host.running_skill_id, action))
 		host._reward_feedback_surface()._float_event_need_stamina_feedback(active_key, cost)
-		host.running_skill_id = ""
-		host.running_action_id = ""
-		host.action_progress = 0.0
+		clear_running_action()
 		host.tired_activity_zero_float_action_key = ""
 		_reset_action_opportunity_state()
 		host._update_ui(0.0, false)
@@ -1591,9 +1553,9 @@ func _process_action(delta: float) -> void:
 			host._reward_feedback_surface()._float_tired_activity_feedback(active_key)
 	else:
 		host.tired_activity_zero_float_action_key = ""
+	host._production_runtime().lens.advance(host.running_skill_id, action, delta)
 	host.action_progress += delta / _action_cycle_seconds(host.running_skill_id, action) * speed_mult
-	if host.action_progress < 1.0:
-		return
+	if host.action_progress < 1.0: return
 	var bonus_snapshot_before = host._reward_feedback_surface()._capture_visible_bonus_snapshot_if_needed(host.running_skill_id, host.running_action_id, action)
 	host.action_progress = 0.0
 	if _complete_action_opportunity_cycle_without_click():
@@ -1704,7 +1666,6 @@ func _process_action(delta: float) -> void:
 			host._achievement_toast_surface().show_unlocked(achievement)
 		host._audio_director()._play_activity_success_sound(streak_step, new_mastery_level > old_mastery_level, streak_bonus, xp_crit, mega_crit, consecutive_activity_crit_count)
 		host._audio_director()._record_music_flow_action(true, streak_step, streak_bonus, new_mastery_level > old_mastery_level, any_reward_skill_level_up or new_skill_level > old_skill_level, cost)
-		host._onboarding_runtime()._tutorial_on_action_succeeded(completed_skill_id, completed_action_id)
 	else:
 		reset_consecutive_activity_crits()
 		reset_activity_completion_streak()
@@ -1732,9 +1693,7 @@ func _process_action(delta: float) -> void:
 			var jail_seconds = host._thieving_surface()._thieving_action_jail_seconds(action)
 			if jail_seconds > 0:
 				host.last_result += " Jailed for %s." % GameFormatting.countdown(jail_seconds)
-				host.running_skill_id = ""
-				host.running_action_id = ""
-				host.action_progress = 0.0
+				clear_running_action()
 				_reset_action_opportunity_state()
 				host._thieving_surface()._jail_thieving_action(failed_thieving_action_id, true, jail_seconds)
 			else:
@@ -1780,8 +1739,7 @@ func _process_temporary_event_action(delta: float) -> void:
 		return
 	var speed_mult = _action_progress_speed_multiplier(temporary_events.event_running_skill_id, action, has_stamina_for_action)
 	temporary_events.event_action_progress += delta / _action_cycle_seconds(temporary_events.event_running_skill_id, action) * speed_mult
-	if temporary_events.event_action_progress < 1.0:
-		return
+	if temporary_events.event_action_progress < 1.0: return
 	var completed_skill_id = temporary_events.event_running_skill_id
 	var completed_action_id = temporary_events.event_running_action_id
 	var bonus_snapshot_before = host._reward_feedback_surface()._capture_visible_bonus_snapshot_if_needed(completed_skill_id, completed_action_id, action)
@@ -1797,17 +1755,18 @@ func _start_action(skill_id: String, action_id: String, select_page = true, resp
 		if host._skill_swipe_activity_surface()._skill_swipe_suppresses_button_action():
 			return false
 		var active_scroll = host._skill_detail_surface()._active_action_scroll_container()
-		if active_scroll != null and active_scroll.is_child_click_suppressed():
-			return false
+		if active_scroll != null and active_scroll.is_child_click_suppressed(): return false
+	# Before materials are reserved or another activity takes over.
+	host._save_runtime().settle_launch_absence()
 	var action = host._action_data(skill_id, action_id)
-	if action.is_empty():
-		return false
+	if action.is_empty() or not host.activity_data_catalog.season_active(host, action): return false
 	if BuildableModules.is_buildable(action) and not BuildableModules.is_built(host.built_modules, skill_id, action, Callable(host, "_action_key")):
-		_attempt_buildable_action(skill_id, action)
+		if not from_activity_queue: _attempt_buildable_action(skill_id, action)
 		return false
-	if not host._activity_unlock_runtime()._is_action_unlocked(skill_id, action):
-		return false
+	if action_id == host.christmas.ACTION_ID and not host.christmas.can_train(): return false
+	if not host._activity_unlock_runtime()._is_action_unlocked(skill_id, action): return false
 	if not host._production_runtime().cycle_ready(action):
+		if host._production_runtime().finished(action): return false
 		host._reward_feedback_surface()._set_result("Materials required")
 		return false
 	if _fishing_tool_applies(skill_id, action):
@@ -1841,7 +1800,7 @@ func _start_action(skill_id: String, action_id: String, select_page = true, resp
 		return false
 	if host.running_skill_id == skill_id and host.running_action_id == action_id:
 		host._reward_feedback_surface()._set_result("Tap %s to stop." % action["name"])
-		host._skill_swipe_activity_surface()._pop_activity_button(host._action_key(skill_id, action_id))
+		host.activity_card_feedback._pop_activity_button(host._action_key(skill_id, action_id))
 		return false
 	if not host.running_skill_id.is_empty() and not host.running_action_id.is_empty():
 		_remember_canceled_action_progress(host.running_skill_id, host.running_action_id, host.action_progress)
@@ -1862,8 +1821,11 @@ func _start_action(skill_id: String, action_id: String, select_page = true, resp
 		return false
 	if select_page:
 		host.selected_skill_id = skill_id
+	host._project_runtime().pause_barrier()
 	host.running_skill_id = skill_id
 	host.running_action_id = action_id
+	# The replaced arena may be on a page that no longer refreshes its cards.
+	host._fighting_runtime().sync_parked_combat_stage()
 	preload("res://scripts/analytics/analytics_events.gd").action(host, action_id)
 	host.action_progress = _consume_canceled_action_progress(skill_id, action_id)
 	action_opportunity_cycle_elapsed = 0.0
@@ -1877,7 +1839,7 @@ func _start_action(skill_id: String, action_id: String, select_page = true, resp
 	host.fishing_runtime.rod_haul_visual_seconds = 0.0
 	if host._audio_director().music_cycle_active:
 		host._audio_director()._record_music_flow_start()
-	host._skill_swipe_activity_surface()._pop_activity_button(action_key)
+	host.activity_card_feedback._pop_activity_button(action_key)
 	host._material_collection_surface()._sync_visible_mat_collection_for_action(skill_id, action_id, true)
 	if _fishing_tool_applies(skill_id, action):
 		var tool_warning = host.fishing_runtime.tool_warning_text(action_id)
@@ -1895,28 +1857,19 @@ func _start_action(skill_id: String, action_id: String, select_page = true, resp
 	else:
 		host._reward_feedback_surface()._set_result("%s started." % action["name"])
 	host._onboarding_runtime()._record_activity_start_for_tips()
-	host._onboarding_runtime()._tutorial_on_action_started()
 	return true
 
 
 func _attempt_buildable_action(skill_id: String, action: Dictionary) -> bool:
-	if not BuildableModules.is_buildable(action):
-		return false
+	if not BuildableModules.is_buildable(action): return false
 	var module_key := BuildableModules.key(skill_id, action, Callable(host, "_action_key"))
-	if module_key.is_empty():
-		return false
+	if module_key.is_empty(): return false
 	if BuildableModules.is_built(host.built_modules, skill_id, action, Callable(host, "_action_key")):
 		return true
-	var need_text := "Need %s to %s %s." % [
-		BuildableModules.cost_text(action, Callable(host.material_runtime, "amount_text_for_host").bind(host), Callable(host.material_runtime, "display_name")),
-		BuildableModules.label(action).to_lower(),
-		str(action.get("name", "module"))
-	]
-	if not BuildableModules.can_pay(action, Callable(host.material_runtime, "amount")):
-		host._reward_feedback_surface()._set_result(need_text)
-		return false
 	if not BuildableModules.spend(action, Callable(host.material_runtime, "amount"), Callable(host.material_runtime, "spend_amount")):
-		host._reward_feedback_surface()._set_result(need_text)
+		var missing := BuildableModules.cost_text(action, Callable(host.material_runtime, "amount_text_for_host").bind(host), Callable(host.material_runtime, "display_name"), Callable(host.material_runtime, "amount"))
+		host._reward_feedback_surface()._set_result("Need %s to %s %s." % [missing, BuildableModules.label(action).to_lower(), action.get("name", "module")])
+		host._skill_detail_surface().show_build_shortage(module_key, missing)
 		return false
 	var reward_xp := BuildableModules.xp_reward(action)
 	if reward_xp > 0 and host.skills.has("build"):
@@ -1940,6 +1893,15 @@ func _start_action_from_card_tap(skill_id: String, action_id: String, visual_car
 	if host._material_collection_surface().berry_mode_card_tap_handled(skill_id, action_id):
 		return false
 	var key = host._action_key(skill_id, action_id)
+	if skill_id == "build" and not host.queue_selection_mode:
+		var tapped: Dictionary = host.action_cards.get(visual_card_key if not visual_card_key.is_empty() else key, {})
+		var converter = tapped.get("production_stage")
+		if is_instance_valid(converter) and converter.has_method("open_owned_tool") and converter.open_owned_tool():
+			return true
+	# A second tap while the planks are lifting still belongs to Build.
+	if host.built_modules.get(key, false):
+		var visible_card: Dictionary = host._reward_feedback_surface()._visible_action_feedback_card(skill_id, action_id) if visual_card_key.is_empty() else host.action_cards.get(visual_card_key, {})
+		if is_instance_valid(visible_card.get("build_overlay")): return false
 	var now = Time.get_ticks_msec()
 	if host._skill_detail_surface().last_action_card_tap_key == key and now - host._skill_detail_surface().last_action_card_tap_msec < host.ACTION_CARD_DUPLICATE_TAP_MSEC:
 		return false
@@ -1951,7 +1913,7 @@ func _start_action_from_card_tap(skill_id: String, action_id: String, visual_car
 		host._skill_detail_surface().last_action_card_tap_key = key
 		host._skill_detail_surface().last_action_card_tap_msec = now
 		if not visual_card_key.is_empty() and visual_card_key != key:
-			host._skill_swipe_activity_surface()._pop_activity_button(visual_card_key)
+			host.activity_card_feedback._pop_activity_button(visual_card_key)
 		var action: Dictionary = host._action_data(skill_id, action_id)
 		if host._fighting_runtime().is_boss_fight_action(action):
 			if host._fighting_runtime().action_uses_rooster_punch_out_stage(action):
@@ -1961,18 +1923,23 @@ func _start_action_from_card_tap(skill_id: String, action_id: String, visual_car
 		return true
 	return false
 
-func _apply_offline_active_action(offline_seconds: float) -> Dictionary:
+func _apply_offline_active_action(offline_seconds: float, start_unix := 0) -> Dictionary:
 	if host._rockslide_runtime().applies(host.running_skill_id,host.running_action_id) or host._grove_runtime().applies(host.running_skill_id,host.running_action_id) or host._slingshot_range_runtime().applies(host.running_skill_id,host.running_action_id):
 		return {"handled":false}
 	if offline_seconds <= 0.0 or host.running_skill_id.is_empty() or host.running_action_id.is_empty():
 		return {"handled": false}
 	var action = host._action_data(host.running_skill_id, host.running_action_id)
+	var workshop: bool = host.running_skill_id == "build" and host.running_action_id == host.christmas.ACTION_ID
+	if workshop and action.is_empty():
+		action = host.christmas.offline_workshop(start_unix)
 	if action.is_empty() or host._passive_modules_runtime().is_passive_action(action):
-		host.running_skill_id = ""
-		host.running_action_id = ""
-		host.action_progress = 0.0
+		clear_running_action()
 		return {"handled": false}
-	if not host._activity_unlock_runtime()._is_action_unlocked(host.running_skill_id, action):
+	if workshop and start_unix > 0:
+		host.christmas.offline_date_override = host.christmas.date_for_unix(start_unix)
+	var unlocked: bool = host._activity_unlock_runtime()._is_action_unlocked(host.running_skill_id, action)
+	if workshop: host.christmas.offline_date_override = 0
+	if not unlocked:
 		host.action_progress = 0.0
 		return {"handled": false}
 	if host._convergence_runtime()._is_convergence_action(action):
@@ -1985,7 +1952,10 @@ func _apply_offline_active_action(offline_seconds: float) -> Dictionary:
 	var old_mastery_level = MasteryState.level(host.mastery, host._action_key(skill_id, mastery_action_id))
 	var completed_achievements_before = AchievementState.completed_public_ids_fast(host)
 	var fishing_rework_attempt = _fishing_attempt_applies(skill_id, action)
-	var played: Dictionary = _play_offline_active_action(skill_id, action_id, action, offline_seconds, fishing_rework_attempt)
+	var resolved_start_unix := start_unix if start_unix > 0 else maxi(0, host._unix_now() - int(round(offline_seconds)))
+	var street_before: int = host.thieving_state.street.clears
+	var played: Dictionary = _play_offline_active_action(skill_id, action_id, action, offline_seconds, fishing_rework_attempt, resolved_start_unix)
+	var retired: bool = workshop and not host.christmas.available(host.christmas.today())
 	var new_skill_level = SkillState.host_skill_level(host, skill_id)
 	var new_global_level = SkillState.global_level(host.skills)
 	var new_mastery_level = MasteryState.level(host.mastery, host._action_key(skill_id, mastery_action_id))
@@ -1994,10 +1964,12 @@ func _apply_offline_active_action(offline_seconds: float) -> Dictionary:
 		"skill_id": skill_id,
 		"skill_name": SkillState.skill_name(host.skill_defs, skill_id),
 		"action_id": action_id,
-		"action_name": str(action.get("name", "activity")),
-		"action_art": host._fishing_ui_surface()._player_facing_action_art_path(skill_id, action),
+		"action_name": "Training" if retired else str(action.get("name", "activity")),
+		"action_art": preload("res://scripts/ui/skill_icon_badge.gd").icon_path(skill_id) if retired else host._fishing_ui_surface()._player_facing_action_art_path(skill_id, action),
 		"completions": int(played.get("completions", 0)),
 		"successes": int(played.get("successes", 0)),
+		"arena": played.get("arena", {}),
+		"streets": host.thieving_state.street.clears - street_before,
 		"xp": int(played.get("xp", 0)),
 		"mastery": float(played.get("mastery", 0.0)),
 		"fish": float(played.get("fish", 0.0)),
@@ -2017,16 +1989,28 @@ func _apply_offline_active_action(offline_seconds: float) -> Dictionary:
 # low-stamina speed, and regenerated stamina pays for full-speed completions as
 # it arrives. Each completion is closed-form arithmetic, so the same absence
 # always earns the same thing and a longer one never earns less.
-func _play_offline_active_action(skill_id: String, action_id: String, action: Dictionary, offline_seconds: float, fishing_rework: bool) -> Dictionary:
+func _play_offline_active_action(skill_id: String, action_id: String, action: Dictionary, offline_seconds: float, fishing_rework: bool, start_unix := 0) -> Dictionary:
 	var halloween = host._halloween_runtime()
 	var hub = host._hub_runtime()
+	var arena: ArenaOffline
+	if skill_id == "fight" and uses_diamond_arena(action):
+		var gear = host._fighting_runtime().gear
+		if gear.arenas.has(action_id) and gear.rules.get("offline_pace", {}).has(action_id):
+			arena = ArenaOffline.new(gear, action_id)
 	var seasonal: bool = action.has("seasonal_event")
+	var is_christmas_workshop: bool = seasonal and str(action.get("seasonal_event", "")) == "christmas-2026" and action_id == host.christmas.ACTION_ID
 	var regen_seconds: float = host.STAMINA_REGEN_SECONDS
 	var uses_stamina: bool = not fishing_rework and _effective_stamina(skill_id, action) > 0.0
+	var rested_apart := skill_id if uses_stamina else ""
+	var passive = host._passive_modules_runtime()
+	var on_offline_clock: bool = passive.offline_start_unix >= 0
+	if on_offline_clock: offline_fire_bonus = passive.offline_firepit_bonus()
 	var regen_rate := _offline_stamina_regen_rate(skill_id)
 	var boost_start := _offline_honey_boost_seconds()
 	var boost_left := boost_start
-	var others_need_until := _offline_seconds_until_stamina_full(boost_start, skill_id if uses_stamina else "")
+	var others_need_until := _offline_seconds_until_stamina_full(boost_start, rested_apart)
+	# Regeneration is settled in segments, one per Firepit bonus.
+	var segment_elapsed := 0.0
 	var stamina := SkillState.host_stamina_value(skill_id, host)
 	var bank := clampf(float(host.stamina_bank.get(skill_id, 0.0)), 0.0, regen_seconds)
 	var progress := clampf(host.action_progress, 0.0, 0.999)
@@ -2038,18 +2022,39 @@ func _play_offline_active_action(skill_id: String, action_id: String, action: Di
 	var maximum := 0.0
 	var completions := 0
 	var successes := 0
-	var unrecorded_successes := 0
 	var xp_total := 0
 	var mastery_total := 0.0
 	var fish_total := 0.0
 	var logs_spent := 0
 	var remaining := offline_seconds
 	var elapsed := 0.0
+	var workshop_expired := false
+	var jail_left := 0.0
 	while remaining > 0.001:
-		if seasonal and not halloween.active():
+		if is_christmas_workshop and start_unix > 0:
+			var step_start_date: int = host.christmas.date_for_unix(start_unix + int(floor(elapsed)))
+			host.christmas.offline_date_override = step_start_date
+			if not host.christmas.available(step_start_date):
+				workshop_expired = true
+				break
+			if step_start_date != host.christmas.day:
+				host.christmas.start(step_start_date)
+		if seasonal and not host.activity_data_catalog.season_active(host, action):
+			if is_christmas_workshop:
+				workshop_expired = true
 			break
 		var recipe_blocked: bool = not host._production_runtime().cycle_ready(action)
-		if recipe_blocked and (host._production_runtime().state.queue.is_empty() or host._production_runtime().finished(action)): break
+		if recipe_blocked and host._production_runtime().finished(action): break
+		if on_offline_clock:
+			var fire_bonus: float = passive.offline_firepit_bonus()
+			if fire_bonus != offline_fire_bonus:
+				_settle_offline_regen_segment(segment_elapsed, boost_start, boost_left, rested_apart)
+				offline_fire_bonus = fire_bonus
+				regen_rate = _offline_stamina_regen_rate(skill_id)
+				boost_start = _offline_honey_boost_seconds()
+				boost_left = boost_start
+				others_need_until = _offline_seconds_until_stamina_full(boost_start, rested_apart)
+				segment_elapsed = 0.0
 		# Medals, levels and a finished mission change the numbers below.
 		var stamp: int = stat_cache_version * 64 + hub.hub_missions.size()
 		if stamp != stats_stamp:
@@ -2058,7 +2063,7 @@ func _play_offline_active_action(skill_id: String, action_id: String, action: Di
 			cycle_seconds = maxf(0.001, _action_cycle_seconds(skill_id, action))
 			tired_speed = maxf(0.001, _action_progress_speed_multiplier(skill_id, action, false))
 			maximum = float(SkillState.max_stamina(host, skill_id))
-		if uses_stamina and halloween.can_auto_eat(skill_id):
+		if uses_stamina and jail_left <= 0.0 and halloween.can_auto_eat(skill_id):
 			host.stamina[skill_id] = stamina
 			host.stamina_bank[skill_id] = bank
 			halloween.auto_eat(skill_id, cost, false)
@@ -2076,9 +2081,23 @@ func _play_offline_active_action(skill_id: String, action_id: String, action: Di
 				seconds_until_ready = _offline_seconds_to_bank(stamina_needed * regen_seconds - bank, regen_rate, boost_left)
 		var tired_seconds := minf(seconds_until_ready, (1.0 - progress) * cycle_seconds / tired_speed)
 		var duration := _offline_active_cycle_seconds(progress, cycle_seconds, tired_speed, tired_seconds)
-		if recipe_blocked: duration = host._production_runtime().next_queue_seconds()
+		if jail_left > 0.0:
+			duration = jail_left
+		elif recipe_blocked:
+			duration = host._production_runtime().next_queue_seconds()
+			if is_inf(duration): break
 		var step := minf(duration, remaining)
-		host._production_runtime().advance_queue(step)
+		if on_offline_clock:
+			step = minf(step, minf(host._ad_bonus_runtime().seconds_until_change(), _offline_fire_segment_seconds()))
+		if not recipe_blocked and jail_left <= 0.0: host._production_runtime().lens.advance(skill_id, action, step)
+		if arena != null:
+			# Repeat XP is already earned at the reduced offline pace. Like live
+			# repeats it does not generate missions, mastery or another loot roll.
+			var repeat_xp := arena.advance(SkillState.host_skill_level(host, skill_id), step * OFFLINE_XP_MULT)
+			if repeat_xp > 0:
+				host.skills[skill_id]["xp"] = int(host.skills[skill_id]["xp"]) + repeat_xp
+				xp_total += repeat_xp
+		_advance_offline_world(step)
 		var regen_needed_seconds := 0.0
 		if regenerating:
 			regen_needed_seconds = minf(step, seconds_until_full)
@@ -2089,23 +2108,36 @@ func _play_offline_active_action(skill_id: String, action_id: String, action: Di
 		elif uses_stamina:
 			bank = 0.0
 		# Honey runs only while some skill is still regenerating.
-		boost_left = maxf(0.0, boost_left - maxf(regen_needed_seconds, clampf(others_need_until - elapsed, 0.0, step)))
+		boost_left = maxf(0.0, boost_left - maxf(regen_needed_seconds, clampf(others_need_until - segment_elapsed, 0.0, step)))
 		elapsed += step
+		segment_elapsed += step
 		remaining -= step
+		# Jail is rest. Advance factories, fire, honey and stamina above, but
+		# never charge a lens or count a new attempt until the wait is over.
+		if jail_left > 0.0:
+			jail_left = maxf(0.0, jail_left - step)
+			continue
 		if step < duration:
-			if not recipe_blocked: progress = clampf(progress + (minf(step, tired_seconds) * tired_speed + maxf(0.0, step - tired_seconds)) / cycle_seconds, 0.0, 0.999)
-			break
+			# Out of time, or a bonus changes here and the cycle carries on.
+			if not recipe_blocked: progress = clampf(progress + (minf(step, tired_seconds) * tired_speed + maxf(0.0, step - tired_seconds)) / cycle_seconds, 0.0, 1.0)
+			continue
 		if recipe_blocked: continue
+		if is_christmas_workshop and start_unix > 0:
+			var completion_date: int = host.christmas.date_for_unix(start_unix + int(floor(elapsed)))
+			host.christmas.offline_date_override = completion_date
+			if not host.christmas.available(completion_date):
+				workshop_expired = true
+				progress = 0.0
+				break
+			if completion_date != host.christmas.day:
+				host.christmas.start(completion_date)
 		progress = 0.0
 		if uses_stamina and stamina + 0.0001 >= cost:
 			stamina = maxf(0.0, stamina - cost)
 			if stamina >= maximum - 0.0001:
 				bank = 0.0
-		var completion: Dictionary = _grant_offline_action_completion(skill_id, action_id, action, true, true)
+		var completion: Dictionary = _grant_offline_action_completion(skill_id, action_id, action, true)
 		completions += 1
-		if bool(completion.get("success", false)):
-			successes += 1
-			unrecorded_successes += 1
 		xp_total += int(completion.get("xp", 0))
 		mastery_total += float(completion.get("mastery", 0.0))
 		fish_total += float(completion.get("fish", 0.0))
@@ -2114,23 +2146,37 @@ func _play_offline_active_action(skill_id: String, action_id: String, action: Di
 			SkillState.recalculate_level(host, skill_id)
 			host._passive_modules_runtime().sync_passive_module_unlocks(host._unix_now())
 			next_level_xp = _offline_next_level_xp(skill_id)
-	host.action_progress = progress
+		if bool(completion.get("success", false)):
+			successes += 1
+		elif skill_id == "thieving" and not completion.get("blocked", false):
+			jail_left = float(host._thieving_surface()._thieving_action_jail_seconds(action))
+
+	# Restore a partial wait without triggering a live save during load.
+	if jail_left > 0.001:
+		host.thieving_state.action_jails[action_id] = {
+			"cooldown_until_unix": host._unix_now() + ceili(jail_left),
+			"resume_when_free": true
+		}
+		clear_running_action()
+	if is_christmas_workshop:
+		host.christmas.offline_date_override = 0
+		if workshop_expired:
+			host.christmas.searches = 0
+			clear_running_action()
+	host.action_progress = 0.0 if workshop_expired else minf(progress, 0.999)
 	if uses_stamina:
 		host.stamina[skill_id] = stamina
 		host.stamina_bank[skill_id] = bank
 		SkillState.host_sync_stamina_bank(skill_id, host)
-	# One unlock-resource award for the whole absence instead of one per success.
-	if unrecorded_successes > 0:
-		host._project_runtime().record_success(skill_id, action_id, unrecorded_successes)
 	SkillState.recalculate_level(host, skill_id)
 	host._passive_modules_runtime().sync_passive_module_unlocks(host._unix_now())
-	_bank_offline_stamina_regen(SkillState.HONEY_STAMINA_REGEN_MULT * minf(elapsed, boost_start) + maxf(0.0, elapsed - boost_start), skill_id if uses_stamina else "")
-	_spend_offline_honey_boost(boost_start - boost_left)
+	_settle_offline_regen_segment(segment_elapsed, boost_start, boost_left, rested_apart)
+	offline_fire_bonus = -1.0
 	# Stopped early (a seasonal activity that has ended): the rest is plain rest.
 	if remaining > 0.001:
-		host._production_runtime().advance_queue(remaining)
-		_apply_offline_stamina_regen(remaining)
+		_apply_offline_rest(remaining)
 	return {
+		"arena": arena.finish() if arena != null else {},
 		"completions": completions,
 		"successes": successes,
 		"xp": xp_total,
@@ -2151,9 +2197,48 @@ func _offline_next_level_xp(skill_id: String) -> int:
 	return SkillState.xp_for_level(level + 1) if level < 99 else 9223372036854775807
 
 
+# Firepit bonus of the regen segment being played, or -1 to read it live.
+var offline_fire_bonus := -1.0
+
+
 # Regen seconds a skill banks per second away, before honey.
 func _offline_stamina_regen_rate(skill_id: String) -> float:
-	return (1.0 + host._hub_surface()._hub_pond_regen_bonus()) * (1.0 + host._passive_modules_runtime().firepit_stamina_regen_bonus(skill_id, host._unix_now()))
+	var fire_bonus := 0.0
+	if skill_id == "woodcutting":
+		fire_bonus = offline_fire_bonus if offline_fire_bonus >= 0.0 else host._passive_modules_runtime().firepit_stamina_regen_bonus(skill_id, host._unix_now())
+	return (1.0 + host._hub_surface()._hub_pond_regen_bonus()) * (1.0 + fire_bonus)
+
+
+# Pays the resting skills and the honey for one stretch at a single Firepit bonus.
+func _settle_offline_regen_segment(seconds: float, boost_start: float, boost_left: float, excluded_skill_id: String) -> void:
+	_bank_offline_stamina_regen(SkillState.HONEY_STAMINA_REGEN_MULT * minf(seconds, boost_start) + maxf(0.0, seconds - boost_start), excluded_skill_id)
+	_spend_offline_honey_boost(boost_start - boost_left)
+
+
+# Orders, the Firepit (through the orders) and ad time move together.
+func _advance_offline_world(seconds: float) -> void:
+	host._production_runtime().advance_queue(seconds)
+	if host._passive_modules_runtime().offline_start_unix >= 0:
+		host._ad_bonus_runtime().advance_offline(seconds)
+
+
+# How long the Firepit bonus is certain to hold. A Waterwheel order can take the
+# fire's Scrapwood, so the next order is a limit too. INF when the fire is cold.
+func _offline_fire_segment_seconds() -> float:
+	var passive = host._passive_modules_runtime()
+	var change: float = passive.offline_change_seconds()
+	if is_inf(change): return INF
+	return minf(host._production_runtime().next_queue_seconds(), change)
+
+
+# Time away with no stamina activity: every skill rests while the world moves on.
+func _apply_offline_rest(seconds: float) -> void:
+	var remaining := seconds
+	while remaining > 0.0:
+		var step := minf(remaining, _offline_fire_segment_seconds())
+		_apply_offline_stamina_regen(step)
+		_advance_offline_world(step)
+		remaining -= step
 
 
 # Seconds of doubled regeneration the honey on hand can pay for.
@@ -2162,13 +2247,11 @@ func _offline_honey_boost_seconds() -> float:
 
 
 func _spend_offline_honey_boost(seconds: float) -> void:
-	if seconds <= 0.0:
-		return
+	if seconds <= 0.0: return
 	var from_open_jar := minf(seconds, maxf(0.0, host.honey_stamina_seconds_remaining))
 	host.honey_stamina_seconds_remaining = maxf(0.0, host.honey_stamina_seconds_remaining - from_open_jar)
 	var uncovered := seconds - from_open_jar
-	if uncovered <= 0.000001:
-		return
+	if uncovered <= 0.000001: return
 	var jars := ceilf(uncovered / SkillState.HONEY_STAMINA_SECONDS_PER_CONSUMPTION - 0.000001)
 	var raw_jars: int = host._production_runtime().spend_offline_units(int(jars))
 	if raw_jars == 0 or host.material_runtime.spend_amount("honey", raw_jars):
@@ -2178,10 +2261,8 @@ func _spend_offline_honey_boost(seconds: float) -> void:
 # Seconds away needed to bank `needed` regen seconds when honey doubles the rate
 # for the first `boost` seconds.
 func _offline_seconds_to_bank(needed: float, rate: float, boost: float) -> float:
-	if needed <= 0.0:
-		return 0.0
-	if rate <= 0.0:
-		return INF
+	if needed <= 0.0: return 0.0
+	if rate <= 0.0: return INF
 	var boosted_rate := rate * SkillState.HONEY_STAMINA_REGEN_MULT
 	if needed <= boosted_rate * boost:
 		return needed / boosted_rate
@@ -2199,11 +2280,9 @@ func _offline_seconds_until_stamina_full(boost: float, excluded_skill_id := "") 
 	var longest := 0.0
 	for def in host.skill_defs:
 		var skill_id := str(def["id"])
-		if skill_id == excluded_skill_id:
-			continue
+		if skill_id == excluded_skill_id: continue
 		var missing := float(SkillState.max_stamina(host, skill_id)) - SkillState.host_stamina_value(skill_id, host)
-		if missing <= 0.0001:
-			continue
+		if missing <= 0.0001: continue
 		var bank := clampf(float(host.stamina_bank.get(skill_id, 0.0)), 0.0, host.STAMINA_REGEN_SECONDS)
 		longest = maxf(longest, _offline_seconds_to_bank(ceilf(missing - 0.0001) * host.STAMINA_REGEN_SECONDS - bank, _offline_stamina_regen_rate(skill_id), boost))
 	return longest
@@ -2211,14 +2290,12 @@ func _offline_seconds_until_stamina_full(boost: float, excluded_skill_id := "") 
 
 # Banks honey-adjusted regen seconds for every skill except excluded_skill_id.
 func _bank_offline_stamina_regen(honey_adjusted_seconds: float, excluded_skill_id := "") -> void:
-	if honey_adjusted_seconds <= 0.0:
-		return
+	if honey_adjusted_seconds <= 0.0: return
 	for def in host.skill_defs:
 		var skill_id := str(def["id"])
-		if skill_id == excluded_skill_id:
-			continue
+		if skill_id == excluded_skill_id: continue
 		var max_stamina: int = SkillState.max_stamina(host, skill_id)
-		if SkillState.host_stamina_value(skill_id, host) >= float(max_stamina):
+		if float(host.stamina.get(skill_id, max_stamina)) >= float(max_stamina):
 			host.stamina_bank[skill_id] = 0.0
 			continue
 		_bank_stamina_regen(skill_id, honey_adjusted_seconds * _offline_stamina_regen_rate(skill_id), max_stamina)
@@ -2227,8 +2304,7 @@ func _bank_offline_stamina_regen(honey_adjusted_seconds: float, excluded_skill_i
 # Rest with nothing running. Live play stops eating honey once every skill is
 # full, so time away does too instead of burning it for the whole absence.
 func _apply_offline_stamina_regen(seconds: float) -> void:
-	if seconds <= 0.0:
-		return
+	if seconds <= 0.0: return
 	var boost := _offline_honey_boost_seconds()
 	var boosted := minf(boost, minf(seconds, _offline_seconds_until_stamina_full(boost)))
 	_bank_offline_stamina_regen(SkillState.HONEY_STAMINA_REGEN_MULT * boosted + (seconds - boosted))
@@ -2237,9 +2313,7 @@ func _apply_offline_stamina_regen(seconds: float) -> void:
 
 func _apply_offline_convergence_action(offline_seconds: float, module_id: String, action: Dictionary) -> Dictionary:
 	if not host._convergence_runtime()._convergence_is_built(module_id):
-		host.running_skill_id = ""
-		host.running_action_id = ""
-		host.action_progress = 0.0
+		clear_running_action()
 		return {"handled": false}
 	var old_levels = {}
 	var completed_achievements_before = AchievementState.completed_public_ids_fast(host)
@@ -2273,8 +2347,7 @@ func _apply_offline_convergence_action(offline_seconds: float, module_id: String
 		var xp_reward = host._convergence_runtime()._convergence_current_xp(module_id)
 		for raw_skill_id in host._convergence_runtime()._convergence_skill_order(action):
 			var skill_id = str(raw_skill_id)
-			if not host.skills.has(skill_id):
-				continue
+			if not host.skills.has(skill_id): continue
 			host.skills[skill_id]["xp"] = int(host.skills[skill_id].get("xp", 0)) + xp_reward
 			SkillState.recalculate_level(host, skill_id)
 		var state = host._convergence_runtime()._ensure_convergence_state(module_id)
@@ -2315,8 +2388,7 @@ func _grant_offline_convergence_completion_batch(module_id: String, action: Dict
 	for _i in range(count):
 		for raw_skill_id in skill_order:
 			var skill_id = str(raw_skill_id)
-			if not host.skills.has(skill_id):
-				continue
+			if not host.skills.has(skill_id): continue
 			host.skills[skill_id]["xp"] = int(host.skills[skill_id].get("xp", 0)) + xp_reward
 		xp_total += xp_reward * skill_order.size()
 	for raw_skill_id in skill_order:
@@ -2327,12 +2399,10 @@ func _grant_offline_convergence_completion_batch(module_id: String, action: Dict
 	return {"completions": count, "xp": xp_total}
 
 
-# defer_project_drops: the caller awards unlock resources for all its successes
-# in one ProjectRuntime.record_success call.
-func _grant_offline_action_completion(skill_id: String, action_id: String, action: Dictionary, defer_recalc = false, defer_project_drops = false) -> Dictionary:
+func _grant_offline_action_completion(skill_id: String, action_id: String, action: Dictionary, defer_recalc = false) -> Dictionary:
 	if not host._production_runtime().cycle_ready(action): return {"success":false,"blocked":true,"xp":0,"mastery":0}
 	if _fishing_attempt_applies(skill_id, action):
-		return _grant_offline_fishing_action_completion(skill_id, action_id, action, defer_recalc, defer_project_drops)
+		return _grant_offline_fishing_action_completion(skill_id, action_id, action, defer_recalc)
 	var mastery_reward = _offline_mastery_reward(skill_id, action_id, action)
 	var success = _roll_action_success(skill_id, action)
 	var xp_reward = 0
@@ -2362,7 +2432,7 @@ func _grant_offline_action_completion(skill_id: String, action_id: String, actio
 			host.material_runtime.spend_amount("softwood", 1.0)
 			logs_spent = 1
 		RecoveryModules.apply(skill_id, action, host.skill_defs, host.stamina, Callable(SkillState, "host_stamina_value").bind(host), Callable(SkillState, "host_max_stamina").bind(host), func(target_skill_id: String, amount: float) -> float: return SkillState.restore_action_stamina(host.stamina, host.stamina_bank, target_skill_id, amount, Callable(SkillState, "host_max_stamina").bind(host)))
-		host._hub_runtime().record_mission_action_completion(skill_id, action_id, not defer_project_drops,false)
+		host._hub_runtime().record_mission_action_completion(skill_id, action_id, false)
 		if not defer_recalc:
 			SkillState.recalculate_level(host, skill_id)
 			host._passive_modules_runtime().sync_passive_module_unlocks(host._unix_now())
@@ -2382,7 +2452,7 @@ func _grant_offline_action_completion(skill_id: String, action_id: String, actio
 	}
 
 
-func _grant_offline_fishing_action_completion(skill_id: String, action_id: String, action: Dictionary, defer_recalc = false, defer_project_drops = false) -> Dictionary:
+func _grant_offline_fishing_action_completion(skill_id: String, action_id: String, action: Dictionary, defer_recalc = false) -> Dictionary:
 	var success = _roll_action_success(skill_id, action)
 	var xp_reward = 0
 	var mastery_gained = 0.0
@@ -2406,17 +2476,28 @@ func _grant_offline_fishing_action_completion(skill_id: String, action_id: Strin
 			if str(reward_skill) != skill_id: SkillState.recalculate_level(host, str(reward_skill))
 		var direct_fish_currency_amount = FishingState.roll_direct_fish_currency(action) if direct_fish_currency_reward else 0.0
 		var fish_count = 0 if direct_fish_currency_reward else host.fishing_runtime.roll_fish_count(host, action, host.fishing_runtime.equipped_tool_id)
+		var food_mult: float = host._production_runtime().fishing_food_multiplier(action_id)
 		var haul_count = fish_count
+		var batch_result := {}
 		if netting or boating:
 			var tool_id := "net" if netting else "boat"
 			var threshold := FishingState.FISHING_NET_HAUL_THRESHOLD if netting else FishingState.FISHING_BOAT_HAUL_THRESHOLD
 			var visual_seconds := FishingState.FISHING_NET_HAUL_VISUAL_SECONDS if netting else FishingState.FISHING_BOAT_HAUL_VISUAL_SECONDS
-			haul_count = int(host.fishing_runtime.record_batch_success(tool_id, fish_count, xp_reward, threshold, visual_seconds).get("haul_count", 0))
+			var catch_food := FishingState.tool_food_value_for_catches(tool_id, action_id, fish_count) * food_mult
+			batch_result = host.fishing_runtime.record_batch_success(tool_id, fish_count, xp_reward, threshold, visual_seconds, catch_food)
+			haul_count = int(batch_result.get("haul_count", 0))
 		if direct_fish_currency_reward:
-			fish_gained = direct_fish_currency_amount * host._production_runtime().fishing_food_multiplier(action_id)
+			fish_gained = direct_fish_currency_amount * food_mult
 			host.fishing_runtime.award_fish_currency(host, fish_gained)
+		elif netting or boating:
+			if haul_count > 0:
+				fish_gained = float(batch_result.get("haul_food", 0.0))
+				var unpriced_fish := int(batch_result.get("unpriced_fish", 0))
+				if unpriced_fish > 0:
+					fish_gained += FishingState.tool_food_value_for_catches(host.fishing_runtime.equipped_tool_id, action_id, unpriced_fish) * food_mult
+				host.fishing_runtime.award_fish_currency(host, fish_gained)
 		elif haul_count > 0:
-			fish_gained = FishingState.tool_food_value_for_catches(host.fishing_runtime.equipped_tool_id if tool_applies else "", action_id, haul_count) * host._production_runtime().fishing_food_multiplier(action_id)
+			fish_gained = FishingState.tool_food_value_for_catches(host.fishing_runtime.equipped_tool_id if tool_applies else "", action_id, haul_count) * food_mult
 			host.fishing_runtime.award_fish_currency(host, fish_gained)
 		if fish_gained > 0: host._production_runtime().fishing_success(action_id)
 		var net_fill_without_harvest = netting and haul_count <= 0
@@ -2428,7 +2509,7 @@ func _grant_offline_fishing_action_completion(skill_id: String, action_id: Strin
 				host.fishing_runtime.record_mastery_stored("net", mastery_reward)
 			elif boating and haul_count <= 0:
 				host.fishing_runtime.record_mastery_stored("boat", mastery_reward)
-		host._hub_runtime().record_mission_action_completion(skill_id, action_id, not defer_project_drops,false)
+		host._hub_runtime().record_mission_action_completion(skill_id, action_id, false)
 		if not defer_recalc:
 			SkillState.recalculate_level(host, skill_id)
 			host._passive_modules_runtime().sync_passive_module_unlocks(host._unix_now())
@@ -2446,8 +2527,7 @@ func _grant_offline_fishing_action_completion(skill_id: String, action_id: Strin
 
 func _offline_fishing_xp_reward(action: Dictionary, skill_id: String) -> int:
 	var xp_reward = host.fishing_runtime.flat_xp_reward(host, action, skill_id)
-	if xp_reward <= 0:
-		return 0
+	if xp_reward <= 0: return 0
 	return maxi(1, int(round(float(xp_reward) * OFFLINE_XP_MULT)))
 
 func _offline_mastery_reward(skill_id: String, action_id: String, action: Dictionary) -> float:
@@ -2458,3 +2538,11 @@ func _offline_fishing_mastery_reward(skill_id: String, action_id: String, net_fi
 	if net_fill_without_harvest:
 		mastery_reward *= FishingState.FISHING_NET_FILL_MASTERY_MULT
 	return maxf(0.0, mastery_reward * OFFLINE_XP_MULT)
+
+
+# Clear only the active slot. Each caller owns its stop effects and saved progress.
+func clear_running_action() -> void:
+	host.running_skill_id = ""
+	host.running_action_id = ""
+	host.action_progress = 0.0
+	host._fighting_runtime().sync_parked_combat_stage()

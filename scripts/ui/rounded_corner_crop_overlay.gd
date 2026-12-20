@@ -5,8 +5,7 @@ var radius := 66.0
 var cover_color := Color("#f8f1e5")
 
 func _draw() -> void:
-	if size.x <= 2.0 or size.y <= 2.0:
-		return
+	if size.x <= 2.0 or size.y <= 2.0: return
 	var r := minf(radius, minf(size.x, size.y) * 0.5)
 	var step := 1.0
 	var y := 0.0

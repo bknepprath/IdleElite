@@ -15,7 +15,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="Idle Elite"
-config/version="0.7.2"
+config/version="0.8.1"
 run/main_scene="res://scenes/main.tscn"
 run/max_fps=60
 config/quit_on_go_back=false
@@ -43,7 +43,7 @@ window/handheld/orientation=1
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/admob/plugin.cfg", "res://addons/GameAnalytics/plugin.cfg")
+enabled=PackedStringArray("res://addons/admob/plugin.cfg", "res://addons/GameAnalytics/plugin.cfg", "res://addons/outlined_sprites/plugin.cfg")
 
 [input_devices]
 

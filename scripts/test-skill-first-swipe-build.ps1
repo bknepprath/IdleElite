@@ -81,11 +81,13 @@ func _run() -> void:
 	_expect(settled_frame >= 0, "First build->woodcutting swipe did not clear the transition cover after the page was ready: %s" % _state_summary(scene))
 	if failures.is_empty():
 		print("skill-first-swipe-build-ok ready_frame=%s settled_frame=%s %s" % [str(ready_frame), str(settled_frame), _state_summary(scene)])
-		quit(0)
 	else:
 		for failure in failures:
 			push_error(failure)
-		quit(1)
+	await scene._app_lifecycle_runtime().shutdown()
+	scene.queue_free()
+	await process_frame
+	quit(0 if failures.is_empty() else 1)
 
 
 func _prepare_skill_page(scene: Node, skill_id: String) -> void:

@@ -68,8 +68,7 @@ func request() -> bool:
 	return ready and bridge != null and bool(bridge.request())
 
 func _event(args: Array) -> void:
-	if args.is_empty() or not is_instance_valid(online):
-		return
+	if args.is_empty() or not is_instance_valid(online): return
 	match str(args[0]):
 		"ready":
 			ready = true

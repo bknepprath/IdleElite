@@ -70,6 +70,43 @@ func _run_fight(action: Dictionary, level: int) -> void:
 	stage.call("setup_action", action)
 	stage.call("setup_fighting_level", level)
 	stage.chicken_killed.connect(_on_xp)
+	var sample := _measure(stage, action)
+	var total_xp := int(sample.xp)
+	var total_reward_events := int(sample.events)
+	var total_player_kos := int(sample.ko)
+	var total_clears := int(sample.clears)
+	var hours := float(SAMPLES) * sample_seconds / 3600.0
+	var xp_per_hour := float(total_xp) / hours
+	var reward_events_per_hour := float(total_reward_events) / hours
+	var unlock_level := int(action.get("unlock", 1))
+	var fight_id := str(action.get("id", ""))
+	if level == unlock_level and fight_id in OCCASIONAL_UNLOCK_KILL_FIGHTS:
+		check(reward_events_per_hour <= 10.0, "%s should get only occasional unlock-level kills" % fight_id)
+	check(level == unlock_level or xp_per_hour > 0.0, "%s must award XP at level %d" % [fight_id, level])
+	# Unlock kills may be absent. Sampled progression allows 15% random variation.
+	if total_reward_events >= 16 and previous_reward_events >= 16:
+		check(xp_per_hour >= previous_level_rate * 0.85, "%s XP must not fall as Fighting improves" % fight_id)
+	previous_level_rate = xp_per_hour
+	previous_reward_events = total_reward_events
+	if level == mini(99, unlock_level + 5):
+		check(reward_events_per_hour >= 30.0, "%s must have regular kills by unlock plus five" % fight_id)
+		var floor_rate := float(PLUS_FIVE_RATE_TARGETS[FIGHT_IDS.find(fight_id)])
+		check(xp_per_hour >= floor_rate * 0.70 and xp_per_hour <= floor_rate * 1.30, "%s unlock-plus-five reward rate is outside its training band" % fight_id)
+	print("FIGHT_AUDIT|%s|%s|%d|%d|%.1f|%.2f|%.2f|%.2f|%d" % [
+		str(action.get("id", "")),
+		str(action.get("name", "")),
+		int(action.get("unlock", 1)),
+		level,
+		xp_per_hour,
+		float(total_player_kos) / hours,
+		float(total_clears) / hours,
+		reward_events_per_hour,
+		int(stage.get("planned_kill_count")),
+	])
+	stage.free()
+
+
+func _measure(stage: Control, action: Dictionary) -> Dictionary:
 	var total_xp := 0
 	var total_reward_events := 0
 	var total_player_kos := 0
@@ -100,35 +137,7 @@ func _run_fight(action: Dictionary, level: int) -> void:
 			was_clear = is_clear
 		total_xp += sample_xp
 		total_reward_events += sample_reward_events
-	var hours := float(SAMPLES) * sample_seconds / 3600.0
-	var xp_per_hour := float(total_xp) / hours
-	var reward_events_per_hour := float(total_reward_events) / hours
-	var unlock_level := int(action.get("unlock", 1))
-	var fight_id := str(action.get("id", ""))
-	if level == unlock_level and fight_id in OCCASIONAL_UNLOCK_KILL_FIGHTS:
-		check(reward_events_per_hour <= 10.0, "%s should get only occasional unlock-level kills" % fight_id)
-	check(level == unlock_level or xp_per_hour > 0.0, "%s must award XP at level %d" % [fight_id, level])
-	# Unlock kills may be absent. Sampled progression allows 15% random variation.
-	if total_reward_events >= 16 and previous_reward_events >= 16:
-		check(xp_per_hour >= previous_level_rate * 0.85, "%s XP must not fall as Fighting improves" % fight_id)
-	previous_level_rate = xp_per_hour
-	previous_reward_events = total_reward_events
-	if level == mini(99, unlock_level + 5):
-		check(reward_events_per_hour >= 30.0, "%s must have regular kills by unlock plus five" % fight_id)
-		var floor_rate := float(PLUS_FIVE_RATE_TARGETS[FIGHT_IDS.find(fight_id)])
-		check(xp_per_hour >= floor_rate * 0.70 and xp_per_hour <= floor_rate * 1.30, "%s unlock-plus-five reward rate is outside its training band" % fight_id)
-	print("FIGHT_AUDIT|%s|%s|%d|%d|%.1f|%.2f|%.2f|%.2f|%d" % [
-		str(action.get("id", "")),
-		str(action.get("name", "")),
-		int(action.get("unlock", 1)),
-		level,
-		xp_per_hour,
-		float(total_player_kos) / hours,
-		float(total_clears) / hours,
-		reward_events_per_hour,
-		int(stage.get("planned_kill_count")),
-	])
-	stage.free()
+	return {"xp":total_xp,"events":total_reward_events,"ko":total_player_kos,"clears":total_clears}
 
 
 func _on_xp(amount: int) -> void:

@@ -3,25 +3,17 @@ $ErrorActionPreference = "Stop"
 $projectRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "lib\godot-processes.ps1")
 $runner = Join-Path $projectRoot "run-godot-safe.ps1"
-$testDir = Join-Path $projectRoot ".codex-tmp\save-normalization"
+$testDir = Join-Path $projectRoot ".codex-tmp\save-normalization-$([guid]::NewGuid().ToString('N'))"
 $testUserDataDir = Join-Path $testDir "user-data"
 $testScript = Join-Path $testDir "save_normalization_test.gd"
-$testUserData = Join-Path ([System.IO.Path]::GetTempPath()) ("idle-elite-save-normalization-" + $PID)
-$previousTestUserData = $env:IDLE_ELITE_TEST_USER_DATA_DIR
-
-
 Assert-True (Test-Path -LiteralPath $runner) "Missing run-godot-safe.ps1."
 
-if (Test-Path -LiteralPath $testDir) {
-    Remove-Item -LiteralPath $testDir -Recurse -Force
-}
 New-Item -ItemType Directory -Path $testDir -Force | Out-Null
 
 $previousDisableSaveWrites = $env:IDLE_ELITE_DISABLE_SAVE_WRITES
 $previousTestUserDataDir = $env:IDLE_ELITE_TEST_USER_DATA_DIR
 $env:IDLE_ELITE_TEST_USER_DATA_DIR = $testUserDataDir
 try {
-	$env:IDLE_ELITE_TEST_USER_DATA_DIR = $testUserData
 	@'
 extends SceneTree
 
@@ -345,8 +337,9 @@ func _check_thieving_jail_save(game: Node) -> void:
 	_expect(int(game.call("_thieving_surface").call("_thieving_action_jail_seconds", penny_action, 3)) == 6, "Jail retains its minimum sentence below the five-level immunity boundary.")
 	_expect(int(game.call("_thieving_surface").call("_thieving_action_jail_seconds", penny_action, 6)) == 0, "Level 1 activity stops jailing at level 6.")
 	var cookie_action := game.call("_action_data", "thieving", "sneak-past-tip-jar") as Dictionary
-	_expect(int(game.call("_thieving_surface").call("_thieving_action_jail_seconds", cookie_action, 2)) == 9, "Thieving jail seconds should start at base time plus module unlock level times two.")
-	_expect(int(game.call("_thieving_surface").call("_thieving_action_jail_seconds", cookie_action, 4)) == 7, "Thieving jail seconds should shrink as current level rises above the action unlock level.")
+	_expect(int(game.call("_thieving_surface").call("_thieving_action_jail_seconds", cookie_action, 2)) == 8, "The early jail cap limits the nine-second base sentence at unlock.")
+	_expect(int(game.call("_thieving_surface").call("_thieving_action_jail_seconds", cookie_action, 3)) == 7, "Apply each extra level to the capped sentence.")
+	_expect(int(game.call("_thieving_surface").call("_thieving_action_jail_seconds", cookie_action, 4)) == 6, "Two extra levels bring the early sentence down to the minimum.")
 	_expect(int(game.call("_thieving_surface").call("_thieving_action_jail_seconds", cookie_action, 5)) == 6, "Thieving jail seconds should keep the minimum punishable jail timer.")
 	_expect(int(game.call("_thieving_surface").call("_thieving_action_jail_seconds", cookie_action, 6)) == 6, "Level 2 activity still has a minimum sentence at level 6.")
 	_expect(int(game.call("_thieving_surface").call("_thieving_action_jail_seconds", cookie_action, 7)) == 0, "Level 2 activity stops jailing at level 7.")
@@ -1947,6 +1940,7 @@ func _check_fishing_method_unlock_routing(game: Node) -> void:
 	_expect(not live_button.disabled and live_button.mouse_filter == Control.MOUSE_FILTER_STOP and live_button.pressed.get_connections().size() == 1, "Live fishing method cards should accept native button presses immediately after their lock is accepted.")
 	_expect(not _truthy(live_method_card.get("unlock_ready_pending", true)) and not _truthy(live_method_card.get("unlock_ceremony_pending", true)), "Live fishing method unlock sync should clear stale locked-card flags before a page rebuild.")
 	_expect(live_lock.mouse_filter == Control.MOUSE_FILTER_IGNORE and live_padlock_hit.mouse_filter == Control.MOUSE_FILTER_IGNORE, "Live fishing method unlock sync should stop the old padlock from stealing the next tap.")
+	live_panel.free()
 	_expect(str(game.call("_onboarding_runtime").call("_tutorial_preview_after_manual_unlock", "fishing", "rocks")) == "dock-edge", "Unlocking Rocks should target Pier Dock Edge as the next fishing module preview.")
 	_expect(str(game.fishing_runtime.global_teaser_location_key(game, "fishing", FishingState.FISHING_LOCATION_DEFS, FishingState.FISHING_TOOL_LOCATION_ACTIONS)) == "pier.dock-cup", "After Rocks is unlocked, the fishing teaser should move to the Pier Dock Edge location tile.")
 	var render_area_ids := []
@@ -2392,7 +2386,7 @@ func _check_scalar_progression_metadata_save(game: Node) -> void:
 	game.call("_onboarding_runtime").set("onboarding_fight_auto_run_message_shown", false)
 	game.call("_onboarding_runtime").set("onboarding_fight_stamina_revealed", false)
 	game.call("_onboarding_runtime").set("onboarding_fight_action_stats_revealed", false)
-	save_runtime.call("_apply_onboarding_restored_completion_implications")
+	save_runtime.call("_restore_onboarding_progression_from_save", {"stamina_gauge_tip_seen": true})
 	_expect(_truthy(game.call("_onboarding_runtime").get("onboarding_fight_summary_revealed")) and _truthy(game.call("_onboarding_runtime").get("onboarding_fight_action_stats_revealed")), "Onboarding completion implications should reveal fight tutorial state from restored stamina tips.")
 	_expect(_truthy(game.call("_onboarding_runtime").get("onboarding_swipe_navigation_unlocked")), "Onboarding completion implications should unlock swipe navigation when stamina-tip progress is restored.")
 	var low_fight_stamina := game.get("stamina") as Dictionary
@@ -2742,7 +2736,20 @@ func _check_save_payload(game: Node) -> void:
 	audio.flow_heat = 99.0
 	audio.flow_active_action_seconds = -8.0
 
+	# Previous load tests can leave offline rewards pending. Exercise both
+	# clock states explicitly so crossing a wall-clock second is harmless.
+	var old_pending := int(save_runtime.get("pending_post_load_saved_at"))
+	var old_until := int(save_runtime.get("pending_post_load_until_unix"))
+	var old_suspend := int(save_runtime.get("suspend_saved_at_unix"))
+	save_runtime.set("suspend_saved_at_unix", -1)
+	save_runtime.set("pending_post_load_saved_at", now - 120)
+	save_runtime.set("pending_post_load_until_unix", -1)
+	_expect(int(_save_payload(game, now).get("saved_at", 0)) == now - 120, "A save before offline settlement must preserve the unpaid interval.")
+	save_runtime.set("pending_post_load_saved_at", -1)
 	var payload := _save_payload(game, now)
+	save_runtime.set("pending_post_load_saved_at", old_pending)
+	save_runtime.set("pending_post_load_until_unix", old_until)
+	save_runtime.set("suspend_saved_at_unix", old_suspend)
 	_expect(int(payload.get("save_reset_generation", -1)) == int(_save_runtime(game).get("save_reset_generation")), "Save payload should include the current hard-reset generation.")
 	var payload_mastery := payload.get("mastery", {}) as Dictionary
 	_expect(payload_mastery.has("fishing:shallows"), "Save payload should include canonical mastery keys.")
@@ -3040,7 +3047,7 @@ func _finish() -> void:
         exit $LASTEXITCODE
     }
     Assert-True (($output -join "`n") -match "save-normalization-ok") "Save normalization test did not report success."
-    Assert-NoUnexpectedGodotErrors $output "save normalization test"
+    Assert-NoUnexpectedGodotErrors $output "save normalization test" -RequireCleanShutdown
 
     $afterHeadless = @(Get-HeadlessGodotProcesses)
     $beforeIds = @($beforeHeadless | ForEach-Object { $_.ProcessId })
@@ -3050,7 +3057,6 @@ func _finish() -> void:
         throw "A headless Godot process is still running after the save normalization test."
     }
 } finally {
-	$env:IDLE_ELITE_TEST_USER_DATA_DIR = $previousTestUserData
 	if ($null -eq $previousDisableSaveWrites) {
         Remove-Item Env:\IDLE_ELITE_DISABLE_SAVE_WRITES -ErrorAction SilentlyContinue
     } else {
@@ -3062,7 +3068,4 @@ func _finish() -> void:
         $env:IDLE_ELITE_TEST_USER_DATA_DIR = $previousTestUserDataDir
     }
     Remove-Item -LiteralPath $testDir -Recurse -Force -ErrorAction SilentlyContinue
-    if (Test-Path -LiteralPath $testUserData) {
-        Remove-Item -LiteralPath $testUserData -Recurse -Force -ErrorAction SilentlyContinue
-    }
 }

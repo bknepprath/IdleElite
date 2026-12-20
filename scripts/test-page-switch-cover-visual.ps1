@@ -112,7 +112,7 @@ func _run() -> void:
 		enter_cover_started_msec = int(entering_cover.get_meta("page_switch_scroll_cover_started_msec", 0))
 	var released_pop := instance_from_id(int(target_button.get_meta("activity_button_pop_id", 0))) as Control
 	var released_offset := Vector2.ZERO
-	var activity_surface = scene.call("_skill_swipe_activity_surface")
+	var activity_surface = scene.get("activity_card_feedback")
 	if released_pop != null and is_instance_valid(released_pop):
 		released_offset = activity_surface.call("_activity_button_pop_depth_offset", released_pop) as Vector2
 	result["released_offset"] = str(released_offset)

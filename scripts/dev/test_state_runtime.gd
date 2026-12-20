@@ -66,7 +66,10 @@ func _headless_boot_smoke_mode() -> bool:
 func _run_headless_boot_smoke() -> void:
 	var smoke_seconds := clampf(float(OS.get_environment("IDLE_ELITE_HEADLESS_BOOT_SMOKE_SECONDS")), 1.0, 600.0)
 	await host.get_tree().create_timer(smoke_seconds).timeout
-	host.get_tree().quit()
+	if not is_instance_valid(host) or not host.is_inside_tree(): return
+	var tree = host.get_tree()
+	await host._app_lifecycle_runtime().shutdown()
+	tree.quit()
 func _god_mode_max_skills_state() -> void:
 	for raw_skill_id in host.skills.keys():
 		var skill_id := str(raw_skill_id)
@@ -149,8 +152,6 @@ func _god_mode_unlock_onboarding_state() -> void:
 	host.desktop_layout.intro_reveal_elapsed = host.desktop_layout.INTRO_REVEAL_SECONDS
 	host.desktop_layout.intro_ribbon_elapsed = host.desktop_layout.INTRO_UI_FADE_SECONDS
 	host._onboarding_runtime().tutorial_active = false
-	host._onboarding_runtime().tutorial_target_activity_started = false
-	host._onboarding_runtime().tutorial_completion_exit_running = false
 	host._onboarding_runtime().activity_start_tip_seen = true
 	host._onboarding_runtime().stamina_gauge_tip_seen = true
 	host._onboarding_runtime().lock_click_tip_seen = true

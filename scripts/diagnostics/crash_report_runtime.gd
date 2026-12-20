@@ -42,8 +42,7 @@ func pending_report_exists() -> bool:
 
 
 func load_pending_crash_report() -> void:
-	if not FileAccess.file_exists(PENDING_CRASH_REPORT_PATH):
-		return
+	if not FileAccess.file_exists(PENDING_CRASH_REPORT_PATH): return
 	var file := FileAccess.open(PENDING_CRASH_REPORT_PATH, FileAccess.READ)
 	if file == null:
 		push_warning("Could not read pending crash report.")
@@ -67,10 +66,8 @@ func clear_pending_report() -> void:
 
 func delete_pending_crash_report() -> void:
 	var absolute_path := ProjectSettings.globalize_path(PENDING_CRASH_REPORT_PATH)
-	if absolute_path.is_empty():
-		return
-	if WebStorageGuard.writes_disabled:
-		return
+	if absolute_path.is_empty(): return
+	if WebStorageGuard.writes_disabled: return
 	var err := DirAccess.remove_absolute(absolute_path)
 	if err != OK and err != ERR_FILE_NOT_FOUND:
 		push_warning("Could not clear pending crash report: %s" % error_string(err))
@@ -79,8 +76,7 @@ func delete_pending_crash_report() -> void:
 func process_session_heartbeat(delta: float) -> void:
 	crash_session_heartbeat_elapsed += delta
 	crash_session_marker_age += delta
-	if crash_session_heartbeat_elapsed < CRASH_SESSION_HEARTBEAT_SECONDS:
-		return
+	if crash_session_heartbeat_elapsed < CRASH_SESSION_HEARTBEAT_SECONDS: return
 	crash_session_heartbeat_elapsed = 0.0
 	# Each marker is a file write plus a read of the save journal, on the main
 	# thread. A change is still recorded at the next heartbeat; a session that
@@ -91,11 +87,9 @@ func process_session_heartbeat(delta: float) -> void:
 
 
 func write_session_marker(status: String) -> void:
-	if WebStorageGuard.writes_disabled:
-		return
+	if WebStorageGuard.writes_disabled: return
 	var file := FileAccess.open(CRASH_SESSION_MARKER_PATH, FileAccess.WRITE)
-	if file == null:
-		return
+	if file == null: return
 	file.store_string(JSON.stringify(crash_session_payload(status), "	"))
 	file.flush()
 	file.close()
@@ -108,8 +102,7 @@ func write_session_marker(status: String) -> void:
 # What a report would say about where the player is, without the values that move
 # on their own (time, progress, the last result line, the save journal).
 func _session_marker_signature() -> int:
-	if not is_instance_valid(host):
-		return 1
+	if not is_instance_valid(host): return 1
 	var save_runtime = host._save_runtime()
 	var online_runtime = host._online_runtime()
 	return maxi(1, absi(hash([
@@ -147,8 +140,7 @@ func crash_session_payload(status: String) -> Dictionary:
 
 
 func _live_session_context() -> Dictionary:
-	if not is_instance_valid(host):
-		return {}
+	if not is_instance_valid(host): return {}
 	var save_runtime = host._save_runtime()
 	var online_runtime = host._online_runtime()
 	var context := {
@@ -195,8 +187,7 @@ static func save_support_context(save_runtime) -> Dictionary:
 
 
 static func _tail_events(value: Variant, maximum: int) -> Array:
-	if typeof(value) != TYPE_ARRAY or maximum <= 0:
-		return []
+	if typeof(value) != TYPE_ARRAY or maximum <= 0: return []
 	var source := value as Array
 	var start := maxi(0, source.size() - maximum)
 	return source.slice(start, source.size()).duplicate(true)
@@ -206,28 +197,23 @@ func load_android_diagnostic_events() -> Array:
 	if OS.get_name() != "Android" or not FileAccess.file_exists(ANDROID_DIAGNOSTIC_EVENTS_PATH):
 		return []
 	var file := FileAccess.open(ANDROID_DIAGNOSTIC_EVENTS_PATH, FileAccess.READ)
-	if file == null:
-		return []
+	if file == null: return []
 	var lines := file.get_as_text().split("\n", false)
 	var events := []
 	for line in lines:
 		var event := str(line).strip_edges()
-		if event.is_empty():
-			continue
+		if event.is_empty(): continue
 		events.append(event)
 	return events.slice(maxi(0, events.size() - MAX_ANDROID_DIAGNOSTIC_EVENTS_IN_REPORT))
 
 
 func synthesize_unclean_session_crash_report() -> void:
-	if pending_report_exists() or not FileAccess.file_exists(CRASH_SESSION_MARKER_PATH):
-		return
+	if pending_report_exists() or not FileAccess.file_exists(CRASH_SESSION_MARKER_PATH): return
 	var file := FileAccess.open(CRASH_SESSION_MARKER_PATH, FileAccess.READ)
-	if file == null:
-		return
+	if file == null: return
 	var marker_text := file.get_as_text()
 	var parsed = _parse_json_silent(marker_text)
-	if typeof(parsed) != TYPE_DICTIONARY:
-		return
+	if typeof(parsed) != TYPE_DICTIONARY: return
 	var marker := parsed as Dictionary
 	var marker_status := str(marker.get("status", ""))
 	var android_events := load_android_diagnostic_events()
@@ -248,10 +234,8 @@ func synthesize_unclean_session_crash_report() -> void:
 
 
 static func session_marker_requires_report(marker_status: String, android_lifecycle_was_clean: bool) -> bool:
-	if marker_status.begins_with("clean"):
-		return false
-	if marker_status == "save_failed":
-		return true
+	if marker_status.begins_with("clean"): return false
+	if marker_status == "save_failed": return true
 	return not android_lifecycle_was_clean
 
 
@@ -270,10 +254,8 @@ static func previous_session_report_metadata(marker_status: String, previous_lif
 
 
 func store_pending_crash_report_text() -> void:
-	if pending_crash_report_text.is_empty():
-		return
-	if WebStorageGuard.writes_disabled:
-		return
+	if pending_crash_report_text.is_empty(): return
+	if WebStorageGuard.writes_disabled: return
 	var file := FileAccess.open(PENDING_CRASH_REPORT_PATH, FileAccess.WRITE)
 	if file != null:
 		file.store_string(pending_crash_report_text)
@@ -284,25 +266,21 @@ func _new_crash_session_id() -> String:
 
 
 func _unix_now() -> int:
-	if is_instance_valid(host):
-		return host._unix_now()
+	if is_instance_valid(host): return host._unix_now()
 	return int(Time.get_unix_time_from_system())
 
 
 func _parse_json_silent(raw_text: String) -> Variant:
 	var json := JSON.new()
-	if json.parse(raw_text) != OK:
-		return null
+	if json.parse(raw_text) != OK: return null
 	return json.data
 
 
 static func clipboard_text(raw_report: String) -> String:
 	var json := JSON.new()
-	if json.parse(raw_report) != OK:
-		return raw_report
+	if json.parse(raw_report) != OK: return raw_report
 	var parsed = json.data
-	if typeof(parsed) != TYPE_DICTIONARY:
-		return raw_report
+	if typeof(parsed) != TYPE_DICTIONARY: return raw_report
 	var report := parsed as Dictionary
 	var lines := ["Idle Elite crash report v2"]
 	var kind := str(report.get("kind", "java_exception"))
@@ -385,8 +363,7 @@ static func append_save_journal_summary(lines: Array, value: Variant, max_count:
 	var events := _tail_events(value, max_count)
 	var rendered := []
 	for raw_event in events:
-		if typeof(raw_event) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_event) != TYPE_DICTIONARY: continue
 		var event := raw_event as Dictionary
 		var parts := []
 		if event.has("at"):
@@ -399,8 +376,7 @@ static func append_save_journal_summary(lines: Array, value: Variant, max_count:
 				parts.append("%s=%s" % [field, int(event.get(field, 0))])
 		if not parts.is_empty():
 			rendered.append("- %s" % " ".join(parts))
-	if rendered.is_empty():
-		return
+	if rendered.is_empty(): return
 	lines.append("save_events:")
 	lines.append_array(rendered)
 
@@ -409,8 +385,7 @@ static func append_auth_event_summary(lines: Array, value: Variant, max_count: i
 	var events := _tail_events(value, max_count)
 	var rendered := []
 	for raw_event in events:
-		if typeof(raw_event) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_event) != TYPE_DICTIONARY: continue
 		var event := raw_event as Dictionary
 		var parts := []
 		if event.has("at_unix"):
@@ -424,23 +399,20 @@ static func append_auth_event_summary(lines: Array, value: Variant, max_count: i
 		_append_support_field(parts, event, "bound_uid_fingerprint", 12)
 		if not parts.is_empty():
 			rendered.append("- %s" % " ".join(parts))
-	if rendered.is_empty():
-		return
+	if rendered.is_empty(): return
 	lines.append("auth_events:")
 	lines.append_array(rendered)
 
 
 static func _append_support_field(parts: Array, event: Dictionary, field: String, max_length: int) -> void:
-	if not event.has(field):
-		return
+	if not event.has(field): return
 	var clean := _bounded_support_text(event.get(field, ""), max_length)
 	if not clean.is_empty():
 		parts.append("%s=%s" % [field, clean])
 
 
 static func _bounded_support_text(value: Variant, max_length: int) -> String:
-	if max_length <= 0:
-		return ""
+	if max_length <= 0: return ""
 	return str(value).replace("\r", " ").replace("\n", " ").replace("\t", " ").strip_edges().substr(0, max_length)
 
 
@@ -448,13 +420,10 @@ static func append_stack_summary(lines: Array, stack_trace: String) -> void:
 	var stack_lines := []
 	for line in stack_trace.split("\n", false):
 		var trimmed := str(line).strip_edges()
-		if trimmed.is_empty():
-			continue
+		if trimmed.is_empty(): continue
 		stack_lines.append(trimmed)
-		if stack_lines.size() >= 3:
-			break
-	if stack_lines.is_empty():
-		return
+		if stack_lines.size() >= 3: break
+	if stack_lines.is_empty(): return
 	lines.append("stack:")
 	for stack_line in stack_lines:
 		lines.append("- %s" % stack_line)
@@ -486,8 +455,7 @@ static func android_metadata_summary(report: Dictionary, events: Array) -> Strin
 	for i in range(events.size() - 1, -1, -1):
 		var line := str(events[i])
 		var version_index := line.find(" version=")
-		if version_index < 0:
-			continue
+		if version_index < 0: continue
 		var device_index := line.find(" device=", version_index)
 		var build_text := line.substr(version_index + " version=".length(), device_index - version_index - " version=".length()) if device_index >= 0 else line.substr(version_index + " version=".length())
 		var device_text := line.substr(device_index + " device=".length()) if device_index >= 0 else ""
@@ -515,12 +483,10 @@ static func previous_android_lifecycle_before_launch(events: Array) -> String:
 	for i in range(events.size()):
 		if android_diagnostic_event_name(str(events[i])) == "create":
 			launch_index = i
-	if launch_index <= 0:
-		return ""
+	if launch_index <= 0: return ""
 	for i in range(launch_index - 1, -1, -1):
 		var event_name := android_diagnostic_event_name(str(events[i]))
-		if event_name in ANDROID_LIFECYCLE_EVENTS:
-			return event_name
+		if event_name in ANDROID_LIFECYCLE_EVENTS: return event_name
 	return ""
 static func previous_android_lifecycle_was_clean(events: Array) -> bool:
 	return previous_android_lifecycle_before_launch(events) in ANDROID_CLEAN_LIFECYCLE_EVENTS

@@ -4,6 +4,15 @@ const SkillState = preload("res://scripts/progression/skill_state.gd")
 const MasteryState = preload("res://scripts/progression/mastery_state.gd")
 const RecoveryModules = preload("res://scripts/gameplay/recovery_modules.gd")
 const FishingState = preload("res://scripts/fishing/state.gd")
+# Keep the first three approachable and leave room to train the rest.
+const OPENING_RATES := {
+	"fight:push-ups": 98.5, "fight:kick-mud-off-boot": 97.0,
+	"fight:wrestle-stuck-gate-latch": 96.2, "fight:box-suspicious-feed-sack": 91.0,
+	"thieving:borrow-cookie-permanently": 98.6, "thieving:sneak-past-tip-jar": 97.05,
+	"thieving:pocket-couch-coins": 96.0, "thieving:chameleon-camouflage": 88.0,
+	"thieving:steal-a-penny": 85.0, "build:stack-bricks": 98.7,
+	"woodcutting:gather-fallen-branches": 98.8
+}
 var failures: Array[String] = []
 
 func _init() -> void:
@@ -66,7 +75,11 @@ func run() -> void:
 				action.success = updated
 				SkillState.invalidate_stat_caches(game)
 				var new_rate: float = runtime._success_chance(str(skill.id), action)
-				check(new_rate <= old_rate + 0.001, "No hidden success increase: " + key)
+				var expected_base := float(OPENING_RATES.get(key, before[key]))
+				if OPENING_RATES.has(key):
+					check(is_equal_approx(updated, expected_base), "Retuned opening base: " + key)
+				# A decrease in base chance may still leave both rates at 100%.
+				check(new_rate <= old_rate + maxf(0.0, expected_base - float(before[key])) + 0.001, "No hidden success increase: " + key)
 				check(new_rate >= 5.0 and new_rate <= 100.0, "Chance remains a valid probability: " + key)
 				if int(action.unlock) > 10:
 					summary.later_activities += 1
@@ -98,7 +111,7 @@ func run() -> void:
 				var mastery_id: String = AchievementState._mastery_action_id_for_action(game, str(skill.id), action)
 				game.mastery[str(skill.id) + ":" + mastery_id] = {"xp": MasteryState.xp_for_level(1), "level": 1}
 			SkillState.invalidate_stat_caches(game)
-			check(AchievementState.activity_tier_accuracy_bonus(game, str(skill.id), targets[0]) == 5.0, "Previous tier's Bronze reward reaches the next tier: " + str(skill.id) + " T" + str(target_tier))
+			check(AchievementState.activity_tier_accuracy_bonus(game, str(skill.id), targets[0]) == 12.0, "Previous tier's Bronze reward reaches the next tier: " + str(skill.id) + " T" + str(target_tier))
 			for action: Dictionary in targets:
 				if str(skill.id) == "fishing" and not fish.action_should_render_standalone(game, "fishing", action):
 					var tools: Array = FishingState.compatible_tool_ids(str(action.id))
@@ -106,7 +119,10 @@ func run() -> void:
 				SkillState.invalidate_stat_caches(game)
 				var supported: float = runtime._success_chance(str(skill.id), action)
 				var prior := float(unassisted[str(action.id)])
-				check(is_equal_approx(supported, minf(100.0, prior + 5.0)), "Bronze support improves every next-tier activity additively: " + str(action.id))
+				# The same Bronze medals also improve nearby activities. Isolate
+				# that contribution from the five points earned by the banner.
+				var nearby := AchievementState.activity_medal_accuracy_bonus(game, str(skill.id), action)
+				check(is_equal_approx(supported, minf(100.0, prior + 12.0 + nearby)), "Bronze and neighbor support add independently: " + str(action.id))
 				tier_rewards.append({"skill": skill.id, "tier": target_tier, "action": action.id, "before_support": prior, "after_support": supported})
 	var out := FileAccess.open("res://outputs/verification/success-base-oct22/runtime-profiles.json", FileAccess.WRITE)
 	out.store_string(JSON.stringify({"failures": failures, "profiles": profiles, "tier_rewards": tier_rewards}, "  "))

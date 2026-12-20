@@ -23,15 +23,13 @@ static func normalized_soft_interactions(value: Variant) -> Dictionary:
 
 static func normalized_recent_tip_texts(value: Variant, valid_detail_tips: Array) -> Array:
 	var normalized: Array = []
-	if typeof(value) != TYPE_ARRAY:
-		return normalized
+	if typeof(value) != TYPE_ARRAY: return normalized
 	var valid_tips := {}
 	for raw_tip in valid_detail_tips:
 		valid_tips[str(raw_tip)] = true
 	for raw_tip in value:
 		var tip := str(raw_tip).strip_edges()
-		if tip.is_empty() or not valid_tips.has(tip):
-			continue
+		if tip.is_empty() or not valid_tips.has(tip): continue
 		normalized.erase(tip)
 		normalized.append(tip)
 		if normalized.size() > 3:
@@ -41,14 +39,12 @@ static func normalized_recent_tip_texts(value: Variant, valid_detail_tips: Array
 
 static func normalized_passive_modules(loaded_modules: Variant, is_firepit_module: Callable, now_unix: int, limits: Dictionary) -> Dictionary:
 	var normalized := {}
-	if typeof(loaded_modules) != TYPE_DICTIONARY:
-		return normalized
+	if typeof(loaded_modules) != TYPE_DICTIONARY: return normalized
 	var source := loaded_modules as Dictionary
 	for raw_module_id in source.keys():
 		var module_id := str(raw_module_id)
 		var loaded_module = source.get(raw_module_id, {})
-		if module_id.is_empty() or typeof(loaded_module) != TYPE_DICTIONARY:
-			continue
+		if module_id.is_empty() or typeof(loaded_module) != TYPE_DICTIONARY: continue
 		normalized[module_id] = firepit_state(loaded_module as Dictionary, now_unix, limits) if bool(is_firepit_module.call(module_id)) else passive_module_state(loaded_module as Dictionary, now_unix, limits)
 	return normalized
 
@@ -79,8 +75,7 @@ static func passive_module_state(loaded_module: Dictionary, now_unix: int, limit
 
 static func normalized_leaderboard_category_values(loaded_values: Variant, valid_category_id: Callable) -> Dictionary:
 	var normalized := {}
-	if typeof(loaded_values) != TYPE_DICTIONARY:
-		return normalized
+	if typeof(loaded_values) != TYPE_DICTIONARY: return normalized
 	var source := loaded_values as Dictionary
 	for raw_category_id in source.keys():
 		var category_id := str(valid_category_id.call(str(raw_category_id)))
@@ -92,17 +87,14 @@ static func normalized_leaderboard_category_values(loaded_values: Variant, valid
 
 static func normalized_convergence_modules(loaded_modules: Variant, action_data: Callable, is_convergence_action: Callable) -> Dictionary:
 	var normalized := {}
-	if typeof(loaded_modules) != TYPE_DICTIONARY:
-		return normalized
+	if typeof(loaded_modules) != TYPE_DICTIONARY: return normalized
 	var source := loaded_modules as Dictionary
 	for raw_module_id in source.keys():
 		var module_id := str(raw_module_id)
 		var action := action_data.call("build", module_id) as Dictionary
-		if action.is_empty() or not bool(is_convergence_action.call(action)):
-			continue
+		if action.is_empty() or not bool(is_convergence_action.call(action)): continue
 		var loaded_state = source.get(raw_module_id, {})
-		if typeof(loaded_state) != TYPE_DICTIONARY:
-			continue
+		if typeof(loaded_state) != TYPE_DICTIONARY: continue
 		normalized[module_id] = convergence_module_state(loaded_state as Dictionary)
 	return normalized
 
@@ -116,14 +108,12 @@ static func convergence_module_state(loaded_state: Dictionary) -> Dictionary:
 	}
 static func normalized_hub_modules(loaded_modules: Variant, module_defs: Dictionary, max_level: int) -> Dictionary:
 	var normalized := {}
-	if typeof(loaded_modules) != TYPE_DICTIONARY:
-		return normalized
+	if typeof(loaded_modules) != TYPE_DICTIONARY: return normalized
 	var source := loaded_modules as Dictionary
 	for raw_module_id in source.keys():
 		var module_id := str(raw_module_id)
 		var loaded_state = source.get(raw_module_id, {})
-		if not module_defs.has(module_id) or typeof(loaded_state) != TYPE_DICTIONARY:
-			continue
+		if not module_defs.has(module_id) or typeof(loaded_state) != TYPE_DICTIONARY: continue
 		normalized[module_id] = hub_module_state(loaded_state as Dictionary, max_level)
 	return normalized
 static func hub_module_state(loaded_state: Dictionary, max_level: int) -> Dictionary:
@@ -134,28 +124,22 @@ static func hub_module_state(loaded_state: Dictionary, max_level: int) -> Dictio
 	}
 static func normalized_hub_missions(loaded_missions: Variant, normalize_mission: Callable) -> Array:
 	var normalized := []
-	if typeof(loaded_missions) != TYPE_ARRAY:
-		return normalized
+	if typeof(loaded_missions) != TYPE_ARRAY: return normalized
 	for raw_mission in (loaded_missions as Array):
-		if typeof(raw_mission) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_mission) != TYPE_DICTIONARY: continue
 		var mission := normalize_mission.call(raw_mission as Dictionary) as Dictionary
 		if not mission.is_empty():
 			normalized.append(mission)
 	return normalized
 static func payload_regresses_progress(existing_payload: Dictionary, next_payload: Dictionary, skill_defs: Array) -> bool:
-	if existing_payload.is_empty():
-		return false
+	if existing_payload.is_empty(): return false
 	var existing_reset_generation := save_reset_generation(existing_payload)
 	var next_reset_generation := save_reset_generation(next_payload)
-	if next_reset_generation > existing_reset_generation:
-		return false
-	if next_reset_generation < existing_reset_generation:
-		return true
+	if next_reset_generation > existing_reset_generation: return false
+	if next_reset_generation < existing_reset_generation: return true
 	if save_repair_generation(next_payload) < save_repair_generation(existing_payload):
 		return true
-	if payload_regresses_identity(existing_payload, next_payload):
-		return true
+	if payload_regresses_identity(existing_payload, next_payload): return true
 	return payload_regresses_game_progress(existing_payload, next_payload, skill_defs)
 
 
@@ -166,7 +150,9 @@ static func payload_regresses_game_progress(existing_payload: Dictionary, next_p
 		if not prior is Dictionary: continue
 		if not next is Dictionary: return not prior.is_empty()
 		for key in (["axe_xp","felled"] if system=="groves" else ["best_distance","landings"]):
-			if float(next.get(key,0))<float(prior.get(key,0)): return true
+			var stored := float(prior.get(key, 0))
+			var live := float(next.get(key, 0))
+			if live < stored and (key != "best_distance" or not _same_saved_fraction(live, stored)): return true
 		if system=="groves" and prior.get("upgrades",{}) is Dictionary:
 			var new_components = next.get("upgrades",{})
 			if not new_components is Dictionary: return true
@@ -193,33 +179,30 @@ static func payload_regresses_game_progress(existing_payload: Dictionary, next_p
 		if old_levels is Dictionary:
 			for key in ["power","speed","volley"]:
 				if int(new_levels.get(key,0) if new_levels is Dictionary else 0)<int(old_levels.get(key,0)): return true
+	if preload("res://scripts/gameplay/arena_gear.gd").regresses(existing_payload.get("arena_gear", {}), next_payload.get("arena_gear", {})): return true
+	if preload("res://scripts/thieving/street.gd").regresses(existing_payload.get("thieving_street", {}), next_payload.get("thieving_street", {})): return true
 	var prior_production: Dictionary = existing_payload.get("production", {}) if existing_payload.get("production", {}) is Dictionary else {}
 	var next_production: Dictionary = next_payload.get("production", {}) if next_payload.get("production", {}) is Dictionary else {}
-	if bool(prior_production.get("wheel_built",false)) and not bool(next_production.get("wheel_built",false)): return true
-	for key in ["wheel_clearance","wheel_progress"]:
-		if int(next_production.get(key,0)) < int(prior_production.get(key,0)): return true
+	if preload("res://scripts/production/runtime.gd").permanent_progress_regresses(prior_production, next_production): return true
 	var prior_mats: Dictionary = existing_payload.get("mats", {}) if existing_payload.get("mats", {}) is Dictionary else {}
 	var next_mats: Dictionary = next_payload.get("mats", {}) if next_payload.get("mats", {}) is Dictionary else {}
 	for item in ["spyglass","lantern","precision-net"]:
 		if float(prior_mats.get(item,0))>=1 and float(next_mats.get(item,0))<1: return true
 	if preload("res://scripts/progression/project_runtime.gd").regresses(existing_payload.get("activity_projects", {}), next_payload.get("activity_projects", {})):
 		return true
-	if _skill_xp_regresses(existing_payload, next_payload, skill_defs):
-		return true
+	if _skill_xp_regresses(existing_payload, next_payload, skill_defs): return true
 	var wisdom_state = preload("res://scripts/progression/wisdom_state.gd")
 	var prior_wisdom: Dictionary = wisdom_state.normalize_balances(existing_payload.get("wisdom", {}))
 	var next_wisdom: Dictionary = wisdom_state.normalize_balances(next_payload.get("wisdom", {}))
 	for skill_id in prior_wisdom:
-		if int(next_wisdom.get(skill_id, 0)) < int(prior_wisdom[skill_id]):
-			return true
+		if int(next_wisdom.get(skill_id, 0)) < int(prior_wisdom[skill_id]): return true
 	for key in [
 		"activity_start_count",
 		"activity_completion_count",
 		"onboarding_starter_action_completion_count",
 		"guaranteed_success_action_completions",
 	]:
-		if int(next_payload.get(key, 0)) < int(existing_payload.get(key, 0)):
-			return true
+		if int(next_payload.get(key, 0)) < int(existing_payload.get(key, 0)): return true
 	for key in [
 		"manual_activity_unlocks",
 		"built_modules",
@@ -229,8 +212,7 @@ static func payload_regresses_game_progress(existing_payload: Dictionary, next_p
 	]:
 		if _true_dictionary_regresses(existing_payload.get(key, {}), next_payload.get(key, {})):
 			return true
-	if _activity_requirement_unlocks_regress(existing_payload, next_payload):
-		return true
+	if _activity_requirement_unlocks_regress(existing_payload, next_payload): return true
 	for key in [
 		"fishing_net_collect_completed",
 		"fishing_rod_collected",
@@ -272,11 +254,9 @@ static func payload_with_canonical_action_keys(payload: Dictionary, action_id_al
 
 static func _canonical_true_action_dictionary(value: Variant, action_id_aliases: Dictionary) -> Dictionary:
 	var normalized := {}
-	if typeof(value) != TYPE_DICTIONARY:
-		return normalized
+	if typeof(value) != TYPE_DICTIONARY: return normalized
 	for raw_key in (value as Dictionary).keys():
-		if not bool((value as Dictionary).get(raw_key, false)):
-			continue
+		if not bool((value as Dictionary).get(raw_key, false)): continue
 		var key := _canonical_qualified_action_key(str(raw_key), action_id_aliases)
 		if not key.is_empty():
 			normalized[key] = true
@@ -285,34 +265,33 @@ static func _canonical_true_action_dictionary(value: Variant, action_id_aliases:
 
 static func _canonical_requirement_unlock_dictionary(value: Variant, action_id_aliases: Dictionary) -> Dictionary:
 	var normalized := {}
-	if typeof(value) != TYPE_DICTIONARY:
-		return normalized
+	if typeof(value) != TYPE_DICTIONARY: return normalized
 	for raw_key in (value as Dictionary).keys():
-		if not bool((value as Dictionary).get(raw_key, false)):
-			continue
+		if not bool((value as Dictionary).get(raw_key, false)): continue
 		var parts := str(raw_key).split(":", false, 4)
-		if parts.size() < 4:
-			continue
+		if parts.size() < 4: continue
 		var action_key := _canonical_qualified_action_key("%s:%s" % [parts[0], parts[1]], action_id_aliases)
-		if action_key.is_empty():
-			continue
+		if action_key.is_empty(): continue
 		normalized["%s:%s:%s" % [action_key, parts[2], parts[3]]] = true
 	return normalized
 
 
 static func _canonical_mastery_dictionary(value: Variant, action_id_aliases: Dictionary) -> Dictionary:
 	var normalized := {}
-	if typeof(value) != TYPE_DICTIONARY:
-		return normalized
+	if typeof(value) != TYPE_DICTIONARY: return normalized
 	for raw_key in (value as Dictionary).keys():
 		var key := _canonical_qualified_action_key(str(raw_key), action_id_aliases)
 		var raw_state = (value as Dictionary).get(raw_key, {})
-		if key.is_empty() or typeof(raw_state) != TYPE_DICTIONARY:
-			continue
+		if key.is_empty() or typeof(raw_state) != TYPE_DICTIONARY: continue
 		var state := (raw_state as Dictionary).duplicate(true)
+		var raw_xp: Variant = state.get("xp", 0.0)
+		var xp := float(raw_xp) if typeof(raw_xp) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(raw_xp)) and float(raw_xp) > 0.0 else 0.0
+		state["xp"] = xp
 		var existing = normalized.get(key, null)
 		if typeof(existing) == TYPE_DICTIONARY:
-			state["xp"] = maxf(float(state.get("xp", 0.0)), float((existing as Dictionary).get("xp", 0.0)))
+			var existing_raw_xp: Variant = (existing as Dictionary).get("xp", 0.0)
+			var existing_xp := float(existing_raw_xp) if typeof(existing_raw_xp) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(existing_raw_xp)) and float(existing_raw_xp) > 0.0 else 0.0
+			state["xp"] = maxf(xp, existing_xp)
 			state["level"] = maxi(int(state.get("level", 0)), int((existing as Dictionary).get("level", 0)))
 		normalized[key] = state
 	return normalized
@@ -320,8 +299,7 @@ static func _canonical_mastery_dictionary(value: Variant, action_id_aliases: Dic
 
 static func _canonical_qualified_action_key(key: String, action_id_aliases: Dictionary) -> String:
 	var separator := key.find(":")
-	if separator <= 0 or separator >= key.length() - 1:
-		return ""
+	if separator <= 0 or separator >= key.length() - 1: return ""
 	var skill_id := key.substr(0, separator)
 	var action_id := key.substr(separator + 1)
 	var qualified_id := "%s:%s" % [skill_id, action_id]
@@ -329,8 +307,7 @@ static func _canonical_qualified_action_key(key: String, action_id_aliases: Dict
 		action_id = str(action_id_aliases.get(qualified_id, action_id))
 	elif action_id_aliases.has(action_id):
 		action_id = str(action_id_aliases.get(action_id, action_id))
-	if action_id.is_empty():
-		return ""
+	if action_id.is_empty(): return ""
 	return "%s:%s" % [skill_id, action_id]
 
 
@@ -350,22 +327,19 @@ static func payload_regresses_outside_vetted_progress_repair(
 		var repaired_has_key := repaired_payload.has(key)
 		var source_value = repair_source_payload.get(key, null)
 		var repaired_value = repaired_payload.get(key, null)
-		if source_has_key == repaired_has_key and source_value == repaired_value:
-			continue
+		if source_has_key == repaired_has_key and source_value == repaired_value: continue
 		repair_changed_progress = true
 		if repaired_has_key:
 			vetted_baseline[key] = repaired_value
 		else:
 			vetted_baseline.erase(key)
-	if not repair_changed_progress:
-		return true
+	if not repair_changed_progress: return true
 	return payload_regresses_game_progress(vetted_baseline, next_payload, skill_defs)
 
 
 static func _activity_requirement_unlocks_regress(existing_payload: Dictionary, next_payload: Dictionary) -> bool:
 	var existing_value = existing_payload.get("manual_activity_requirement_unlocks", {})
-	if typeof(existing_value) != TYPE_DICTIONARY:
-		return false
+	if typeof(existing_value) != TYPE_DICTIONARY: return false
 	var next_requirements = next_payload.get("manual_activity_requirement_unlocks", {})
 	if typeof(next_requirements) != TYPE_DICTIONARY:
 		next_requirements = {}
@@ -373,16 +347,13 @@ static func _activity_requirement_unlocks_regress(existing_payload: Dictionary, 
 	if typeof(next_full_unlocks) != TYPE_DICTIONARY:
 		next_full_unlocks = {}
 	for raw_key in (existing_value as Dictionary).keys():
-		if not bool((existing_value as Dictionary).get(raw_key, false)):
-			continue
+		if not bool((existing_value as Dictionary).get(raw_key, false)): continue
 		var requirement_key := str(raw_key)
-		if bool((next_requirements as Dictionary).get(requirement_key, false)):
-			continue
+		if bool((next_requirements as Dictionary).get(requirement_key, false)): continue
 		var parts := requirement_key.split(":", false, 4)
 		if parts.size() >= 2:
 			var full_unlock_key := "%s:%s" % [parts[0], parts[1]]
-			if bool((next_full_unlocks as Dictionary).get(full_unlock_key, false)):
-				continue
+			if bool((next_full_unlocks as Dictionary).get(full_unlock_key, false)): continue
 		return true
 	return false
 
@@ -395,19 +366,16 @@ static func _skill_xp_regresses(existing_payload: Dictionary, next_payload: Dict
 	for raw_def in skill_defs:
 		var skill_id := str((raw_def as Dictionary).get("id", ""))
 		var existing_state = (existing_skills as Dictionary).get(skill_id, {})
-		if typeof(existing_state) != TYPE_DICTIONARY:
-			continue
+		if typeof(existing_state) != TYPE_DICTIONARY: continue
 		var next_state = (next_skills as Dictionary).get(skill_id, {})
-		if typeof(next_state) != TYPE_DICTIONARY:
-			return true
+		if typeof(next_state) != TYPE_DICTIONARY: return true
 		if int((next_state as Dictionary).get("xp", 0)) < int((existing_state as Dictionary).get("xp", 0)):
 			return true
 	return false
 
 
 static func _true_dictionary_regresses(existing_value: Variant, next_value: Variant) -> bool:
-	if typeof(existing_value) != TYPE_DICTIONARY:
-		return false
+	if typeof(existing_value) != TYPE_DICTIONARY: return false
 	if typeof(next_value) != TYPE_DICTIONARY:
 		return not (existing_value as Dictionary).is_empty()
 	for raw_key in (existing_value as Dictionary).keys():
@@ -416,28 +384,37 @@ static func _true_dictionary_regresses(existing_value: Variant, next_value: Vari
 	return false
 
 
+# Local writes compare disk to memory. Recovery and cloud sync can compare
+# memory to disk. Accept only an exact JSON round trip in either direction,
+# never a tolerance that could hide lost XP, counters or levels.
+static func _same_saved_fraction(a: float, b: float) -> bool:
+	if not is_finite(a) or not is_finite(b) or a <= 0.0 or b <= 0.0: return false
+	return JSON.parse_string(JSON.stringify(a)) == b or JSON.parse_string(JSON.stringify(b)) == a
+
+
 static func _nested_number_regresses(existing_value: Variant, next_value: Variant, fields: Array) -> bool:
-	if typeof(existing_value) != TYPE_DICTIONARY:
-		return false
+	if typeof(existing_value) != TYPE_DICTIONARY: return false
 	if typeof(next_value) != TYPE_DICTIONARY:
 		return not (existing_value as Dictionary).is_empty()
 	for raw_key in (existing_value as Dictionary).keys():
 		var existing_state = (existing_value as Dictionary).get(raw_key, {})
-		if typeof(existing_state) != TYPE_DICTIONARY:
-			continue
+		if typeof(existing_state) != TYPE_DICTIONARY: continue
 		var next_state = (next_value as Dictionary).get(raw_key, {})
-		if typeof(next_state) != TYPE_DICTIONARY:
-			return true
+		if typeof(next_state) != TYPE_DICTIONARY: return true
 		for raw_field in fields:
 			var field := str(raw_field)
-			if float((next_state as Dictionary).get(field, 0.0)) < float((existing_state as Dictionary).get(field, 0.0)):
+			var existing_raw: Variant = (existing_state as Dictionary).get(field, 0.0)
+			var next_raw: Variant = (next_state as Dictionary).get(field, 0.0)
+			var existing_num := float(existing_raw) if typeof(existing_raw) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(existing_raw)) else 0.0
+			var next_num := float(next_raw) if typeof(next_raw) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(next_raw)) else 0.0
+			if next_num < existing_num:
+				if field == "xp" and _same_saved_fraction(next_num, existing_num): continue
 				return true
 	return false
 
 
 static func _thieving_trophies_regress(existing_value: Variant, next_value: Variant) -> bool:
-	if typeof(existing_value) != TYPE_DICTIONARY:
-		return false
+	if typeof(existing_value) != TYPE_DICTIONARY: return false
 	if typeof(next_value) != TYPE_DICTIONARY:
 		return not (existing_value as Dictionary).is_empty()
 	for raw_key in (existing_value as Dictionary).keys():
@@ -447,53 +424,43 @@ static func _thieving_trophies_regress(existing_value: Variant, next_value: Vari
 			was_stolen = bool((existing_state as Dictionary).get("stolen", false))
 		else:
 			was_stolen = bool(existing_state)
-		if not was_stolen:
-			continue
+		if not was_stolen: continue
 		var next_state = (next_value as Dictionary).get(raw_key, false)
 		var is_stolen := false
 		if typeof(next_state) == TYPE_DICTIONARY:
 			is_stolen = bool((next_state as Dictionary).get("stolen", false))
 		else:
 			is_stolen = bool(next_state)
-		if not is_stolen:
-			return true
+		if not is_stolen: return true
 	return false
 
 
 static func payload_regresses_identity(existing_payload: Dictionary, next_payload: Dictionary) -> bool:
-	if existing_payload.is_empty():
-		return false
+	if existing_payload.is_empty(): return false
 	var existing_claimed := bool(existing_payload.get("leaderboard_profile_claimed", false))
 	var existing_verified := bool(existing_payload.get("leaderboard_name_claim_verified", false))
 	var next_claimed := bool(next_payload.get("leaderboard_profile_claimed", false))
 	var next_verified := bool(next_payload.get("leaderboard_name_claim_verified", false))
 	var claimed_name_released := IdentitySafety.fresh_start_claimed_name_released(existing_payload, next_payload)
-	if existing_claimed and not next_claimed and not claimed_name_released:
-		return true
-	if existing_verified and not next_verified and not claimed_name_released:
-		return true
+	if existing_claimed and not next_claimed and not claimed_name_released: return true
+	if existing_verified and not next_verified and not claimed_name_released: return true
 	if (existing_claimed or existing_verified) and not claimed_name_released:
 		for required_key in ["leaderboard_display_name", "leaderboard_name_key"]:
 			var existing_value := str(existing_payload.get(required_key, "")).strip_edges()
 			var next_value := str(next_payload.get(required_key, "")).strip_edges()
-			if existing_value.is_empty() or next_value != existing_value:
-				return true
+			if existing_value.is_empty() or next_value != existing_value: return true
 
 	var existing_bound_uid := str(existing_payload.get("leaderboard_auth_bound_uid", "")).strip_edges()
 	var next_bound_uid := str(next_payload.get("leaderboard_auth_bound_uid", "")).strip_edges()
-	if not existing_bound_uid.is_empty() and next_bound_uid != existing_bound_uid:
-		return true
+	if not existing_bound_uid.is_empty() and next_bound_uid != existing_bound_uid: return true
 
 	var existing_provider := str(existing_payload.get("leaderboard_auth_provider", "")).strip_edges()
 	var next_provider := str(next_payload.get("leaderboard_auth_provider", "")).strip_edges()
-	if not existing_provider.is_empty() and next_provider.is_empty():
-		return true
-	if existing_provider == "google" and next_provider != "google":
-		return true
+	if not existing_provider.is_empty() and next_provider.is_empty(): return true
+	if existing_provider == "google" and next_provider != "google": return true
 	var existing_refresh_token := str(existing_payload.get("leaderboard_auth_refresh_token", "")).strip_edges()
 	var next_refresh_token := str(next_payload.get("leaderboard_auth_refresh_token", "")).strip_edges()
-	if not existing_refresh_token.is_empty() and next_refresh_token.is_empty():
-		return true
+	if not existing_refresh_token.is_empty() and next_refresh_token.is_empty(): return true
 
 	var existing_player_id := str(existing_payload.get("leaderboard_player_id", "")).strip_edges()
 	var next_player_id := str(next_payload.get("leaderboard_player_id", "")).strip_edges()
@@ -527,8 +494,7 @@ static func payload_regresses_identity(existing_payload: Dictionary, next_payloa
 		return false
 	var existing_name_transfer_required := bool(existing_payload.get("leaderboard_name_transfer_required", false))
 	var next_name_transfer_required := bool(next_payload.get("leaderboard_name_transfer_required", false))
-	if existing_name_transfer_required and not next_name_transfer_required:
-		return true
+	if existing_name_transfer_required and not next_name_transfer_required: return true
 	var existing_legacy_username_recovery_required := bool(existing_payload.get("leaderboard_legacy_username_recovery_required", false))
 	var next_legacy_username_recovery_required := bool(next_payload.get("leaderboard_legacy_username_recovery_required", false))
 	if existing_legacy_username_recovery_required and not next_legacy_username_recovery_required:
@@ -558,24 +524,20 @@ static func payload_regresses_identity(existing_payload: Dictionary, next_payloa
 static func payload_has_recoverable_identity_inconsistency(payload: Dictionary) -> bool:
 	var claimed := bool(payload.get("leaderboard_profile_claimed", false))
 	var verified := bool(payload.get("leaderboard_name_claim_verified", false))
-	if claimed != verified:
-		return true
+	if claimed != verified: return true
 	if not claimed:
 		# Older clients could retain a real profile name/key while losing both trust
 		# flags. Keep that metadata as an untrusted recovery hint instead of treating
 		# it as a guest profile and erasing it on the next save.
 		return not str(payload.get("leaderboard_name_key", "")).strip_edges().is_empty()
 	for required_key in ["leaderboard_display_name", "leaderboard_name_key", "leaderboard_player_id"]:
-		if str(payload.get(required_key, "")).strip_edges().is_empty():
-			return true
+		if str(payload.get(required_key, "")).strip_edges().is_empty(): return true
 	return false
 
 
 static func vetted_identity_repair_is_safe(existing_payload: Dictionary, next_payload: Dictionary) -> bool:
-	if not payload_has_recoverable_identity_inconsistency(existing_payload):
-		return false
-	if not bool(next_payload.get("leaderboard_auth_recovery_required", false)):
-		return false
+	if not payload_has_recoverable_identity_inconsistency(existing_payload): return false
+	if not bool(next_payload.get("leaderboard_auth_recovery_required", false)): return false
 	for stable_key in [
 		"leaderboard_player_id",
 		"leaderboard_auth_bound_uid",
@@ -591,8 +553,7 @@ static func vetted_identity_repair_is_safe(existing_payload: Dictionary, next_pa
 	if not existing_name_key.is_empty() and next_name_key != existing_name_key:
 		var next_claimed := bool(next_payload.get("leaderboard_profile_claimed", false))
 		var next_verified := bool(next_payload.get("leaderboard_name_claim_verified", false))
-		if not next_name_key.is_empty() or next_claimed or next_verified:
-			return false
+		if not next_name_key.is_empty() or next_claimed or next_verified: return false
 	if bool(next_payload.get("leaderboard_profile_claimed", false)) and not bool(existing_payload.get("leaderboard_profile_claimed", false)):
 		return false
 	if bool(next_payload.get("leaderboard_name_claim_verified", false)) and not bool(existing_payload.get("leaderboard_name_claim_verified", false)):
@@ -616,11 +577,9 @@ static func stable_account_uid(payload: Dictionary) -> String:
 	var player_id := str(payload.get("leaderboard_player_id", "")).strip_edges()
 	var bound_uid := str(payload.get("leaderboard_auth_bound_uid", "")).strip_edges()
 	if not bound_uid.is_empty():
-		if not player_id.is_empty() and player_id != bound_uid:
-			return ""
+		if not player_id.is_empty() and player_id != bound_uid: return ""
 		return bound_uid
-	if player_id.is_empty() or _player_id_is_local_placeholder(player_id):
-		return ""
+	if player_id.is_empty() or _player_id_is_local_placeholder(player_id): return ""
 	var provider := str(payload.get("leaderboard_auth_provider", "")).strip_edges()
 	var has_account_evidence := (
 		bool(payload.get("leaderboard_profile_claimed", false))
@@ -638,12 +597,10 @@ static func payloads_share_stable_account_boundary(first_payload: Dictionary, se
 
 static func _player_id_is_local_placeholder(player_id: String) -> bool:
 	var clean := player_id.strip_edges()
-	if clean.length() != 33 or not clean.begins_with("p"):
-		return false
+	if clean.length() != 33 or not clean.begins_with("p"): return false
 	for index in range(1, clean.length()):
 		var code := clean.unicode_at(index)
-		if not ((code >= 48 and code <= 57) or (code >= 97 and code <= 102)):
-			return false
+		if not ((code >= 48 and code <= 57) or (code >= 97 and code <= 102)): return false
 	return true
 
 
@@ -657,18 +614,15 @@ static func save_repair_generation(data: Dictionary) -> int:
 
 static func total_skill_xp_evidence(data: Dictionary, skill_defs: Array) -> int:
 	var loaded_skills = data.get("skills", {})
-	if typeof(loaded_skills) != TYPE_DICTIONARY:
-		return 0
+	if typeof(loaded_skills) != TYPE_DICTIONARY: return 0
 	var total_xp := 0
 	var source := loaded_skills as Dictionary
 	for raw_def in skill_defs:
 		var skill_def := raw_def as Dictionary
 		var skill_id := str(skill_def.get("id", ""))
-		if skill_id.is_empty() or not source.has(skill_id):
-			continue
+		if skill_id.is_empty() or not source.has(skill_id): continue
 		var skill_state = source.get(skill_id, {})
-		if typeof(skill_state) != TYPE_DICTIONARY:
-			continue
+		if typeof(skill_state) != TYPE_DICTIONARY: continue
 		var state := skill_state as Dictionary
 		total_xp += maxi(0, int(state.get("xp", 0)))
 	return total_xp
@@ -703,16 +657,14 @@ static func _positive_number_evidence(data: Dictionary, keys: Array) -> int:
 			evidence += 1
 	return evidence
 static func _dictionary_true_evidence(value: Variant) -> int:
-	if typeof(value) != TYPE_DICTIONARY:
-		return 0
+	if typeof(value) != TYPE_DICTIONARY: return 0
 	var evidence := 0
 	for raw_key in (value as Dictionary).keys():
 		if bool((value as Dictionary).get(raw_key, false)):
 			evidence += 1
 	return evidence
 static func _mastery_evidence(value: Variant) -> int:
-	if typeof(value) != TYPE_DICTIONARY:
-		return 0
+	if typeof(value) != TYPE_DICTIONARY: return 0
 	var evidence := 0
 	for raw_state in (value as Dictionary).values():
 		if typeof(raw_state) == TYPE_DICTIONARY and float((raw_state as Dictionary).get("xp", 0.0)) > 0.0:
@@ -721,12 +673,10 @@ static func _mastery_evidence(value: Variant) -> int:
 
 
 static func _hub_module_evidence(value: Variant) -> int:
-	if typeof(value) != TYPE_DICTIONARY:
-		return 0
+	if typeof(value) != TYPE_DICTIONARY: return 0
 	var evidence := 0
 	for raw_state in (value as Dictionary).values():
-		if typeof(raw_state) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_state) != TYPE_DICTIONARY: continue
 		var state := raw_state as Dictionary
 		if int(state.get("level", 0)) > 0 or bool(state.get("building", false)):
 			evidence += 1
@@ -734,8 +684,7 @@ static func _hub_module_evidence(value: Variant) -> int:
 
 
 static func _thieving_trophy_evidence(value: Variant) -> int:
-	if typeof(value) != TYPE_DICTIONARY:
-		return 0
+	if typeof(value) != TYPE_DICTIONARY: return 0
 	var evidence := 0
 	for raw_state in (value as Dictionary).values():
 		if typeof(raw_state) == TYPE_DICTIONARY and bool((raw_state as Dictionary).get("stolen", false)):
@@ -746,22 +695,7 @@ static func _thieving_trophy_evidence(value: Variant) -> int:
 
 
 static func has_known_skill_progress(data: Dictionary, skill_defs: Array) -> bool:
-	var loaded_skills = data.get("skills", {})
-	if typeof(loaded_skills) != TYPE_DICTIONARY:
-		return false
-	var source := loaded_skills as Dictionary
-	for raw_def in skill_defs:
-		var skill_def := raw_def as Dictionary
-		var skill_id := str(skill_def.get("id", ""))
-		if skill_id.is_empty() or not source.has(skill_id):
-			continue
-		var skill_state = source.get(skill_id, {})
-		if typeof(skill_state) != TYPE_DICTIONARY:
-			continue
-		var state := skill_state as Dictionary
-		if int(state.get("level", 1)) > 1 or int(state.get("xp", 0)) > 0:
-			return true
-	return false
+	return has_non_tutorial_skill_progress(data, skill_defs, "")
 
 
 static func has_progress_beyond_onboarding(data: Dictionary, skill_defs: Array, tutorial_starter_skill_id: String) -> bool:
@@ -770,8 +704,7 @@ static func has_progress_beyond_onboarding(data: Dictionary, skill_defs: Array, 
 
 static func has_non_tutorial_skill_progress(data: Dictionary, skill_defs: Array, tutorial_starter_skill_id: String) -> bool:
 	var loaded_skills = data.get("skills", {})
-	if typeof(loaded_skills) != TYPE_DICTIONARY:
-		return false
+	if typeof(loaded_skills) != TYPE_DICTIONARY: return false
 	var source := loaded_skills as Dictionary
 	for raw_def in skill_defs:
 		var skill_def := raw_def as Dictionary
@@ -779,18 +712,15 @@ static func has_non_tutorial_skill_progress(data: Dictionary, skill_defs: Array,
 		if skill_id.is_empty() or skill_id == tutorial_starter_skill_id or not source.has(skill_id):
 			continue
 		var skill_state = source.get(skill_id, {})
-		if typeof(skill_state) != TYPE_DICTIONARY:
-			continue
+		if typeof(skill_state) != TYPE_DICTIONARY: continue
 		var state := skill_state as Dictionary
-		if int(state.get("level", 1)) > 1 or int(state.get("xp", 0)) > 0:
-			return true
+		if int(state.get("level", 1)) > 1 or int(state.get("xp", 0)) > 0: return true
 	return false
 
 
 static func manual_activity_unlock_count(data: Dictionary) -> int:
 	var raw_manual = data.get("manual_activity_unlocks", {})
-	if typeof(raw_manual) != TYPE_DICTIONARY:
-		return 0
+	if typeof(raw_manual) != TYPE_DICTIONARY: return 0
 	var manual := raw_manual as Dictionary
 	var count := 0
 	for raw_key in manual.keys():
@@ -799,8 +729,39 @@ static func manual_activity_unlock_count(data: Dictionary) -> int:
 	return count
 
 
+const ONBOARDING_COMPLETION_FLAGS := [
+	"onboarding_tutorial_complete",
+	"onboarding_explore_tip_seen",
+	"skill_swipe_tip_seen",
+	"stamina_gauge_tip_seen",
+	"onboarding_swipe_tip_eligible",
+	"onboarding_swipe_navigation_unlocked",
+	"onboarding_fight_summary_revealed",
+	"onboarding_fight_auto_run_message_shown",
+	"onboarding_fight_stamina_revealed",
+	"onboarding_fight_action_stats_revealed",
+]
+
+
+# A new installation writes its first save before the player can tap.
+# Only that explicit opening state should resume. Legacy saves stay graduated.
+static func should_resume_opening(data: Dictionary, skill_defs: Array) -> bool:
+	if data.get("tutorial_active") != true or not data.has("onboarding_tutorial_complete") or data.get("tutorial_step") != 1:
+		return false
+	for key in ["activity_start_tip_seen", "onboarding_first_module_center_released"] + ONBOARDING_COMPLETION_FLAGS:
+		if data.get(key, false) != false: return false
+	for key in ["activity_start_count", "activity_completion_count", "onboarding_starter_action_completion_count"]:
+		if data.get(key, 0) != 0: return false
+	return (
+		data.get("running_action_id", "") == ""
+		and data.get("event_running_action_id", "") == ""
+		and not has_known_skill_progress(data, skill_defs)
+		and manual_activity_unlock_count(data) == 0
+	)
+
+
 static func mark_onboarding_complete(data: Dictionary) -> void:
-	for key in ["onboarding_tutorial_complete", "onboarding_explore_tip_seen", "skill_swipe_tip_seen", "stamina_gauge_tip_seen", "onboarding_swipe_tip_eligible", "onboarding_swipe_navigation_unlocked", "onboarding_fight_summary_revealed", "onboarding_fight_auto_run_message_shown", "onboarding_fight_stamina_revealed", "onboarding_fight_action_stats_revealed"]:
+	for key in ONBOARDING_COMPLETION_FLAGS:
 		data[key] = true
 	data["tutorial_active"] = false
 	data["tutorial_step"] = 4

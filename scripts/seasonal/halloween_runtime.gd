@@ -6,6 +6,9 @@ const EVENT_ID := "halloween-2026"
 const MAX_CANDY := 1000000
 var host
 var enabled := false
+var first_day := 0
+var last_day := 0
+var trick_action: Dictionary = {}
 var ends_at_unix := 0
 var was_active := false
 var launch_greeting_enabled := false
@@ -26,6 +29,9 @@ func _init(host_ref) -> void:
 func configure(events: Variant) -> void:
 	var config: Dictionary = events.get(EVENT_ID, {}) if events is Dictionary else {}
 	enabled = bool(config.get("enabled", false))
+	first_day = int(config.get("first_day", 0))
+	last_day = int(config.get("last_day", 0))
+	trick_action = {}
 	ends_at_unix = maxi(0, int(config.get("ends_at_unix", 0)))
 	was_active = active()
 	var greeting: Dictionary = config.get("launch_greeting", {}) if config.get("launch_greeting", {}) is Dictionary else {}
@@ -33,18 +39,23 @@ func configure(events: Variant) -> void:
 	launch_greeting_end_date = str(greeting.get("ends_before_local_date", ""))
 	launch_greeting_art = str(greeting.get("art", ""))
 
-func active() -> bool:
-	return enabled and (ends_at_unix == 0 or host._unix_now() < ends_at_unix)
+func today() -> int:
+	var date := Time.get_date_dict_from_system()
+	return date.year * 10000 + date.month * 100 + date.day
+
+func active(date := 0) -> bool:
+	if not enabled or first_day <= 0: return false
+	if date == 0: date = today()
+	return date >= first_day and date <= last_day and (ends_at_unix == 0 or host._unix_now() < ends_at_unix)
 
 func launch_greeting_eligible(local_date: Dictionary = {}) -> bool:
 	return host.loaded_save_this_boot and not host._onboarding_runtime().tutorial_active and not launch_greeting_claimed and launch_greeting_window_open(local_date)
 
 func launch_greeting_window_open(local_date: Dictionary = {}) -> bool:
-	if not launch_greeting_enabled or not active(): return false
+	if not launch_greeting_enabled: return false
 	# Require the explicit cutoff; a missing/malformed date must never enable
 	# an indefinitely repeating seasonal greeting.
-	if launch_greeting_end_date.length() != 10:
-		return false
+	if launch_greeting_end_date.length() != 10: return false
 	var cutoff := launch_greeting_end_date.split("-")
 	if cutoff.size() != 3 or cutoff[0].length() != 4 or cutoff[1].length() != 2 or cutoff[2].length() != 2: return false
 	for part in cutoff:
@@ -53,11 +64,12 @@ func launch_greeting_window_open(local_date: Dictionary = {}) -> bool:
 	var month := int(cutoff[1])
 	var day := int(cutoff[2])
 	if year < 2026 or month < 1 or month > 12 or day < 1 or day > 31: return false
-	var date := Time.get_date_dict_from_system(false) if local_date.is_empty() else local_date
-	if not date.has("year") or not date.has("month") or not date.has("day"): return false
-	var today := int(date.year) * 10000 + int(date.month) * 100 + int(date.day)
+	var local_day := today()
+	if not local_date.is_empty():
+		if not local_date.has_all(["year","month","day"]): return false
+		local_day = int(local_date.year) * 10000 + int(local_date.month) * 100 + int(local_date.day)
 	var exclusive_end := year * 10000 + month * 100 + day
-	return int(date.year) == year and today < exclusive_end
+	return local_day >= year * 10000 + 101 and local_day < exclusive_end and active(local_day)
 
 func claim_launch_greeting(local_date: Dictionary = {}) -> bool:
 	if not launch_greeting_eligible(local_date): return false
@@ -71,7 +83,7 @@ func process_launch_greeting() -> void:
 	if greeting_visible():
 		if not launch_greeting_window_open(): dismiss_launch_greeting()
 		return
-	if not host.loaded_save_this_boot or launch_greeting_claimed or DisplayServer.get_name() == "headless" or not launch_greeting_eligible(): return
+	if not was_active or launch_greeting_claimed or DisplayServer.get_name() == "headless" or not launch_greeting_eligible(): return
 	var boot = host._boot_warmup_runtime()
 	if not host.startup_initialized or boot.active or is_instance_valid(boot.overlay): return
 	var save = host._save_runtime()
@@ -101,13 +113,18 @@ func gives_candy(skill_id: String, action_id: String) -> bool:
 func record_success(skill_id: String, action_id: String, feedback := true) -> void:
 	if not gives_candy(skill_id, action_id): return
 	# A success, not a button press or a failed attempt, earns one piece.
-	var before := candy
-	candy = mini(MAX_CANDY, candy + 1)
-	ever_earned = true
-	host._mark_save_dirty("Halloween candy earned")
-	changed.emit()
+	var gained := grant_candy(1, "Halloween candy earned")
 	if feedback:
-		host.material_runtime.report_collected_item(host._action_key(skill_id,action_id),"candy",candy-before)
+		host.material_runtime.report_collected_item(host._action_key(skill_id,action_id),"candy",gained)
+
+func grant_candy(amount: int, reason: String) -> int:
+	if amount <= 0: return 0
+	var before := candy
+	candy = mini(MAX_CANDY, candy + amount)
+	ever_earned = true
+	host._mark_save_dirty(reason)
+	changed.emit()
+	return candy - before
 
 func eat(skill_id: String, feedback := true) -> int:
 	if candy <= 0 or skill_id == "fishing" or not SkillState.has_skill_id(host.skill_defs, skill_id): return 0
@@ -196,14 +213,6 @@ func sync_expiry() -> void:
 	var is_active := active()
 	if was_active == is_active: return
 	was_active = is_active
-	if not is_active:
-		var action: Dictionary = host._action_data("thieving", "trick-or-treat")
-		if host.running_action_id == "trick-or-treat":
-			host._action_runtime()._stop_running_action("thieving", "trick-or-treat")
-		host.actions_by_skill.get("thieving", []).erase(action)
-		host.actions_by_key.erase("thieving:trick-or-treat")
-		host._project_runtime().configure()
-		host._project_runtime().queue_availability_refresh()
-		if host.desktop_layout.enabled(): host.desktop_layout.queue_column_refresh("thieving")
-		else: host._skill_detail_surface().call_deferred("_refresh_visible_skill_detail_action_list", -1, "thieving")
+	if not is_active and greeting_visible(): dismiss_launch_greeting()
+	host.activity_data_catalog.sync_seasonal_action(host, "thieving", trick_action, is_active)
 	changed.emit()

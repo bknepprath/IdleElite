@@ -61,6 +61,7 @@ func run() -> void:
 						start = Time.get_ticks_usec()
 						var actual: String = unlocks._fishing_next_visible_auto_unlock_action_id()
 						new_us += Time.get_ticks_usec() - start
+						check(unlocks._fishing_next_visible_auto_unlock_action_id() == expected, "Cached fishing unlock differs from the live action")
 						check(actual == expected, "Unlock mismatch: level=%s tool=%s prefix=%s expected=%s actual=%s" % [level, tool.id, unlocked_count, expected, actual])
 						cases += 1
 						if not actual.is_empty(): positive_cases += 1

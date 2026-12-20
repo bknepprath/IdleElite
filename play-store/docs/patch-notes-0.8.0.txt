@@ -1,0 +1,11 @@
+Update 12/13/26
+v0.8.0
+added Pack Santa's Gifts at level 5 Building through December 31
+match gifts for candy and XP lamps
+added Inventory
+moved Ad Bonus to Settings
+added 6 groves to Woodcutting
+added Fight the Current, Practice Slingshot and Clear Rockslide to Fighting
+added 9 other Building activities
+made timed events and knockout timers easier to see
+fixed an issue that could stop progress from saving

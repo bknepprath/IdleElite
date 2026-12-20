@@ -21,8 +21,7 @@ class OrganicLeaderboardBorder extends Control:
 		if what == NOTIFICATION_RESIZED:
 			queue_redraw()
 	func _draw() -> void:
-		if size.x <= 220.0 or size.y <= 320.0:
-			return
+		if size.x <= 220.0 or size.y <= 320.0: return
 		draw_rect(Rect2(Vector2.ZERO, size), border_color)
 		var paper_shape := _inner_paper_shape()
 		draw_polygon(paper_shape, PackedColorArray([paper_color]))
@@ -58,29 +57,15 @@ class OrganicLeaderboardBorder extends Control:
 			var inv := 1.0 - t
 			points.append(inv * inv * inv * p0 + 3.0 * inv * inv * t * c1 + 3.0 * inv * t * t * c2 + t * t * t * p3)
 static func dropdown(color: Color, pressed := false, ink_color := Color.BLACK) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color.darkened(0.06 if pressed else 0.0)
-	style.border_color = ink_color
-	style.set_border_width_all(FRAME_STROKE_WIDTH)
-	style.set_corner_radius_all(23)
-	style.content_margin_left = 35
-	style.content_margin_right = 35
-	style.content_margin_top = 21 + (3 if pressed else 0)
-	style.content_margin_bottom = 21 - (2 if pressed else 0)
+	var style := UiLayout.panel_style(color.darkened(0.06 if pressed else 0.0), ink_color, FRAME_STROKE_WIDTH, 23)
+	UiLayout.content_margins(style, 35, 21 + (3 if pressed else 0), 35, 21 - (2 if pressed else 0))
 	style.shadow_color = Color(0.08, 0.07, 0.06, 0.28 if not pressed else 0.14)
 	style.shadow_size = 5 if not pressed else 4
 	style.shadow_offset = Vector2(0, 4 if not pressed else 2)
 	return style
 static func player_card(color: Color, pressed := false, ink_color := Color.BLACK) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color.darkened(0.06 if pressed else 0.0)
-	style.border_color = ink_color
-	style.set_border_width_all(FRAME_STROKE_WIDTH)
-	style.set_corner_radius_all(29)
-	style.content_margin_left = 24
-	style.content_margin_right = 24
-	style.content_margin_top = 20 + (3 if pressed else 0)
-	style.content_margin_bottom = 20 - (2 if pressed else 0)
+	var style := UiLayout.panel_style(color.darkened(0.06 if pressed else 0.0), ink_color, FRAME_STROKE_WIDTH, 29)
+	UiLayout.content_margins(style, 24, 20 + (3 if pressed else 0), 24, 20 - (2 if pressed else 0))
 	style.shadow_color = Color(0.08, 0.07, 0.06, 0.32 if not pressed else 0.16)
 	style.shadow_size = 6 if not pressed else 5
 	style.shadow_offset = Vector2(0, 5 if not pressed else 2)
@@ -90,10 +75,7 @@ static func rank_badge() -> StyleBoxFlat:
 	style.bg_color = Color(1, 1, 1, 0)
 	style.border_color = Color(0, 0, 0, 0)
 	style.set_border_width_all(0)
-	style.content_margin_left = 0
-	style.content_margin_right = 0
-	style.content_margin_top = 0
-	style.content_margin_bottom = 0
+	UiLayout.content_margins(style, 0, 0, 0, 0)
 	return style
 func _init(host_ref = null) -> void:
 	host = host_ref
@@ -107,8 +89,7 @@ func _page_ink() -> Color:
 func _page_frame_ink() -> Color:
 	return host.COLOR_DARK_LINE if host.dark_mode_enabled else host.COLOR_INK
 func _show_leaderboard() -> void:
-	if not host._navigation_shell()._top_level_nav_allowed("leaderboard"):
-		return
+	if not host._navigation_shell()._top_level_nav_allowed("leaderboard"): return
 	host._online_runtime().ensure_leaderboard_http()
 	if host.current_screen == "settings":
 		host._settings_surface()._disarm_reset_data_confirmation()
@@ -120,6 +101,7 @@ func _show_leaderboard() -> void:
 	host.button_press_runtime.play_default_button_sfx()
 	host._navigation_shell()._render_screen()
 
+const UiLayout = preload("res://scripts/ui/ui_layout.gd")
 
 func _render_leaderboard_page() -> void:
 	if host.desktop_layout.enabled() and host.desktop_layout.social_tab == "scores":
@@ -150,8 +132,10 @@ func _render_leaderboard_page() -> void:
 
 	var rows = _display_rows_for_category(host.leaderboard_state.category_id)
 	displayed_local_score_key = _local_score_key()
-	var page_frame = _leaderboard_page_frame(rows)
+	var local_only: bool = rows.size() == 1 and rows[0].get("local_fallback", false) and not host._online_runtime()._leaderboard_firebase_enabled()
+	var page_frame = _leaderboard_page_frame(rows, local_only)
 	stack.add_child(page_frame)
+	if local_only: return
 	if host.desktop_layout.enabled() and host.desktop_layout.social_tab == "scores":
 		var status = host._label(_player_sync_status().title, 42, host.COLOR_INK, HORIZONTAL_ALIGNMENT_CENTER)
 		status.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -203,8 +187,7 @@ func _display_rows_for_category(category_id: String) -> Array:
 	var state = host.leaderboard_state
 	var valid_id: String = state.valid_category_id(category_id)
 	var server_rows: Array = state.rows_for_category(valid_id)
-	if host.god_mode_save_tainted:
-		return server_rows
+	if host.god_mode_save_tainted: return server_rows
 	var local_row := {
 		"player_id": host.leaderboard_profile.player_id,
 		"name": host.leaderboard_profile.display_name,
@@ -217,7 +200,7 @@ func _display_rows_for_category(category_id: String) -> Array:
 	return rows_with_local_score(server_rows, local_row, valid_id == state.CATEGORY_TOTAL_LEVEL, state.TOP_COUNT, state.fetch_unix_by_category.has(valid_id))
 
 
-func _leaderboard_page_frame(rows: Array) -> Control:
+func _leaderboard_page_frame(rows: Array, local_only := false) -> Control:
 	var frame := Control.new()
 	frame.custom_minimum_size = Vector2(_leaderboard_frame_width(), _leaderboard_page_frame_height(rows.size()))
 	for row_data in rows:
@@ -233,10 +216,7 @@ func _leaderboard_page_frame(rows: Array) -> Control:
 	frame.add_child(border)
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 95)
-	margin.add_theme_constant_override("margin_right", 95)
-	margin.add_theme_constant_override("margin_top", 150)
-	margin.add_theme_constant_override("margin_bottom", 165)
+	UiLayout.padding(margin, 95, 150, 95, 165)
 	frame.add_child(margin)
 	var stack := VBoxContainer.new()
 	stack.alignment = BoxContainer.ALIGNMENT_BEGIN
@@ -248,6 +228,11 @@ func _leaderboard_page_frame(rows: Array) -> Control:
 	stack.add_child(title)
 
 	stack.add_child(_leaderboard_category_dropdown())
+	if local_only:
+		var card := _leaderboard_player_card()
+		card.custom_minimum_size.y = 310
+		stack.add_child(card)
+		return frame
 
 	var list_stack := VBoxContainer.new()
 	list_stack.custom_minimum_size = Vector2(790, 0)
@@ -278,18 +263,12 @@ func _leaderboard_player_overlay() -> Control:
 	var overlay := Control.new()
 	var content_width = host._skill_content_width()
 	overlay.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	overlay.offset_left = -content_width * 0.5
-	overlay.offset_right = content_width * 0.5
-	overlay.offset_top = -float(PLAYER_OVERLAY_HEIGHT)
-	overlay.offset_bottom = -17.0
+	UiLayout.offsets(overlay, -content_width * 0.5, -float(PLAYER_OVERLAY_HEIGHT), content_width * 0.5, -17.0)
 	overlay.z_index = 32
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var card := _leaderboard_player_card()
 	card.set_anchors_preset(Control.PRESET_FULL_RECT)
-	card.offset_left = 28
-	card.offset_right = -28
-	card.offset_top = 12
-	card.offset_bottom = -12
+	UiLayout.offsets(card, 28, 12, -28, -12)
 	overlay.add_child(card)
 	return overlay
 
@@ -336,8 +315,7 @@ func _leaderboard_category_dropdown() -> Button:
 
 func _leaderboard_category_selected(index: int) -> void:
 	var category_id: String = host.leaderboard_state.select_category_index(index)
-	if category_id.is_empty():
-		return
+	if category_id.is_empty(): return
 	host._online_runtime().fetch_leaderboard_category(category_id)
 	_refresh_if_visible()
 
@@ -368,10 +346,7 @@ func _leaderboard_player_card() -> Control:
 	host.button_press_runtime.attach_button_depress_animation(card, 0.986)
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 19)
-	margin.add_theme_constant_override("margin_right", 19)
-	margin.add_theme_constant_override("margin_top", 14)
-	margin.add_theme_constant_override("margin_bottom", 14)
+	UiLayout.padding(margin, 19, 14, 19, 14)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(margin)
 	var row := Control.new()
@@ -385,20 +360,11 @@ func _leaderboard_player_card() -> Control:
 	avatar.anchor_right = 0.0
 	avatar.anchor_top = 0.5
 	avatar.anchor_bottom = 0.5
-	avatar.offset_left = 0.0
-	avatar.offset_right = 116.0
-	avatar.offset_top = -58.0
-	avatar.offset_bottom = 58.0
+	UiLayout.offsets(avatar, 0.0, -58.0, 116.0, 58.0)
 	row.add_child(avatar)
 	var copy := VBoxContainer.new()
-	copy.anchor_left = 0.0
-	copy.anchor_right = 1.0
-	copy.anchor_top = 0.0
-	copy.anchor_bottom = 1.0
-	copy.offset_left = 133.0
-	copy.offset_right = -357.0
-	copy.offset_top = 0.0
-	copy.offset_bottom = 0.0
+	copy.set_anchors_preset(Control.PRESET_FULL_RECT, true)
+	UiLayout.offsets(copy, 133.0, 0.0, -357.0, 0.0)
 	copy.alignment = BoxContainer.ALIGNMENT_CENTER
 	copy.add_theme_constant_override("separation", 1)
 	copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -414,16 +380,14 @@ func _leaderboard_player_card() -> Control:
 	for score_line in score_text.split("  |  "):
 		copy.add_child(host._label(score_line, 52, _page_color("#4b3828", "#c7c0b4"), HORIZONTAL_ALIGNMENT_LEFT))
 	var rank = host._label("Rank %s" % rank_text if rank_text.begins_with("#") else rank_text, 52, _page_color("#4b3828", "#c7c0b4"), HORIZONTAL_ALIGNMENT_LEFT)
+	rank.visible = host._online_runtime()._leaderboard_firebase_enabled()
 	copy.add_child(rank)
 	var status := VBoxContainer.new()
 	status.anchor_left = 1.0
 	status.anchor_right = 1.0
 	status.anchor_top = 0.5
 	status.anchor_bottom = 0.5
-	status.offset_left = -340.0
-	status.offset_right = 0.0
-	status.offset_top = -170.0
-	status.offset_bottom = 170.0
+	UiLayout.offsets(status, -340.0, -170.0, 0.0, 170.0)
 	status.alignment = BoxContainer.ALIGNMENT_CENTER
 	status.add_theme_constant_override("separation", 4)
 	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -437,6 +401,7 @@ func _leaderboard_player_card() -> Control:
 	var detail = host._label(status_copy.detail, 52, host.COLOR_MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail.custom_minimum_size = Vector2(340, 0)
+	detail.visible = not detail.text.is_empty()
 	sync_detail_label = detail
 	status.add_child(detail)
 	return card
@@ -467,6 +432,7 @@ func update_sync_status() -> void:
 	var status := _player_sync_status()
 	sync_title_label.text = status.title
 	sync_detail_label.text = status.detail
+	sync_detail_label.visible = not sync_detail_label.text.is_empty()
 
 
 func _leaderboard_row(rank: int, row_data: Dictionary) -> Control:
@@ -538,10 +504,7 @@ func _leaderboard_empty_state() -> Control:
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.add_theme_stylebox_override("panel", host._surface_style(Color("#fff6e1"), 19, 15, false))
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 27)
-	margin.add_theme_constant_override("margin_right", 27)
-	margin.add_theme_constant_override("margin_top", 23)
-	margin.add_theme_constant_override("margin_bottom", 23)
+	UiLayout.padding(margin, 27, 23, 27, 23)
 	card.add_child(margin)
 	var stack := VBoxContainer.new()
 	stack.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -549,16 +512,17 @@ func _leaderboard_empty_state() -> Control:
 	margin.add_child(stack)
 	var leaderboard_state = host.leaderboard_state
 	var title_text := "Loading leaderboard..."
-	var detail_text := "Only this visible category is being read. There are no realtime listeners."
+	var detail_text := ""
 	if not host._online_runtime()._leaderboard_firebase_enabled():
 		title_text = "Rankings offline"
-		detail_text = "Online rankings are not available."
+
 	elif not leaderboard_state.fetch_in_flight:
 		title_text = "No scores yet"
 		detail_text = LeaderboardPresentation.empty_state_detail_text(str(leaderboard_state.status_message))
 	var title = host._label(title_text, 60, host.COLOR_INK, HORIZONTAL_ALIGNMENT_CENTER)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stack.add_child(title)
+	if detail_text.is_empty(): return card
 	var detail = host._label(detail_text, 52, host.COLOR_MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stack.add_child(detail)
@@ -601,8 +565,7 @@ static func rows_with_local_score(server_rows: Array, local_row: Dictionary, tot
 	# as an upload. Failed writes must remain eligible for their normal retries.
 	var rows := server_rows.duplicate(true)
 	var player_id := str(local_row.get("player_id", ""))
-	if player_id.is_empty() or top_count <= 0:
-		return rows
+	if player_id.is_empty() or top_count <= 0: return rows
 	var own_row := local_row.duplicate(true)
 	own_row["is_player"] = true
 	own_row["local_fallback"] = true
@@ -610,8 +573,7 @@ static func rows_with_local_score(server_rows: Array, local_row: Dictionary, tot
 	for index in range(rows.size() - 1, -1, -1):
 		var server_row := rows[index] as Dictionary
 		server_row["is_player"] = str(server_row.get("player_id", "")) == player_id
-		if not server_row.is_player:
-			continue
+		if not server_row.is_player: continue
 		var server_current := int(server_row.get("score", 0)) >= int(own_row.get("score", 0))
 		if total_level:
 			server_current = server_current and int(server_row.get("total_xp", 0)) >= int(own_row.get("total_xp", 0))
@@ -691,7 +653,7 @@ static func submit_status_detail(
 	if god_mode_save_tainted:
 		return "Rankings are hidden for this test save."
 	if not firebase_enabled:
-		return "Online rankings are not available."
+		return ""
 	if not profile_claim_valid:
 		return "Save a name to join rankings."
 	if bool(sync_info.get("recovery_required", false)):
@@ -707,8 +669,7 @@ static func submit_status_detail(
 		return "Updating rankings..."
 	if not str(sync_info.get("error", "")).is_empty():
 		return "Retrying automatically."
-	if not simple_status.is_empty():
-		return simple_status
+	if not simple_status.is_empty(): return simple_status
 	if last_submit_unix <= 0:
 		return "Scores update automatically."
 	if queued_score <= 0 and not category_pending and not bool(sync_info.get("pending", false)):
@@ -720,10 +681,8 @@ static func submit_status_detail(
 
 static func simple_status_message(raw_status: String) -> String:
 	var status := raw_status.strip_edges()
-	if status.is_empty() or status == "Leaderboard loaded.":
-		return ""
-	if status == "Leaderboard published." or status == "Leaderboard name saved.":
-		return ""
+	if status.is_empty() or status == "Leaderboard loaded.": return ""
+	if status == "Leaderboard published." or status == "Leaderboard name saved.": return ""
 	if status.findn("failed") >= 0 or status.findn("http") >= 0 or status.findn("denied") >= 0 or status.findn("retry") >= 0:
 		return "Will try again soon."
 	if status.findn("loading") >= 0 or status.findn("creating") >= 0 or status.findn("refreshing") >= 0 or status.findn("checking") >= 0:
@@ -734,8 +693,6 @@ static func simple_status_message(raw_status: String) -> String:
 static func empty_state_detail_text(raw_status: String) -> String:
 	var fallback := "Scores appear here after the first update."
 	var status := raw_status.strip_edges()
-	if status.is_empty() or status == "Leaderboard loaded.":
-		return fallback
-	if status.begins_with("Leaderboard read"):
-		return status
+	if status.is_empty() or status == "Leaderboard loaded.": return fallback
+	if status.begins_with("Leaderboard read"): return status
 	return fallback

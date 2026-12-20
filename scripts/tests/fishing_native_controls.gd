@@ -29,6 +29,8 @@ func reveal_offer(offer_id: String) -> Button:
 	return offer_button(offer_id)
 
 func _run() -> void:
+	OS.set_environment("IDLE_ELITE_DISABLE_SAVE_WRITES", "1")
+	OS.set_environment("IDLE_ELITE_DISABLE_ONLINE_REQUESTS", "1")
 	root.size = Vector2i(540, 960)
 	OS.set_environment("IDLE_ELITE_HEADLESS_BOOT_SMOKE", "1")
 	game = load("res://scenes/main.tscn").instantiate()
@@ -48,7 +50,8 @@ func _run() -> void:
 	var circle := await reveal_area_tool("shallows")
 	await click(circle.get_global_rect().get_center())
 	check(fishing.fishing_tool_wallet_open, "Native area tool click must open exactly once")
-	await click(circle.get_global_rect().get_center(), true)
+	# The picker covers its anchor and stays open while comparing tools.
+	await click(Vector2(1040, 420), true)
 	check(not fishing.fishing_tool_wallet_open, "Native area tool touch must close the wallet exactly once")
 	await game._skill_detail_surface()._restore_detail_actions_scroll(400)
 	await settle(0.6)
@@ -103,6 +106,9 @@ func _run() -> void:
 			await click(button.get_global_rect().get_center(), true)
 			break
 	check(game.fishing_runtime.tool_id_for_action("shallows") == "net", "Native area tool tap must save the net")
+	check(fishing.fishing_tool_wallet_open, "Tool selection should leave the picker open for comparison")
+	await click(Vector2(1040, 420), true)
+	check(not fishing.fishing_tool_wallet_open, "Touch outside the picker closes it before purchasing")
 	# Keep the purchase targets stable while testing late-game offers.
 	game.auto_unlock_lockpads_enabled = false
 	game.skills.fishing.xp = SkillState.xp_for_level(99)

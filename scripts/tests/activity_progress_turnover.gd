@@ -1,7 +1,7 @@
 extends SceneTree
 
 func _init() -> void:
-	var script = load("res://scripts/ui/skill_swipe_activity_surface.gd")
+	var script = load("res://scripts/ui/activity_card_surface.gd")
 	var surface = script.new(null)
 	var failed := false
 	failed = failed or not is_equal_approx(surface._action_progress_turnover_value(0.0, 25.0, 82.0, 60.0, 3.0), 82.0)

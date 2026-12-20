@@ -1,5 +1,7 @@
 extends VBoxContainer
 
+const BOOK_ICON := "res://assets/content/icons/resources/wisdom.png"
+
 const WisdomState = preload("res://scripts/progression/wisdom_state.gd")
 const ActivityCardStyles = preload("res://scripts/ui/activity_card_styles.gd")
 var host
@@ -11,8 +13,6 @@ var information_icon: Control
 var help: PanelContainer
 var reward_badge: Control
 var reward_button: Button
-# The card is collapsed to its title: its badges are hidden with the rest of it.
-var reward_collapsed := false
 var unlock_tween: Tween
 var unlock_state_initialized := false
 var requirement_retracted := false
@@ -32,7 +32,7 @@ class InformationIcon extends Control:
 
 func _book_icon() -> TextureRect:
 	var icon := TextureRect.new()
-	icon.texture = host.visual_texture_cache._texture_or_visual_fallback("res://assets/content/icons/resources/wisdom.png")
+	icon.texture = host.visual_texture_cache._texture_or_visual_fallback(BOOK_ICON)
 	icon.material = book_material(str(card.skill_id))
 	icon.custom_minimum_size = Vector2(58, 58)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -112,7 +112,7 @@ func setup(host_ref, card_ref: Dictionary) -> void:
 		var action: Dictionary = source.action
 		var link := Button.new()
 		link.text = "%s  +%s" % [str(action.name), int(action.wisdom_reward)]
-		link.icon = host.visual_texture_cache._texture_or_visual_fallback("res://assets/content/icons/resources/wisdom.png")
+		link.icon = host.visual_texture_cache._texture_or_visual_fallback(BOOK_ICON)
 		link.add_theme_constant_override("icon_max_width", 52)
 		link.expand_icon = true
 		link.add_theme_font_override("font", host.app_bold_font)
@@ -151,10 +151,9 @@ func setup(host_ref, card_ref: Dictionary) -> void:
 
 func _build_reward_badge() -> void:
 	var art_panel := card.get("art_panel") as Control
-	if not is_instance_valid(art_panel):
-		return
+	if not is_instance_valid(art_panel): return
 	reward_badge = preload("res://scripts/ui/action_art_ui.gd").corner_badge(
-		"res://assets/content/icons/resources/wisdom.png", true, 0,
+		BOOK_ICON, true, 0,
 		Callable(host.visual_texture_cache, "_texture_or_visual_fallback")
 	)
 	reward_badge.name = "WisdomRewardBadge"
@@ -196,10 +195,9 @@ void fragment() {
 # an activity to unlock in that skill. When the last one is unlocked the icon
 # goes, and with it the explanation it opens.
 func sync_reward_badge() -> void:
-	if not is_instance_valid(reward_badge):
-		return
+	if not is_instance_valid(reward_badge): return
 	var applicable: bool = WisdomState.applicable(host, str(card.action.get("wisdom_skill", card.skill_id)))
-	reward_badge.visible = applicable and not reward_collapsed
+	reward_badge.visible = applicable
 	if not applicable and help.visible and int(card.action.get("wisdom_required", 0)) == 0:
 		help.hide()
 		set_deferred("size", Vector2(size.x, 0))
@@ -254,13 +252,11 @@ func _ready_to_unlock() -> bool:
 	if unlocks._is_action_unlocked(str(card.skill_id), card.action) or not unlocks._can_unlock_action(str(card.skill_id), card.action):
 		return false
 	for state in unlocks._action_requirement_states(str(card.skill_id), card.action):
-		if not bool(state.dismissed):
-			return false
+		if not bool(state.dismissed): return false
 	return true
 
 func _toggle_help() -> void:
-	if bool(card.get("wisdom_unlock_active", false)) or requirement_retracted:
-		return
+	if bool(card.get("wisdom_unlock_active", false)) or requirement_retracted: return
 	if _ready_to_unlock():
 		play_unlock_transition(true)
 		return
@@ -296,7 +292,7 @@ func _restore_requirement() -> void:
 	z_index = 300
 	caption_row.modulate.a = 1.0
 	(get_child(0) as Button).disabled = false
-	visible = not reward_collapsed
+	visible = true
 	call_deferred("_apply_retraction", 0.0)
 
 # A card that is out of view takes the state of its bar at once: the motion is
@@ -304,25 +300,21 @@ func _restore_requirement() -> void:
 # that is still locked and has nothing being played on its card: an unlock
 # keeps its own way of putting the bar away.
 func settle_now() -> void:
-	if int(card.action.get("wisdom_required", 0)) <= 0 or not unlock_state_initialized:
-		return
-	if bool(card.get("wisdom_unlock_active", false)) or _card_is_unlocking():
-		return
+	if int(card.action.get("wisdom_required", 0)) <= 0 or not unlock_state_initialized: return
+	if bool(card.get("wisdom_unlock_active", false)) or _card_is_unlocking(): return
 	# A card made ahead of its row has no row yet, and sizes none. One whose row
 	# has gone is left as it is.
 	var row = card.get("entry")
-	if typeof(row) != TYPE_NIL and not is_instance_valid(row):
-		return
+	if typeof(row) != TYPE_NIL and not is_instance_valid(row): return
 	if host._activity_unlock_runtime()._is_action_unlocked(str(card.skill_id), card.action):
 		return
 	var shown: bool = WisdomState.requirement_bar_shown(host, str(card.skill_id), card.action)
-	if shown != requirement_retracted:
-		return
+	if shown != requirement_retracted: return
 	requirement_retracted = not shown
 	z_index = 300
 	caption_row.modulate.a = 1.0
 	(get_child(0) as Button).disabled = not shown
-	visible = shown and not reward_collapsed
+	visible = shown
 	card.erase("lock_overlay_sync_key")
 	_apply_retraction(0.0 if shown else 1.0)
 
@@ -330,8 +322,7 @@ func settle_now() -> void:
 # card closes the room it took. With stay_locked the activity is still locked by
 # something else, so its dimming, chain and padlocks are left as they are.
 func play_unlock_transition(finalize_unlock := false, stay_locked := false) -> void:
-	if bool(card.get("wisdom_unlock_active", false)) or requirement_retracted:
-		return
+	if bool(card.get("wisdom_unlock_active", false)) or requirement_retracted: return
 	card["wisdom_unlock_active"] = true
 	help.hide()
 	card["wisdom_help_height"] = 0.0
@@ -371,11 +362,6 @@ func _apply_retraction(progress: float) -> void:
 	var face: Control = card.pop.get_parent()
 	face.offset_bottom = host.ACTION_CARD_HEIGHT + ActivityCardStyles.NORMAL_ACTIVITY_CARD_DEPTH_OFFSET.y + ActivityCardStyles.WISDOM_REQUIREMENT_LAYOUT_HEIGHT * (1.0 - progress)
 	host._skill_detail_surface()._set_activity_card_expanded(card, card.root, bool(card.get("bonus_expanded", false)), true)
-	if not bool(card.root.get_meta("module_ui_collapsed_squeeze", false)):
-		card.root.set_meta("module_ui_full_height", card.root.custom_minimum_size.y)
-		var entry: Control = card.get("entry")
-		if is_instance_valid(entry):
-			entry.set_meta("module_ui_full_height", entry.custom_minimum_size.y)
 
 func _apply_unlock_reveal(progress: float) -> void:
 	for layer in [card.get("shade"), card.get("lock_overlay", {}).get("root")]:

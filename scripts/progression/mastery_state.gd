@@ -72,11 +72,12 @@ static func xp_reward(action: Dictionary) -> float:
 static func action_has_mastery(host, action: Dictionary) -> bool:
 	return not action.is_empty() and bool(action.get("mastery_enabled",true)) and not action.has("seasonal_event") and str((action.get("combat", {}) as Dictionary).get("arena_shape", "")).to_lower() != "diamond" and not host._is_event_action(action) and not host._passive_modules_runtime().is_passive_action(action) and not host._convergence_runtime()._is_convergence_action(action)
 static func reward_for_action(host, skill_id: String, action_id: String, action: Dictionary) -> float:
-	if not action_has_mastery(host, action):
-		return 0.0
+	if not action_has_mastery(host, action): return 0.0
 	if is_maxed(host.mastery, host._action_key(skill_id, action_id), host.MASTERY_MAX_LEVEL):
 		return 0.0
-	return xp_reward(action)
+	return xp_reward(action) * reward_multiplier(host, skill_id)
+static func reward_multiplier(host, skill_id: String) -> float:
+	return (1.0 + AchievementState.tier_mastery_bonus(host, skill_id)) * host._production_runtime().lens.multiplier(skill_id)
 static func add_host_xp(host, skill_id: String, action_id: String, amount: float) -> void:
 	var key: String = host._action_key(skill_id, action_id)
 	if not action_has_mastery(host, host._action_data(skill_id, action_id)) or amount <= 0.0 or is_maxed(host.mastery, key, host.MASTERY_MAX_LEVEL):
@@ -90,8 +91,7 @@ static func recalculate_host(host, key: String) -> void:
 static var _xp_for_level_table := PackedInt64Array()
 
 static func xp_for_level(level: int) -> int:
-	if level <= 0:
-		return 0
+	if level <= 0: return 0
 	if level > 4096:
 		return _computed_xp_for_level(level)
 	while _xp_for_level_table.size() <= level:
@@ -99,8 +99,7 @@ static func xp_for_level(level: int) -> int:
 	return _xp_for_level_table[level]
 
 static func _computed_xp_for_level(level: int) -> int:
-	if level <= 0:
-		return 0
+	if level <= 0: return 0
 	if level <= 3:
 		return _legacy_xp_for_level(level)
 	var total := _legacy_xp_for_level(3)
@@ -129,8 +128,7 @@ static func is_maxed(mastery: Dictionary, key: String, max_level: int) -> bool:
 
 static func progress_pct(mastery: Dictionary, key: String, max_level: int) -> float:
 	var current_level := level(mastery, key)
-	if current_level >= max_level:
-		return 100.0
+	if current_level >= max_level: return 100.0
 	var xp_total := float(_entry(mastery, key).get("xp", 0))
 	var start := xp_for_level(current_level)
 	var end := xp_for_level(current_level + 1)
@@ -139,24 +137,29 @@ static func progress_pct(mastery: Dictionary, key: String, max_level: int) -> fl
 
 static func would_reward_level_up(mastery: Dictionary, key: String, amount: float, max_level: int) -> bool:
 	var current_level := level(mastery, key)
-	if amount <= 0.0 or current_level >= max_level:
-		return false
+	if amount <= 0.0 or current_level >= max_level: return false
 	var xp_total := float(_entry(mastery, key).get("xp", 0))
 	return xp_total + amount >= float(xp_for_level(current_level + 1))
 
+static func _finite_xp_value(raw_xp: Variant) -> float:
+	if typeof(raw_xp) not in [TYPE_INT, TYPE_FLOAT]:
+		return 0.0
+	var xp := float(raw_xp)
+	return xp if is_finite(xp) and xp > 0.0 else 0.0
+
 static func add_xp(mastery: Dictionary, key: String, amount: float, max_level: int) -> Dictionary:
-	if amount <= 0.0 or is_maxed(mastery, key, max_level):
+	if not is_finite(amount) or amount <= 0.0 or is_maxed(mastery, key, max_level):
 		return {"level_changed": false}
 	if not mastery.has(key) or typeof(mastery[key]) != TYPE_DICTIONARY:
-		mastery[key] = {"xp": 0, "level": 0}
-	mastery[key]["xp"] = float(mastery[key].get("xp", 0)) + amount
+		mastery[key] = {"xp": 0.0, "level": 0}
+	mastery[key]["xp"] = _finite_xp_value(mastery[key].get("xp", 0.0)) + amount
 	return recalculate_entry(mastery, key, max_level)
 
 static func recalculate_entry(mastery: Dictionary, key: String, max_level: int) -> Dictionary:
 	if not mastery.has(key) or typeof(mastery[key]) != TYPE_DICTIONARY:
 		return {"level_changed": false}
 	var old_level := level(mastery, key)
-	var entry := _entry_for_xp(float(_entry(mastery, key).get("xp", 0)), max_level, false)
+	var entry := _entry_for_xp(_finite_xp_value(_entry(mastery, key).get("xp", 0.0)), max_level, false)
 	mastery[key]["level"] = entry["level"]
 	mastery[key]["xp"] = entry["xp"]
 	return {
@@ -174,21 +177,18 @@ static func restored_from_save(loaded_mastery: Variant, canonical_key: Callable,
 
 static func _normalized_entries(raw_mastery: Variant, canonical_key: Callable, max_level: int) -> Dictionary:
 	var normalized := {}
-	if typeof(raw_mastery) != TYPE_DICTIONARY:
-		return normalized
+	if typeof(raw_mastery) != TYPE_DICTIONARY: return normalized
 	var source := raw_mastery as Dictionary
 	for raw_key in source.keys():
 		var key := str(canonical_key.call(str(raw_key)))
-		if key.is_empty():
-			continue
+		if key.is_empty(): continue
 		var entry = source.get(raw_key, {})
-		if typeof(entry) != TYPE_DICTIONARY:
-			continue
-		var xp := maxi(0, int((entry as Dictionary).get("xp", 0)))
+		if typeof(entry) != TYPE_DICTIONARY: continue
+		var xp := _finite_xp_value((entry as Dictionary).get("xp", 0.0))
 		var existing = normalized.get(key, null)
 		if typeof(existing) == TYPE_DICTIONARY:
-			xp = maxi(xp, int((existing as Dictionary).get("xp", 0)))
-		normalized[key] = _entry_for_xp(float(xp), max_level, true)
+			xp = maxf(xp, _finite_xp_value((existing as Dictionary).get("xp", 0.0)))
+		normalized[key] = _entry_for_xp(xp, max_level, true)
 	return normalized
 
 static func _entry_for_xp(xp: float, max_level: int, clamp_to_zero: bool) -> Dictionary:

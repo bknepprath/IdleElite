@@ -83,6 +83,7 @@ func _run() -> void:
 		if not failures.is_empty():
 			break
 	print("thieving-trophy-sequence failures=", failures)
+	await game._app_lifecycle_runtime().shutdown()
 	game.queue_free()
 	await process_frame
 	quit(0 if failures.is_empty() else 1)

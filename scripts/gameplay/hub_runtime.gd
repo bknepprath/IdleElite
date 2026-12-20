@@ -170,19 +170,16 @@ func module_building(module_id: String) -> bool:
 
 func module_build_progress(module_id: String) -> float:
 	var state := ensure_module_state(module_id)
-	if not bool(state.get("building", false)):
-		return 0.0
+	if not bool(state.get("building", false)): return 0.0
 	var started := int(state.get("build_started_unix_msec", 0))
-	if started <= 0:
-		return 0.0
+	if started <= 0: return 0.0
 	var elapsed := float(int(round(Time.get_unix_time_from_system() * 1000.0)) - started) / 1000.0
 	return clampf(elapsed / HUB_BUILD_SECONDS, 0.0, 1.0)
 
 
 func module_build_remaining_seconds(module_id: String) -> int:
 	var state := ensure_module_state(module_id)
-	if not bool(state.get("building", false)):
-		return 0
+	if not bool(state.get("building", false)): return 0
 	var started := int(state.get("build_started_unix_msec", 0))
 	if started <= 0:
 		return ceili(HUB_BUILD_SECONDS)
@@ -195,8 +192,7 @@ func complete_ready_builds() -> Array:
 	for module_id in HUB_MODULE_ORDER:
 		var id := str(module_id)
 		var state := ensure_module_state(id)
-		if not bool(state.get("building", false)) or module_build_progress(id) < 1.0:
-			continue
+		if not bool(state.get("building", false)) or module_build_progress(id) < 1.0: continue
 		state["building"] = false
 		state["build_started_unix_msec"] = 0
 		state["level"] = mini(HUB_MODULE_MAX_LEVEL, int(state.get("level", 0)) + 1)
@@ -246,8 +242,7 @@ func sync_missions() -> bool:
 		changed = true
 	while hub_missions.size() + hub_mission_cooldowns.size() < slots:
 		var mission := roll_mission()
-		if mission.is_empty():
-			break
+		if mission.is_empty(): break
 		hub_missions.append(mission)
 		preload("res://scripts/analytics/analytics_events.gd").event(host, "mission_rolled", {"skill": str(mission.get("skill_id", "")), "action": str(mission.get("action_id", ""))})
 		changed = true
@@ -259,8 +254,7 @@ func normalized_mission(mission: Dictionary) -> Dictionary:
 	var skill_id := str(mission.get("skill_id", ""))
 	var action_id := ModuleUiRuntime.canonical_action_id(skill_id, str(mission.get("action_id", "")), host.FISHING_ACTION_ID_ALIASES)
 	var action: Dictionary = host._action_data(skill_id, action_id)
-	if skill_id.is_empty() or action_id.is_empty() or action.is_empty():
-		return {}
+	if skill_id.is_empty() or action_id.is_empty() or action.is_empty(): return {}
 	if not host._activity_unlock_runtime()._is_action_unlocked(skill_id, action) or host._passive_modules_runtime().is_passive_action(action):
 		return {}
 	var target := maxi(1, int(mission.get("target", mission.get("count", 1))))
@@ -285,8 +279,7 @@ func roll_mission() -> Dictionary:
 		var mission := raw_mission as Dictionary
 		existing_keys[host._action_key(str(mission.get("skill_id", "")), str(mission.get("action_id", "")))] = true
 	var choices := mission_eligible_actions(existing_keys)
-	if choices.is_empty():
-		return {}
+	if choices.is_empty(): return {}
 	var choice := choices[randi_range(0, choices.size() - 1)] as Dictionary
 	var action: Dictionary = host._action_data(str(choice.get("skill_id", "")), str(choice.get("action_id", "")))
 	var target := mission_target_for_action(action, randi_range(mission_rep_min(), mission_rep_max()))
@@ -308,26 +301,23 @@ static func mission_target_for_action(action: Dictionary, repetitions: int) -> i
 func mission_eligible_actions(existing_keys: Dictionary) -> Array:
 	var choices := []
 	for raw_def in host.skill_defs:
-		if typeof(raw_def) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_def) != TYPE_DICTIONARY: continue
 		var skill_id := str((raw_def as Dictionary).get("id", ""))
-		if skill_id.is_empty() or host._fishing_rework_active_for_skill(skill_id):
-			continue
+		if skill_id.is_empty() or host._fishing_rework_active_for_skill(skill_id): continue
 		for raw_action in host.actions_by_skill.get(skill_id, []):
 			var action := raw_action as Dictionary
 			var action_id := str(action.get("id", ""))
 			if action_id.is_empty() or host._passive_modules_runtime().is_passive_action(action):
 				continue
-			if existing_keys.has(host._action_key(skill_id, action_id)):
-				continue
+			if action.has("seasonal_event"): continue
+			if existing_keys.has(host._action_key(skill_id, action_id)): continue
 			if host._activity_unlock_runtime()._is_action_unlocked(skill_id, action):
 				choices.append({"skill_id": skill_id, "action_id": action_id})
 	return choices
 
 
 func mission_level() -> int:
-	if not host._navigation_shell()._hub_unlocked():
-		return 0
+	if not host._navigation_shell()._hub_unlocked(): return 0
 	return clampi(module_level("mission"), 0, HUB_MODULE_MAX_LEVEL)
 
 
@@ -365,12 +355,10 @@ func mission_for_action(skill_id: String, action_id: String) -> Dictionary:
 func mission_bonus_applies(skill_id: String, action: Dictionary) -> bool:
 	return mission_level() > 0 and not mission_for_action(skill_id, str(action.get("id", ""))).is_empty()
 
-# record_project is false when the caller awards unlock resources itself, in one
-# batch (time away plays thousands of completions in a row).
-func record_mission_action_completion(skill_id: String, action_id: String, record_project := true, feedback := true) -> bool:
-	if record_project:
-		host._project_runtime().record_success(skill_id, action_id)
+func record_mission_action_completion(skill_id: String, action_id: String, feedback := true) -> bool:
 	host._halloween_runtime().record_success(skill_id, action_id,feedback)
+	if skill_id == "build" and action_id == host.christmas.ACTION_ID:
+		host.christmas.grant_search_for_date(host.christmas.active_date())
 	if skill_id == "fishing" and not preload("res://scripts/fishing/state.gd").is_xp_training(host._action_data(skill_id, action_id)):
 		preload("res://scripts/progression/wisdom_state.gd").award(host, host._action_data(skill_id, action_id))
 	var key: String = host._action_key(skill_id, action_id)
@@ -432,8 +420,7 @@ func module_wood_currency_for_level(module_id: String, level: int) -> String:
 	var cost_currencies := def.get("cost_currencies", []) as Array
 	if level >= 0 and level < cost_currencies.size():
 		var tier_currency: String = host.material_runtime.normalize_id(str(cost_currencies[level]))
-		if host.material_runtime.has_definition(tier_currency):
-			return tier_currency
+		if host.material_runtime.has_definition(tier_currency): return tier_currency
 	var base_currency := str(def.get("currency", "softwood"))
 	if base_currency == "mixed":
 		return "softwood"
@@ -441,11 +428,9 @@ func module_wood_currency_for_level(module_id: String, level: int) -> String:
 	return normalized_currency if host.material_runtime.has_definition(normalized_currency) else "softwood"
 
 func can_afford_module(module_id: String) -> bool:
-	if not module_next_level_unlocked(module_id):
-		return false
+	if not module_next_level_unlocked(module_id): return false
 	var level := module_level(module_id)
-	if level >= HUB_MODULE_MAX_LEVEL:
-		return false
+	if level >= HUB_MODULE_MAX_LEVEL: return false
 	var cost := int((HUB_MODULE_DEFS[module_id] as Dictionary).get("costs", [])[level])
 	if module_id == "pond":
 		return host.fishing_runtime.fish_currency >= float(cost)
@@ -457,11 +442,9 @@ func can_afford_module(module_id: String) -> bool:
 
 
 func module_next_unlock_level(module_id: String) -> int:
-	if not HUB_MODULE_DEFS.has(module_id):
-		return 999999
+	if not HUB_MODULE_DEFS.has(module_id): return 999999
 	var level := module_level(module_id)
-	if level >= HUB_MODULE_MAX_LEVEL:
-		return 999999
+	if level >= HUB_MODULE_MAX_LEVEL: return 999999
 	var unlocks := (HUB_MODULE_DEFS[module_id] as Dictionary).get("unlock_levels", []) as Array
 	return int(unlocks[level]) if level >= 0 and level < unlocks.size() else 0
 
@@ -485,8 +468,7 @@ func fighting_xp_bonus() -> float:
 	return 0.05 * module_level("fighting_display")
 
 func upgrade_module(module_id: String) -> Dictionary:
-	if not HUB_MODULE_DEFS.has(module_id):
-		return {}
+	if not HUB_MODULE_DEFS.has(module_id): return {}
 	var state := ensure_module_state(module_id)
 	if bool(state.get("building", false)) or int(state.get("level", 0)) >= HUB_MODULE_MAX_LEVEL:
 		return {}
@@ -554,8 +536,7 @@ func restore_mission_cooldown(data: Dictionary) -> void:
 		for deadline in loaded:
 			if (deadline is int or deadline is float) and is_finite(float(deadline)) and float(deadline) > 0.0:
 				hub_mission_cooldowns.append(int(deadline))
-			if hub_mission_cooldowns.size() >= HUB_MODULE_MAX_LEVEL:
-				break
+			if hub_mission_cooldowns.size() >= HUB_MODULE_MAX_LEVEL: break
 	hub_mission_cooldown_until_unix = SaveStateNormalizers.nonnegative_int(data, "hub_mission_cooldown_until_unix")
 	if not hub_mission_cooldowns.is_empty():
 		_sync_mission_cooldown_summary()
@@ -612,12 +593,10 @@ func restore_module_positions(raw_positions: Variant, pre_migration_layout := fa
 
 func normalized_module_positions(raw_positions: Variant, pre_migration_layout := false) -> Dictionary:
 	var normalized := {}
-	if typeof(raw_positions) != TYPE_DICTIONARY:
-		return normalized
+	if typeof(raw_positions) != TYPE_DICTIONARY: return normalized
 	for raw_module_id in (raw_positions as Dictionary).keys():
 		var module_id := str(raw_module_id)
-		if not can_store_position(module_id):
-			continue
+		if not can_store_position(module_id): continue
 		var fallback: Vector2 = host._hub_surface()._hub_default_module_center(module_id)
 		var raw_position: Variant = (raw_positions as Dictionary).get(raw_module_id)
 		var module_position: Vector2

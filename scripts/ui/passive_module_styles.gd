@@ -1,5 +1,6 @@
 extends RefCounted
 
+const UiLayout = preload("res://scripts/ui/ui_layout.gd")
 
 class SerpentineProgressBar:
 	extends Control
@@ -23,8 +24,7 @@ class SerpentineProgressBar:
 
 	func set_value(next_value: float) -> void:
 		var clamped := clampf(next_value, 0.0, 100.0)
-		if absf(value - clamped) <= 0.001:
-			return
+		if absf(value - clamped) <= 0.001: return
 		value = clamped
 		target_value = clamped
 		queue_redraw()
@@ -35,8 +35,7 @@ class SerpentineProgressBar:
 		if instant:
 			set_value(clamped)
 			return
-		if absf(target_value - clamped) <= 0.001:
-			return
+		if absf(target_value - clamped) <= 0.001: return
 		target_value = clamped
 		_ensure_animation_process()
 
@@ -56,11 +55,9 @@ class SerpentineProgressBar:
 		queue_redraw()
 
 	func _draw() -> void:
-		if size.x <= 8.0 or size.y <= 8.0:
-			return
+		if size.x <= 8.0 or size.y <= 8.0: return
 		var points := _serpentine_points()
-		if points.size() < 2:
-			return
+		if points.size() < 2: return
 		var base_width := minf(31.0, maxf(26.0, size.y * 0.39))
 		var outline_width := base_width + maxf(5.5, size.y * 0.10)
 		_draw_path(points, shadow_color, outline_width + 2.5, 1.0, Vector2(0, 2))
@@ -106,8 +103,7 @@ class SerpentineProgressBar:
 
 	func _draw_path(points: Array[Vector2], color: Color, width: float, fill_pct: float, offset := Vector2.ZERO, start_cap := true, end_cap := true) -> void:
 		var pct := clampf(fill_pct, 0.0, 1.0)
-		if pct <= 0.0 or points.size() < 2:
-			return
+		if pct <= 0.0 or points.size() < 2: return
 		var total_length := _path_length(points)
 		var draw_length := total_length * pct
 		var remaining := draw_length
@@ -119,8 +115,7 @@ class SerpentineProgressBar:
 			var finish := points[i + 1] as Vector2
 			var segment := finish - start
 			var segment_length := segment.length()
-			if segment_length <= 0.001:
-				continue
+			if segment_length <= 0.001: continue
 			var segment_remaining := remaining - segment_length
 			var segment_finish := finish
 			if remaining < segment_length:
@@ -138,8 +133,7 @@ class SerpentineProgressBar:
 
 	func _draw_fill_path_flat_end(points: Array[Vector2], color: Color, width: float, fill_pct: float) -> void:
 		var pct := clampf(fill_pct, 0.0, 1.0)
-		if pct <= 0.0 or points.size() < 2:
-			return
+		if pct <= 0.0 or points.size() < 2: return
 		var remaining := _path_length(points) * pct
 		var first_point := points[0] as Vector2
 		draw_circle(first_point, width * 0.5, color)
@@ -148,8 +142,7 @@ class SerpentineProgressBar:
 			var finish := points[i + 1] as Vector2
 			var segment := finish - start
 			var segment_length := segment.length()
-			if segment_length <= 0.001:
-				continue
+			if segment_length <= 0.001: continue
 			if remaining <= segment_length:
 				var segment_finish := start + segment * (remaining / segment_length)
 				_draw_flat_segment(start, segment_finish, color, width)
@@ -160,8 +153,7 @@ class SerpentineProgressBar:
 
 	func _draw_flat_segment(start: Vector2, finish: Vector2, color: Color, width: float) -> void:
 		var segment := finish - start
-		if segment.length() <= 0.001:
-			return
+		if segment.length() <= 0.001: return
 		var tangent := segment.normalized()
 		var normal := Vector2(-tangent.y, tangent.x)
 		var half_width := width * 0.5
@@ -183,38 +175,23 @@ class SerpentineProgressBar:
 static func currency(panel_color: Color, ink_color: Color, surface_style: Callable) -> StyleBoxFlat:
 	var style := surface_style.call(panel_color, 14, 7, true) as StyleBoxFlat
 	style.border_color = ink_color
-	style.border_width_left = 6
-	style.border_width_right = 6
-	style.border_width_top = 6
-	style.border_width_bottom = 6
-	style.content_margin_left = 11
-	style.content_margin_right = 8
-	style.content_margin_top = 5
-	style.content_margin_bottom = 5
+	style.set_border_width_all(6)
+	UiLayout.content_margins(style, 11, 5, 8, 5)
 	return style
 
 
 static func stat(ink_color: Color, surface_style: Callable) -> StyleBoxFlat:
 	var style := surface_style.call(Color.WHITE, 11, 9, true) as StyleBoxFlat
 	style.border_color = ink_color
-	style.border_width_left = 5
-	style.border_width_right = 5
-	style.border_width_top = 5
-	style.border_width_bottom = 5
-	style.content_margin_left = 12
-	style.content_margin_right = 10
-	style.content_margin_top = 3
-	style.content_margin_bottom = 3
+	style.set_border_width_all(5)
+	UiLayout.content_margins(style, 12, 3, 10, 3)
 	return style
 
 
 static func popup(panel_color: Color, ink_color: Color, surface_style: Callable) -> StyleBoxFlat:
 	var style := surface_style.call(panel_color, 11, 10, true) as StyleBoxFlat
 	style.border_color = ink_color
-	style.border_width_left = 4
-	style.border_width_right = 4
-	style.border_width_top = 4
-	style.border_width_bottom = 4
+	style.set_border_width_all(4)
 	return style
 
 
@@ -225,10 +202,7 @@ static func icon_button(active := false, hovered := false, ink_color := Color.BL
 	var style := surface_style.call(fill, 12, 4, true) as StyleBoxFlat
 	style.border_color = Color("#178b38") if active else ink_color
 	var border_width := 7 if active else 5
-	style.border_width_left = border_width
-	style.border_width_right = border_width
-	style.border_width_top = border_width
-	style.border_width_bottom = border_width
+	style.set_border_width_all(border_width)
 	if active:
 		style.shadow_color = Color(0.05, 0.30, 0.12, 0.42)
 		style.shadow_size = 4
@@ -239,10 +213,7 @@ static func plank_light(active: bool, ink_color: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("#44f078") if active else Color("#e63d35")
 	style.border_color = ink_color
-	style.border_width_left = 3
-	style.border_width_right = 3
-	style.border_width_top = 3
-	style.border_width_bottom = 3
+	style.set_border_width_all(3)
 	style.corner_radius_top_left = 499.5
 	style.corner_radius_top_right = 499.5
 	style.corner_radius_bottom_left = 499.5
@@ -263,10 +234,7 @@ static func round_button(fill: Color, ink_color: Color, surface_style: Callable,
 	style.shadow_color = Color(0.08, 0.07, 0.06, 0.30)
 	style.shadow_size = 4
 	style.shadow_offset = Vector2(0, 4)
-	style.content_margin_left = 0
-	style.content_margin_right = 0
-	style.content_margin_top = 0
-	style.content_margin_bottom = 0
+	UiLayout.content_margins(style, 0, 0, 0, 0)
 	return style
 
 
@@ -274,8 +242,5 @@ static func upgrade_button() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color.TRANSPARENT
 	style.border_color = Color.TRANSPARENT
-	style.content_margin_left = 0
-	style.content_margin_right = 0
-	style.content_margin_top = 0
-	style.content_margin_bottom = 0
+	UiLayout.content_margins(style, 0, 0, 0, 0)
 	return style

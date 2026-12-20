@@ -93,7 +93,10 @@ foreach ($functionName in @("_skill_detail_needs_high_frequency_ui_update", "_co
 Assert-True ($navigationShell -match 'hero_tab\.pressed\.connect\(_activate_bottom_nav_target\.bind\("home", hero_tab\)\)') "Bottom gray Home nav button must route pressed through the active red-X dispatcher."
 Assert-True ($navigationShell -match 'hub_tab\.pressed\.connect\(_activate_bottom_nav_target\.bind\("hub", hub_tab\)\)') "Bottom gray Hub nav button must route pressed through the active red-X dispatcher."
 Assert-True ($navigationShell -match 'host\.settings_tab\.pressed\.connect\(_activate_bottom_nav_target\.bind\("settings", host\.settings_tab\)\)') "Bottom gray Settings nav button must route pressed through the active red-X dispatcher."
-Assert-True ($navigationShell -match 'shop_tab\.pressed\.connect\(_activate_bottom_nav_target\.bind\("shop", shop_tab\)\)') "Bottom gray Shop nav button must route pressed through the active red-X dispatcher."
+Assert-True ($navigationShell -match 'inventory_tab\.pressed\.connect\(_activate_bottom_nav_target\.bind\("inventory", inventory_tab\)\)') "Inventory must use the bottom navigation dispatcher."
+Assert-True ($navigationShell -match 'row\.add_child\(inventory_tab\)[\s\S]*row\.add_child\(host\.settings_tab\)' -and $navigationShell -notmatch 'row\.add_child\(shop_tab\)') "Inventory must precede Settings and replace the ad shortcut."
+$settingsPage = Get-Content -LiteralPath (Join-Path $projectRoot "scripts\ui\settings_surface.gd") -Raw
+Assert-True ($settingsPage -match 'nav\.shop_tab\.pressed\.connect\(nav\._show_shop\.bind\(nav\.shop_tab\)\)') "Settings must open Ad Bonus through its unlock check."
 Assert-True ($navigationShell -notmatch 'settings_tab\.pressed\.connect\(host\._show_settings\)') "Bottom gray Settings red-X must not be wired directly back to Settings."
 Assert-True ($navigationShell -match 'host\.skills_tab\.pressed\.connect\(_show_skills_module\)') "Bottom gray Skills nav button must open the selected skill module page."
 Assert-True ($navigationShell -notmatch 'skills_tab\.pressed\.connect\(host\._show_skills\)') "Bottom gray Skills nav button must not open the skills overview."

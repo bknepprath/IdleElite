@@ -56,6 +56,18 @@ func _run() -> void:
 			var title_rect := title.get_global_rect()
 			if not title_rect.intersects(Rect2(0, 408, 1080, 990)):
 				continue
+			var font_size := title.get_theme_font_size("font_size")
+			var text_width := title.get_theme_font("font").get_string_size(title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+			var label_id := "%s/%s" % [skill_id, action_id]
+			check(title.get_line_count() == 1 and title.get_visible_line_count() == 1, "Activity title is one line: " + label_id)
+			check(text_width <= title_rect.size.x + 1.0, "Full activity name fits: " + label_id)
+			var presentation: Dictionary = action.get("presentation", {})
+			if presentation.is_empty() or presentation.get("layout") in ["compact", "activity"]:
+				check(font_size <= 41 and font_size >= 36, "Regular activity uses compact title: " + label_id)
+				var medal: Control = card.get("medal") as Control
+				var ink := Rect2(title_rect.position, Vector2(text_width, title_rect.size.y)).grow(6)
+				if is_instance_valid(medal) and medal.is_visible_in_tree():
+					check(not ink.intersects(medal.get_global_rect()), "Title clears medal: " + label_id)
 			var gap := stats.get_global_rect().position.y - title_rect.end.y
 			var rail: Control = card.get("progress") as Control
 			var rail_gap := rail.get_global_rect().position.y - stats.get_global_rect().end.y if is_instance_valid(rail) else 999.0

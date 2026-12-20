@@ -1,5 +1,21 @@
 # Animated woodcutting groves
 
+## October 26 equipped upgrades and rest
+
+The existing five purchased component levels now determine the visible axe in the shop, badge and worker's carry/chop/rest poses. Four material ranks plus per-level finish changes remain independent for each component. Sharpening polishes the fitted generated bevel; Gem level 0 is hidden. The first hollow fitting, empty socket and selection-dot presentation was rejected and replaced with a solid mount and clean artwork.
+
+Insufficient effective stamina pauses the active worker and plays six upright, relaxed brow-wiping poses while holding the equipped axe beside the boot. The earlier hunched stance with an extended arm was rejected and is no longer used. The worker resumes automatically when the actual cost is affordable. Tree regrowth and already falling animation continue; pending falls remain unpaid until the cost can be spent once. One fixed tool scale is used for carrying, chopping and resting, with a y600 floor anchor and the equipped contact shared by stance geometry.
+
+Art, validation and raw main-scene captures: `art/axe-upgrade-appearance.md` and `playtests/2026-10-26-axe-appearance-rest.md`. Local changes only; no phone installation or publishing performed.
+
+## October 26 targeting and per-chop falls
+
+Workers now choose the nearest standing trunk on the ground plane while approaching, including after harvesting and regrowth. The depth coordinate is converted to field units before measuring distance. A target change clears its old detour; an active chop or unpaid fall stays attached to its original tree.
+
+Each axe contact now has an increasing probability of felling its tree instead of subtracting one HP. A level-1 axe on Birch uses 5%, 9%, 14%, 21%, 27%, 33%, 39%, 45%, then 50%. Higher axe levels multiply the chance by 4% per level above 1; Grip multiplies it by 2% per upgrade. Tree strength divides the odds by `sqrt(health / 3)`. Attempts beyond the listed curve keep adding five base percentage points so all strengths eventually reach the 50% cap. Gold-leaf trees retain base strength. Every swing still contacts and shakes the trunk; Miss text has been removed. Wood, stamina and XP are resolved after the existing fall.
+
+Version 6 saves preserve each tree's attempts and migrate earlier recorded damage. New trees reset the curve. Focused probability/save tests, all-six-grove targeting tests, existing gameplay regressions and muted real-main 1080x1920 captures passed. These changes are local and postdate the latest phone installation. Evidence: `playtests/2026-10-26-grove-targeting-felling.md`.
+
 Implemented locally on October 25, 2026. Existing activity IDs and medal support positions are preserved; new groves are excluded from legacy tier/neighbor indexing.
 
 | Grove | Level | Harvest |

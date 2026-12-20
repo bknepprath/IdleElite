@@ -6,6 +6,20 @@ A Godot 4 mobile idle RPG built around short sessions, table-driven activities, 
 
 Docs live in `docs/` and are maintained as Godot project references. Legacy HTML filenames are retained for link stability, but their contents should reflect the current Godot game. New agents should start with `docs/agent-onboarding-checklist.md`, `docs/agent-codebase-map.md`, `docs/main-gd-ownership-map.md`, `docs/ui-runtime-boundary-map.md`, `docs/activity-ui-boundary-map.md`, and `docs/generated-file-hygiene.md` before broad refactors.
 
+## Unreleased
+
+Run `.\scripts\test-production-paths.ps1` for tier rewards, Steal the Whole Street and the Spyglass. Run `.\scripts\test-rockslide.ps1` for upgrades and `.\scripts\test-stability-regressions.ps1` for Auto Eat after a save or resume.
+
+## 0.8.2i browser saves
+
+The [itch.io save fix](docs/patch-notes-0.8.2-tracker.md) uses the 0.8.1i web export as its comparison build.
+
+## 0.8.1 preview
+
+The [change tracker](docs/patch-notes-0.8.1-tracker.md) links to the draft notes. Run `scripts/test-production-paths.ps1` for arena gear, orchard harvests, stock targets, offline production and holiday dates. Run `scripts/test-save-hardening.ps1` for migrations and backup recovery.
+
+When changing Queue, Workshop or XP lamp button colors or shapes, run `.\run-godot-safe.ps1 --headless --path . --script res://scripts/art/bake_activity_buttons.gd`. Include `assets/content/ui/activity-buttons.res` in the update. Append `-- --check` to compare the stored textures and mipmaps without rewriting them.
+
 ## Codex Loop
 
 Agent and automation rules live in `AGENTS.md`. In short: never call `Godot.exe` directly; use `.\run-godot-safe.ps1` or scripts that delegate to it.

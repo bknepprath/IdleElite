@@ -25,31 +25,22 @@ func set_bar_pattern(next_pattern: String) -> void:
 	var normalized := next_pattern.strip_edges().to_lower()
 	if normalized.is_empty():
 		normalized = "loops"
-	if bar_pattern == normalized:
-		return
+	if bar_pattern == normalized: return
 	bar_pattern = normalized
 	queue_redraw()
 
 func _draw() -> void:
-	if size.x <= 6.0 or size.y <= 6.0:
-		return
+	if size.x <= 6.0 or size.y <= 6.0: return
 	var paths := _braid_paths() if bar_pattern == "braid" else _segment_paths()
-	if paths.size() < 5:
-		return
+	if paths.size() < 5: return
 	var base_width := minf(39.0, maxf(36.0, size.y * 0.48))
 	var outline_width := base_width + maxf(4.5, size.y * 0.075)
 	if bar_pattern == "braid":
 		_draw_braid_paths(paths, base_width, outline_width)
 		return
-	for raw_path in paths:
-		var path := raw_path as Array[Vector2]
-		_draw_path(path, shadow_color, outline_width + 2.0, 1.0, Vector2(0, 1.5), false, false)
-	for raw_path in paths:
-		var path := raw_path as Array[Vector2]
-		_draw_path(path, outline_color, outline_width, 1.0, Vector2.ZERO, false, false)
-	for raw_path in paths:
-		var path := raw_path as Array[Vector2]
-		_draw_path(path, empty_color, base_width, 1.0, Vector2.ZERO, false, false)
+	_draw_path_layer(paths, shadow_color, outline_width + 2.0, Vector2(0, 1.5))
+	_draw_path_layer(paths, outline_color, outline_width, Vector2.ZERO)
+	_draw_path_layer(paths, empty_color, base_width, Vector2.ZERO)
 	for i in range(paths.size()):
 		var fill_pct := clampf(float(segment_values[i]), 0.0, 1.0)
 		if fill_pct > 0.0:
@@ -65,10 +56,9 @@ func _segment_paths() -> Array:
 	var hidden_return_y := size.y * 0.72
 	var trough_y := size.y + maxf(14.0, size.y * 0.18)
 	for segment_index in range(5):
-		var points: Array[Vector2] = []
 		var start_x := inset + segment_width * float(segment_index)
 		var end_x := inset + segment_width * (float(segment_index) + 0.82)
-		var knots := [
+		var knots: Array[Vector2] = [
 			Vector2(start_x - segment_width * 0.18, baseline_y + maxf(11.0, size.y * 0.16)),
 			Vector2(start_x, baseline_y),
 			Vector2(start_x + segment_width * 0.22, crest_y),
@@ -77,24 +67,11 @@ func _segment_paths() -> Array:
 			Vector2(end_x, hidden_return_y),
 			Vector2(end_x + segment_width * 0.16, hidden_return_y - maxf(6.0, size.y * 0.08))
 		]
-		var samples_per_span := 18
-		for knot_index in range(1, knots.size() - 2):
-			for i in range(samples_per_span):
-				var t := float(i) / float(samples_per_span)
-				points.append(_catmull_point(
-					knots[knot_index - 1] as Vector2,
-					knots[knot_index] as Vector2,
-					knots[knot_index + 1] as Vector2,
-					knots[knot_index + 2] as Vector2,
-					t
-				))
-		points.append(knots[knots.size() - 2] as Vector2)
-		paths.append(_clip_tail_at_module_bottom(points))
+		paths.append(_clip_tail_at_module_bottom(_sample_catmull_path(knots)))
 	return paths
 
 func _clip_tail_at_module_bottom(points: Array[Vector2]) -> Array[Vector2]:
-	if points.size() < 2:
-		return points
+	if points.size() < 2: return points
 	var cutoff_y := size.y - 17.0
 	for i in range(points.size() - 1, 0, -1):
 		var current := points[i] as Vector2
@@ -118,14 +95,13 @@ func _braid_paths() -> Array:
 	var bottom_y := size.y * 0.86
 	var center_y := size.y * 0.58
 	for segment_index in range(5):
-		var points: Array[Vector2] = []
 		var start_x := inset + segment_width * (float(segment_index) - 0.02)
 		var end_x := inset + segment_width * (float(segment_index) + 1.12)
 		var starts_high := segment_index % 2 == 0
 		var start_y := top_y if starts_high else bottom_y
 		var end_y := bottom_y if starts_high else top_y
 		var mid_y := center_y + (maxf(5.0, size.y * 0.07) if starts_high else -maxf(5.0, size.y * 0.07))
-		var knots := [
+		var knots: Array[Vector2] = [
 			Vector2(start_x - segment_width * 0.22, start_y),
 			Vector2(start_x, start_y),
 			Vector2(start_x + segment_width * 0.22, start_y),
@@ -134,20 +110,21 @@ func _braid_paths() -> Array:
 			Vector2(end_x, end_y),
 			Vector2(end_x + segment_width * 0.20, end_y)
 		]
-		var samples_per_span := 18
-		for knot_index in range(1, knots.size() - 2):
-			for i in range(samples_per_span):
-				var t := float(i) / float(samples_per_span)
-				points.append(_catmull_point(
-					knots[knot_index - 1] as Vector2,
-					knots[knot_index] as Vector2,
-					knots[knot_index + 1] as Vector2,
-					knots[knot_index + 2] as Vector2,
-					t
-				))
-		points.append(knots[knots.size() - 2] as Vector2)
-		paths.append(points)
+		paths.append(_sample_catmull_path(knots))
 	return paths
+
+func _draw_path_layer(paths: Array, color: Color, width: float, offset: Vector2) -> void:
+	for raw_path in paths:
+		_draw_path(raw_path as Array[Vector2], color, width, 1.0, offset, false, false)
+
+func _sample_catmull_path(knots: Array[Vector2], samples_per_span := 18) -> Array[Vector2]:
+	var points: Array[Vector2] = []
+	for knot_index in range(1, knots.size() - 2):
+		for i in range(samples_per_span):
+			var t := float(i) / float(samples_per_span)
+			points.append(_catmull_point(knots[knot_index - 1], knots[knot_index], knots[knot_index + 1], knots[knot_index + 2], t))
+	points.append(knots[knots.size() - 2])
+	return points
 
 func _draw_braid_paths(paths: Array, base_width: float, outline_width: float) -> void:
 	var draw_order := [0, 2, 4, 1, 3]
@@ -168,8 +145,7 @@ func _catmull_point(a: Vector2, b: Vector2, c: Vector2, d: Vector2, t: float) ->
 
 func _draw_path(points: Array[Vector2], color: Color, width: float, fill_pct: float, offset := Vector2.ZERO, start_cap := true, end_cap := true) -> void:
 	var pct := clampf(fill_pct, 0.0, 1.0)
-	if pct <= 0.0 or points.size() < 2:
-		return
+	if pct <= 0.0 or points.size() < 2: return
 	var total_length := _path_length(points)
 	var remaining := total_length * pct
 	var last_point := points[0] as Vector2
@@ -180,8 +156,7 @@ func _draw_path(points: Array[Vector2], color: Color, width: float, fill_pct: fl
 		var finish := points[i + 1] as Vector2
 		var segment := finish - start
 		var segment_length := segment.length()
-		if segment_length <= 0.001:
-			continue
+		if segment_length <= 0.001: continue
 		var segment_finish := finish
 		if remaining < segment_length:
 			segment_finish = start + segment * (remaining / segment_length)

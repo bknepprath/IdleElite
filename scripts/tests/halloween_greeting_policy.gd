@@ -21,6 +21,9 @@ func _init() -> void:
     var runtime = Halloween.new(host)
     runtime.configure(events)
     var halloween := {"year":2026,"month":10,"day":31}
+    check(not runtime.active(20261030) and runtime.active(20261031) and not runtime.active(20261101), "Trick or Treat only runs on Halloween")
+    check(not runtime.active(20271031), "No automatic replay next year")
+    check(not runtime.launch_greeting_eligible({"year":2026,"month":10,"day":30}), "No greeting before Halloween")
     host.loaded_save_this_boot = false
     check(not runtime.launch_greeting_eligible(halloween),"First-time players never receive greeting")
     check(not runtime.claim_launch_greeting(halloween),"First launch cannot claim or display greeting")

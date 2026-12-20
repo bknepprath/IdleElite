@@ -58,8 +58,7 @@ func categories() -> Array:
 	for raw_def in host.skill_defs:
 		var skill := raw_def as Dictionary
 		var skill_id := str(skill.get("id", ""))
-		if skill_id.is_empty():
-			continue
+		if skill_id.is_empty(): continue
 		category_defs.append({"id": CATEGORY_SKILL_PREFIX + skill_id, "label": SkillState.skill_name(host.skill_defs, skill_id)})
 	category_defs.append({"id": CATEGORY_MEDALS, "label": "Medals"})
 	category_defs.append({"id": CATEGORY_ELITE_HEAVENLY, "label": "Elite Heavenly"})
@@ -67,25 +66,21 @@ func categories() -> Array:
 
 func valid_category_id(category_id: String) -> String:
 	for category in categories():
-		if str((category as Dictionary).get("id", "")) == category_id:
-			return category_id
+		if str((category as Dictionary).get("id", "")) == category_id: return category_id
 	return CATEGORY_TOTAL_LEVEL
 
 func selected_category_index() -> int:
 	var valid_id := valid_category_id(category_id)
 	var category_defs := categories()
 	for i in range(category_defs.size()):
-		if str((category_defs[i] as Dictionary).get("id", "")) == valid_id:
-			return i
+		if str((category_defs[i] as Dictionary).get("id", "")) == valid_id: return i
 	return 0
 
 func select_category_index(index: int) -> String:
 	var category_defs := categories()
-	if index < 0 or index >= category_defs.size():
-		return ""
+	if index < 0 or index >= category_defs.size(): return ""
 	var selected_id := str((category_defs[index] as Dictionary).get("id", ""))
-	if category_id == selected_id:
-		return ""
+	if category_id == selected_id: return ""
 	category_id = selected_id
 	return selected_id
 
@@ -118,8 +113,7 @@ func score_for_category(category_id: String) -> int:
 
 func skill_level_for_category(category_id: String) -> int:
 	var valid_id := valid_category_id(category_id)
-	if not valid_id.begins_with(CATEGORY_SKILL_PREFIX):
-		return 0
+	if not valid_id.begins_with(CATEGORY_SKILL_PREFIX): return 0
 	var skill_id := valid_id.substr(CATEGORY_SKILL_PREFIX.length())
 	return SkillState.host_skill_level(host, skill_id)
 
@@ -144,12 +138,10 @@ func has_pending_category_score() -> bool:
 	for raw_category in categories():
 		var category := raw_category as Dictionary
 		var category_id := valid_category_id(str(category.get("id", "")))
-		if category_id.is_empty():
-			continue
+		if category_id.is_empty(): continue
 		var category_score := maxi(0, score_for_category(category_id))
 		var last_score := int(last_submitted_scores_by_category.get(category_id, 0))
-		if category_score > 0 and category_score > last_score:
-			return true
+		if category_score > 0 and category_score > last_score: return true
 		if category_id == CATEGORY_TOTAL_LEVEL and score() > last_submitted_total_xp:
 			return true
 	return false
@@ -161,23 +153,19 @@ func repair_publish_due() -> bool:
 	for raw_category in categories():
 		var category := raw_category as Dictionary
 		var category_id := valid_category_id(str(category.get("id", "")))
-		if category_id.is_empty():
-			continue
-		if score_for_category(category_id) > 0:
-			return true
+		if category_id.is_empty(): continue
+		if score_for_category(category_id) > 0: return true
 	return false
 
 
 func next_submit_seconds() -> int:
-	if last_submit_unix <= 0:
-		return 0
+	if last_submit_unix <= 0: return 0
 	var elapsed: int = host._unix_now() - last_submit_unix
 	return maxi(0, SUBMIT_INTERVAL_SECONDS - elapsed)
 
 
 func submit_ready() -> bool:
-	if host.god_mode_save_tainted:
-		return false
+	if host.god_mode_save_tainted: return false
 	return LeaderboardProfile.profile_claim_valid(host, host.PROFILE_GUEST_NAME_PREFIX, host.PROFILE_DISPLAY_NAME_MAX_CHARS, host.PROFILE_NAME_KEY_MAX_CHARS) and (has_pending_category_score() or repair_publish_due()) and next_submit_seconds() <= 0
 
 
@@ -239,8 +227,7 @@ func reconcile_published_rows(category_id: String, rows: Array) -> bool:
 				repair_publish_version = 0
 			return true
 	var local_score := score_for_category(category_id)
-	if local_score <= 0:
-		return false
+	if local_score <= 0: return false
 	# Absence below the fetched top 50 says nothing about the player's upload.
 	# Repair only when the local score belongs inside the returned list.
 	var should_be_listed := rows.size() < TOP_COUNT

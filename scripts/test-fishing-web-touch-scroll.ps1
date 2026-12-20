@@ -1,5 +1,6 @@
 # Requires a *debug* web export: the codex_fishing_perf probe is disabled in release builds.
 param(
+    [string]$BuildRoot = "",
     [int]$Port = 8123,
     [double]$MaxFrameMs = 50.0,
     [double]$MaxRafMs = 50.0,
@@ -13,7 +14,7 @@ param(
 $ErrorActionPreference = "Stop"
 $projectRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "lib\godot-processes.ps1")
-$webRoot = Join-Path $projectRoot "builds\web"
+$webRoot = if ($BuildRoot) { (Resolve-Path -LiteralPath $BuildRoot).Path } else { Join-Path $projectRoot "builds\web" }
 $tmpDir = Join-Path $projectRoot ".codex-tmp"
 $probeScript = Join-Path $tmpDir "fishing-web-touch-scroll-probe.mjs"
 if ([string]::IsNullOrWhiteSpace($NodePath)) {
@@ -137,7 +138,7 @@ try {
     { executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true }
   ]) {
     try {
-      browser = await chromium.launch(options);
+      browser = await chromium.launch({ ...options, args: ['--mute-audio'] });
       break;
     } catch (error) {
       launchErrors.push(String(error && error.message || error));
@@ -257,6 +258,10 @@ try {
 
   async function runScenario(label, contextOptions, dragKind, iteration) {
     const context = await browser.newContext(contextOptions);
+    await context.route('**/*', route => {
+      const url = new URL(route.request().url());
+      return url.origin === 'http://127.0.0.1:' + port ? route.continue() : route.abort();
+    });
     const page = await context.newPage();
     await page.goto('http://127.0.0.1:' + port + '/index.html' + query, {
       waitUntil: 'domcontentloaded',

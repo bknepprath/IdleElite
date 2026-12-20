@@ -1,6 +1,7 @@
 extends RefCounted
 
 signal berry_amount_changed
+signal lens_amount_changed
 signal item_collected(action_key: String, item_id: String, amount: float, harvest_count: int)
 
 const GameFormatting = preload("res://scripts/core/formatting.gd")
@@ -114,20 +115,20 @@ func amount(mat_id: String) -> float:
 
 func set_amount(mat_id: String, new_amount: float) -> void:
 	var normalized := normalize_id(mat_id)
-	if not material_defs.has(normalized):
-		return
+	if not material_defs.has(normalized): return
 	var safe_amount := rounded_amount(normalized, new_amount)
 	var changed := amount(normalized) != safe_amount
 	wallet[normalized] = safe_amount
 	if normalized == "berries" and changed:
 		berry_amount_changed.emit()
+	if normalized == "lens" and changed:
+		lens_amount_changed.emit()
 	if normalized == "softwood":
 		legacy_softwood_amount = int(floor(safe_amount + 0.0001))
 
 func add_amount(mat_id: String, delta: float) -> float:
 	var normalized := normalize_id(mat_id)
-	if not material_defs.has(normalized):
-		return 0.0
+	if not material_defs.has(normalized): return 0.0
 	var gained := rounded_amount(normalized, delta)
 	set_amount(normalized, amount(normalized) + gained)
 	return gained
@@ -196,8 +197,7 @@ func is_woodcutting_log_mat(mat_id: String) -> bool:
 
 func buffed_log_collection_amount(mat_id: String, amount: float, multiplier: float) -> float:
 	var safe_amount := maxf(0.0, amount)
-	if safe_amount <= 0.0001 or not is_woodcutting_log_mat(mat_id):
-		return safe_amount
+	if safe_amount <= 0.0001 or not is_woodcutting_log_mat(mat_id): return safe_amount
 	return safe_amount * maxf(0.0, multiplier)
 
 func woodcutting_log_collection_multiplier(woodcutting_level: int) -> float:
@@ -207,11 +207,9 @@ func buffed_log_collection_amount_for_host(mat_id: String, amount: float, host) 
 	return buffed_log_collection_amount(mat_id, amount, woodcutting_log_collection_multiplier(SkillState.host_skill_level(host, "woodcutting")) * host._hub_runtime().wood_collection_multiplier())
 
 func berry_prep_target_key(skill_id: String, action_id: String, action_lookup: Callable, action_key: Callable) -> String:
-	if skill_id.is_empty() or action_id.is_empty():
-		return ""
+	if skill_id.is_empty() or action_id.is_empty(): return ""
 	var action = action_lookup.call(skill_id, action_id)
-	if typeof(action) != TYPE_DICTIONARY or (action as Dictionary).is_empty():
-		return ""
+	if typeof(action) != TYPE_DICTIONARY or (action as Dictionary).is_empty(): return ""
 	return str(action_key.call(skill_id, str((action as Dictionary).get("id", action_id))))
 
 func berry_prep_for_save(action_lookup: Callable) -> Dictionary:
@@ -244,16 +242,14 @@ func restore_berry_prep(value: Variant, action_lookup: Callable, action_key: Cal
 func berry_prep_matches(skill_id: String, action_id: String, action_lookup: Callable, action_key: Callable) -> bool:
 	# Asked on every completion; with no berry targets chosen nothing can match.
 	var targets := berry_prep.get("targets", {}) as Dictionary
-	if targets.is_empty():
-		return false
+	if targets.is_empty(): return false
 	var key := berry_prep_target_key(skill_id, action_id, action_lookup, action_key)
 	return not key.is_empty() and bool(targets.get(key, false))
 
 
 func toggle_berry_prep_target(skill_id: String, action_id: String, action_lookup: Callable, action_key: Callable) -> bool:
 	var target_key := berry_prep_target_key(skill_id, action_id, action_lookup, action_key)
-	if target_key.is_empty():
-		return false
+	if target_key.is_empty(): return false
 	if not berry_prep.has("targets") or typeof(berry_prep.get("targets")) != TYPE_DICTIONARY:
 		berry_prep["targets"] = {}
 	var targets := berry_prep["targets"] as Dictionary
@@ -265,13 +261,11 @@ func toggle_berry_prep_target(skill_id: String, action_id: String, action_lookup
 
 
 func consume_berry_prep_bonus(skill_id: String, action_id: String, reward_map: Dictionary, action_lookup: Callable, action_key: Callable) -> Dictionary:
-	if not berry_prep_matches(skill_id, action_id, action_lookup, action_key):
-		return {}
+	if not berry_prep_matches(skill_id, action_id, action_lookup, action_key): return {}
 	var bonus_xp := 0
 	for raw_skill_id in reward_map.keys():
 		bonus_xp += maxi(0, int(reward_map.get(raw_skill_id, 0)))
-	if bonus_xp <= 0 or amount("berries") < 1.0 or not spend_amount("berries", 1.0):
-		return {}
+	if bonus_xp <= 0 or amount("berries") < 1.0 or not spend_amount("berries", 1.0): return {}
 	for raw_skill_id in reward_map.keys():
 		var reward := maxi(0, int(reward_map.get(raw_skill_id, 0)))
 		if reward > 0:
@@ -289,14 +283,12 @@ func berry_prep_result_text(result: Dictionary) -> String:
 
 func _normalized_berry_prep_key(key: String, action_lookup: Callable, action_key: Callable) -> String:
 	var parts := key.split(":", false, 1)
-	if parts.size() != 2:
-		return ""
+	if parts.size() != 2: return ""
 	return berry_prep_target_key(str(parts[0]), str(parts[1]), action_lookup, action_key)
 
 
 func _berry_prep_action_exists_for_key(key: String, action_lookup: Callable) -> bool:
 	var parts := key.split(":", false, 1)
-	if parts.size() != 2:
-		return false
+	if parts.size() != 2: return false
 	var action = action_lookup.call(str(parts[0]), str(parts[1]))
 	return typeof(action) == TYPE_DICTIONARY and not (action as Dictionary).is_empty()

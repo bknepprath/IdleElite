@@ -5,10 +5,14 @@ const ACTIVITY_DATABASE_PATH := "res://docs/activity-database.json"
 var skill_defs := []
 var actions_by_skill := {}
 var actions_by_key := {}
+var disabled_action_keys := {}
 var convergence_action_ids := []
+var tier_medals: Dictionary = {}
+var tier_support_goals: Array = []
 
 
 func load_action_data(host) -> bool:
+	disabled_action_keys.clear()
 	actions_by_skill.clear()
 	actions_by_key.clear()
 	convergence_action_ids.clear()
@@ -29,50 +33,93 @@ func rebuild_action_lookup(host) -> void:
 	for raw_skill_id in actions_by_skill.keys():
 		var skill_id := str(raw_skill_id)
 		for raw_action in actions_by_skill.get(skill_id, []):
-			if typeof(raw_action) != TYPE_DICTIONARY:
-				continue
+			if typeof(raw_action) != TYPE_DICTIONARY: continue
 			var action := raw_action as Dictionary
 			var action_id := str(action.get("id", ""))
-			if action_id.is_empty():
-				continue
+			if action_id.is_empty(): continue
 			actions_by_key[host._action_key(skill_id, action_id)] = action
 			if host._convergence_runtime()._is_convergence_action(action):
 				convergence_action_ids.append(action_id)
 	host._convergence_runtime().convergence_state_dirty = true
 
 
+static func season_active(host, action: Dictionary) -> bool:
+	match action.get("seasonal_event", ""):
+		"christmas-2026": return host.christmas.available(host.christmas.active_date())
+		"halloween-2026": return host._halloween_runtime().active()
+		"": return true
+		_: return false
+
+
+# Keep calendar changes consistent across the skill list, queue, pins and desktop.
+func sync_seasonal_action(host, skill_id: String, action: Dictionary, active: bool) -> bool:
+	if action.is_empty(): return false
+	var action_id: String = action.id
+	var key: String = host._action_key(skill_id, action_id)
+	if actions_by_key.has(key) == active: return false
+	var actions: Array = actions_by_skill[skill_id]
+	if active:
+		actions.append(action)
+		sort_activity_actions_for_page(skill_id, actions)
+		actions_by_key[key] = action
+	else:
+		if host.running_skill_id == skill_id and host.running_action_id == action_id:
+			host._action_runtime()._stop_running_action(skill_id, action_id, true)
+			# Stopping refreshes the UI, which can run this check again.
+			if not actions_by_key.has(key): return false
+		actions.erase(actions_by_key[key])
+		actions_by_key.erase(key)
+		host._activity_unlock_runtime().clear_pending_readiness_action(skill_id, action_id)
+		var module_key := preload("res://scripts/module_ui/runtime.gd").action(skill_id, action_id)
+		if host.module_ui_runtime.pinned_order.has(module_key):
+			host.module_ui_runtime.unpin_module_key(module_key, skill_id)
+			if host.current_screen == "pinned":
+				host._navigation_shell().call_deferred("_refresh_pinned_activities_shelf_after_pin_change")
+		host._mark_save_dirty("seasonal activity ended")
+		host._activity_queue_runtime().remove_activity_from_queue(module_key)
+	host._project_runtime().configure()
+	if host.desktop_layout.enabled():
+		host.desktop_layout.queue_column_refresh(skill_id)
+	else:
+		_refresh_seasonal_page.call_deferred(host, skill_id)
+	return true
+
+
+func _refresh_seasonal_page(host, skill_id: String) -> void:
+	while is_instance_valid(host) and host.is_inside_tree():
+		if not host._skill_swipe_activity_surface()._skill_swipe_navigation_blocks_detail_refresh():
+			host._skill_detail_surface()._refresh_visible_skill_detail_action_list(-1, skill_id, true, true)
+			return
+		await host.get_tree().process_frame
+
+
 func load_activity_database(host) -> bool:
-	if not FileAccess.file_exists(ACTIVITY_DATABASE_PATH):
-		return false
+	if not FileAccess.file_exists(ACTIVITY_DATABASE_PATH): return false
 	var file := FileAccess.open(ACTIVITY_DATABASE_PATH, FileAccess.READ)
-	if file == null:
-		return false
+	if file == null: return false
 	var activity_database = JSON.parse_string(file.get_as_text())
-	if typeof(activity_database) != TYPE_DICTIONARY:
-		return false
+	if typeof(activity_database) != TYPE_DICTIONARY: return false
+	tier_medals = activity_database.global_rules.tier_medals
+	tier_support_goals = activity_database.global_rules.tier_support_goals
 	host.fishing_runtime.configure_rules(activity_database)
 	host.thieving_state.action_jail_immunity_levels = maxi(1, int(activity_database.get("global_rules", {}).get("thieving_jail_immunity_levels_above_unlock", 5)))
+	host.thieving_state.early_jail_cap = maxi(1, int(activity_database.global_rules.thieving_early_jail_cap_seconds))
+	host.thieving_state.jail_cap_cycles = maxi(1, int(activity_database.global_rules.thieving_jail_cap_cycles))
 	host._production_runtime().configure(activity_database)
+	host._fighting_runtime().gear.configure(activity_database.global_rules.arena_gear)
+	host._grove_runtime().configure(activity_database)
+	host.christmas.configure(activity_database.get("seasonal_events", {}))
 	host._halloween_runtime().configure(activity_database.get("seasonal_events", {}))
 	var loaded_skills = activity_database.get("skills", [])
-	if typeof(loaded_skills) != TYPE_ARRAY or loaded_skills.is_empty():
-		return false
-	# Resources that any activity of one skill gives, with how many times the
-	# listed amount a requirement for each asks. Projects in other skills ask too.
-	var skill_wide_target_multipliers := {}
+	if typeof(loaded_skills) != TYPE_ARRAY or loaded_skills.is_empty(): return false
+	var barrier_rules: Dictionary = activity_database.global_rules.barrier_work
+	host._project_runtime().rules = barrier_rules
+	var skill_wide_target_multipliers: Dictionary = barrier_rules.legacy_multipliers
 	for raw_skill in loaded_skills:
-		if typeof(raw_skill) != TYPE_DICTIONARY:
-			continue
-		var shared_drop = (raw_skill as Dictionary).get("skill_unlock_drop", {})
-		if shared_drop is Dictionary and not (shared_drop as Dictionary).is_empty():
-			skill_wide_target_multipliers[str(shared_drop.get("id", ""))] = maxf(1.0, float(shared_drop.get("target_multiplier", 1.0)))
-	for raw_skill in loaded_skills:
-		if typeof(raw_skill) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_skill) != TYPE_DICTIONARY: continue
 		var skill := raw_skill as Dictionary
 		var skill_id := str(skill.get("id", ""))
-		if skill_id.is_empty():
-			continue
+		if skill_id.is_empty(): continue
 		skill_defs.append({
 			"id": skill_id,
 			"name": str(skill.get("name", skill_id.capitalize())),
@@ -85,32 +132,25 @@ func load_activity_database(host) -> bool:
 			for raw_action in loaded_actions:
 				if typeof(raw_action) != TYPE_DICTIONARY or bool((raw_action as Dictionary).get("enabled", true)):
 					continue
+				var disabled_id := str(raw_action.get("id", ""))
+				if not disabled_id.is_empty():
+					disabled_action_keys[host._action_key(skill_id, disabled_id)] = true
 				var boss = (raw_action as Dictionary).get("boss", {})
 				if typeof(boss) == TYPE_DICTIONARY:
 					var boss_id := str((boss as Dictionary).get("id", "")).strip_edges()
 					if not boss_id.is_empty():
 						disabled_boss_ids.append(boss_id)
-			for raw_action in loaded_actions:
-				if typeof(raw_action) != TYPE_DICTIONARY:
-					continue
+			for database_order in loaded_actions.size():
+				var raw_action: Variant = loaded_actions[database_order]
+				if typeof(raw_action) != TYPE_DICTIONARY: continue
 				var action := raw_action as Dictionary
-				if not bool(action.get("enabled", true)):
-					continue
-				if action.has("seasonal_event") and not host._halloween_runtime().active(): continue
-				var action_data := _action_for_load(action, skill_id, actions.size(), host._action_runtime()._action_mat_reward_defs(action))
+				if not bool(action.get("enabled", true)): continue
+				var action_data := _action_for_load(action, skill_id, database_order, host._action_runtime()._action_mat_reward_defs(action))
+				if skill_id == "thieving" and action_data.id == host.thieving_state.street.ACTION:
+					host.thieving_state.street.configure(action.get("street", {}))
 				for disabled_boss_id in disabled_boss_ids:
 					(action_data.get("requires_bosses", []) as Array).erase(disabled_boss_id)
-				if host._halloween_runtime().active() and action.get("seasonal_unlock_drop", {}) is Dictionary:
-					action_data["seasonal_unlock_drop"] = action.get("seasonal_unlock_drop", {}).duplicate(true)
-				# A skill can name one resource that any of its activities gives, for
-				# unlocks that ask for work in the skill rather than one activity's item.
-				var skill_drop = skill.get("skill_unlock_drop", {})
-				if skill_drop is Dictionary and not (skill_drop as Dictionary).is_empty() and str(action_data.get("kind", "activity")) != "passive_item_collect" and str((action_data.get("unlock_drop", {}) as Dictionary).get("id", "")) != str(skill_drop.get("id", "")):
-					action_data["skill_unlock_drop"] = (skill_drop as Dictionary).duplicate(true)
-					action_data["skill_unlock_drop"]["any_activity_skill"] = skill_id
-					action_data["skill_unlock_drop"]["amount"] = _skill_drop_amount_for_level(loaded_actions as Array, str(skill_drop.get("id", "")), int(action_data.get("unlock", 1)), int(skill_drop.get("amount", 1)))
-				# A requirement that any activity of a skill can fill is easy to meet,
-				# so it asks for more: the skill's target_multiplier times the listed amount.
+				# Preserve the scale used by pre-0.8.1 saves when translating partial credit.
 				if action_data.has("unlock_project"):
 					for step in (action_data["unlock_project"] as Dictionary).get("steps", []):
 						var target_multiplier := float(skill_wide_target_multipliers.get(str(step.get("resource", "")), 1.0))
@@ -121,6 +161,10 @@ func load_activity_database(host) -> bool:
 							step["listed_target"] = int(step.get("target", 0))
 							step["target_multiplier"] = target_multiplier
 							step["target"] = int(round(float(step.get("target", 0)) * target_multiplier))
+				match action_data.get("seasonal_event", ""):
+					"christmas-2026": host.christmas.workshop_action = action_data
+					"halloween-2026": host._halloween_runtime().trick_action = action_data
+				if not season_active(host, action_data): continue
 				actions.append(action_data)
 		sort_activity_actions_for_page(skill_id, actions)
 		actions_by_skill[skill_id] = actions
@@ -130,36 +174,14 @@ func load_activity_database(host) -> bool:
 	return not skill_defs.is_empty()
 
 
-# What an activity with no amount of its own gives of its skill's shared
-# resource: as much as the highest activity at or below its level that has one,
-# so work at a higher level is worth more whichever activity does it.
-static func _skill_drop_amount_for_level(loaded_actions: Array, resource: String, unlock_level: int, fallback: int) -> int:
-	var amount := maxi(1, fallback)
-	var nearest_level := -1
-	for raw_action in loaded_actions:
-		if typeof(raw_action) != TYPE_DICTIONARY:
-			continue
-		var drop = (raw_action as Dictionary).get("unlock_drop", {})
-		if not drop is Dictionary or str(drop.get("id", "")) != resource:
-			continue
-		var level := int((raw_action as Dictionary).get("unlock", 1))
-		if level <= unlock_level and level > nearest_level:
-			nearest_level = level
-			amount = maxi(1, int(drop.get("amount", fallback)))
-	return amount
-
-
 func sort_activity_actions_for_page(skill_id: String, actions: Array) -> void:
-	if skill_id == "fishing" or actions.size() <= 1:
-		return
+	if skill_id == "fishing" or actions.size() <= 1: return
 	actions.sort_custom(func(left, right): return activity_action_display_sort_less(left, right))
 
 
 func activity_action_display_sort_less(left: Variant, right: Variant) -> bool:
-	if typeof(left) != TYPE_DICTIONARY:
-		return false
-	if typeof(right) != TYPE_DICTIONARY:
-		return true
+	if typeof(left) != TYPE_DICTIONARY: return false
+	if typeof(right) != TYPE_DICTIONARY: return true
 	var left_action := left as Dictionary
 	var right_action := right as Dictionary
 	var left_sort := activity_action_display_sort_level(left_action)
@@ -213,8 +235,6 @@ static func _action_for_load(source: Dictionary, owner_skill_id: String, databas
 	action_data["rewards"]["xp"] = xp_value
 	if source.get("unlock_project", {}) is Dictionary and not (source.get("unlock_project", {}) as Dictionary).is_empty():
 		action_data["unlock_project"] = source.unlock_project.duplicate(true)
-	if source.get("unlock_drop", {}) is Dictionary:
-		action_data["unlock_drop"] = source.get("unlock_drop", {}).duplicate(true)
 	if source.has("seasonal_event"): action_data["seasonal_event"] = source.seasonal_event
 	var art_animation := _action_art_animation_for_load(source.get("art_animation", {}))
 	if not art_animation.is_empty():
@@ -258,8 +278,7 @@ static func _action_for_load(source: Dictionary, owner_skill_id: String, databas
 
 
 static func _build_contract_for_load(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY:
-		return {}
+	if typeof(value) != TYPE_DICTIONARY: return {}
 	var source := value as Dictionary
 	var cost := {}
 	var raw_cost = source.get("cost", {})
@@ -269,8 +288,7 @@ static func _build_contract_for_load(value: Variant) -> Dictionary:
 			var amount := maxf(0.0, float((raw_cost as Dictionary).get(raw_mat_id, 0.0)))
 			if not mat_id.is_empty() and amount > 0.0:
 				cost[mat_id] = amount
-	if cost.is_empty():
-		return {}
+	if cost.is_empty(): return {}
 	return {
 		"cost": cost,
 		"xp": maxi(0, int(source.get("xp", 0))),
@@ -279,12 +297,10 @@ static func _build_contract_for_load(value: Variant) -> Dictionary:
 
 
 static func _recovery_contract_for_load(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY:
-		return {}
+	if typeof(value) != TYPE_DICTIONARY: return {}
 	var source := value as Dictionary
 	var amount := maxf(0.0, float(source.get("stamina", source.get("amount", 0.0))))
-	if amount <= 0.0:
-		return {}
+	if amount <= 0.0: return {}
 	var target := str(source.get("target", "self")).strip_edges()
 	if target.is_empty():
 		target = "self"
@@ -296,13 +312,11 @@ static func _recovery_contract_for_load(value: Variant) -> Dictionary:
 
 
 static func _combat_contract_for_load(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY:
-		return {}
+	if typeof(value) != TYPE_DICTIONARY: return {}
 	var source := value as Dictionary
 	var enemy_id := str(source.get("enemy_id", source.get("enemy", ""))).strip_edges()
 	var arena_shape := str(source.get("arena_shape", "")).strip_edges().to_lower()
-	if enemy_id.is_empty() and arena_shape.is_empty():
-		return {}
+	if enemy_id.is_empty() and arena_shape.is_empty(): return {}
 	var combat := {
 		"enemy_id": enemy_id,
 		"arena_shape": arena_shape,
@@ -322,12 +336,10 @@ static func _combat_contract_for_load(value: Variant) -> Dictionary:
 
 
 static func _boss_contract_for_load(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY:
-		return {}
+	if typeof(value) != TYPE_DICTIONARY: return {}
 	var source := value as Dictionary
 	var boss_id := str(source.get("id", "")).strip_edges()
-	if boss_id.is_empty():
-		return {}
+	if boss_id.is_empty(): return {}
 	var boss_name := str(source.get("name", boss_id.capitalize())).strip_edges()
 	var boss := {
 		"id": boss_id,
@@ -338,8 +350,7 @@ static func _boss_contract_for_load(value: Variant) -> Dictionary:
 	var raw_requires = source.get("requires", [])
 	if typeof(raw_requires) == TYPE_ARRAY:
 		for raw_requirement in raw_requires:
-			if typeof(raw_requirement) != TYPE_DICTIONARY:
-				continue
+			if typeof(raw_requirement) != TYPE_DICTIONARY: continue
 			var requirement := raw_requirement as Dictionary
 			var requirement_skill := str(requirement.get("skill", requirement.get("skill_id", ""))).strip_edges()
 			if not requirement_skill.is_empty():
@@ -357,8 +368,7 @@ static func _action_requirements_for_load(action: Dictionary, owner_skill_id: St
 	var raw_requirements = action.get("requirements", [])
 	if typeof(raw_requirements) == TYPE_ARRAY:
 		for raw_requirement in raw_requirements:
-			if typeof(raw_requirement) != TYPE_DICTIONARY:
-				continue
+			if typeof(raw_requirement) != TYPE_DICTIONARY: continue
 			var requirement := raw_requirement as Dictionary
 			var requirement_skill := str(requirement.get("skill", requirement.get("skill_id", owner_skill_id))).strip_edges()
 			if requirement_skill.is_empty():
@@ -383,19 +393,16 @@ static func _action_xp_rewards_for_load(action: Dictionary, owner_skill_id: Stri
 		var rewards := raw_rewards as Dictionary
 		for raw_skill_id in rewards.keys():
 			var skill_id := str(raw_skill_id).strip_edges()
-			if skill_id.is_empty():
-				continue
+			if skill_id.is_empty(): continue
 			var amount := maxi(0, int(rewards.get(raw_skill_id, 0)))
 			if amount > 0:
 				normalized[skill_id] = amount
 	elif typeof(raw_rewards) == TYPE_ARRAY:
 		for raw_reward in raw_rewards:
-			if typeof(raw_reward) != TYPE_DICTIONARY:
-				continue
+			if typeof(raw_reward) != TYPE_DICTIONARY: continue
 			var reward := raw_reward as Dictionary
 			var skill_id := str(reward.get("skill", reward.get("skill_id", owner_skill_id))).strip_edges()
-			if skill_id.is_empty():
-				continue
+			if skill_id.is_empty(): continue
 			var amount := maxi(0, int(reward.get("xp", reward.get("amount", 0))))
 			if amount > 0:
 				normalized[skill_id] = amount
@@ -419,8 +426,7 @@ static func _string_array_for_load(value: Variant) -> Array:
 
 
 static func _action_art_animation_for_load(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY:
-		return {}
+	if typeof(value) != TYPE_DICTIONARY: return {}
 	var source := value as Dictionary
 	var atlas_path := _res_path(str(source.get("atlas", "")))
 	var frame_count := maxi(1, int(source.get("frame_count", 1)))
@@ -439,8 +445,7 @@ static func _action_art_animation_for_load(value: Variant) -> Dictionary:
 			durations.append(maxf(0.016, float(raw_duration)))
 	while durations.size() < sequence.size():
 		durations.append(0.1)
-	if atlas_path.is_empty():
-		return {}
+	if atlas_path.is_empty(): return {}
 	return {
 		"atlas": atlas_path,
 		"frame_count": frame_count,
@@ -454,12 +459,10 @@ static func _action_art_animation_for_load(value: Variant) -> Dictionary:
 
 
 static func _action_art_animation_effects_for_load(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY:
-		return {}
+	if typeof(value) != TYPE_DICTIONARY: return {}
 	var source := value as Dictionary
 	var effect_name := str(source.get("name", "")).strip_edges()
-	if effect_name.is_empty():
-		return {}
+	if effect_name.is_empty(): return {}
 	if effect_name == "frame_overlay":
 		return {
 			"name": effect_name,
@@ -500,8 +503,7 @@ static func _action_art_animation_effects_for_load(value: Variant) -> Dictionary
 
 
 static func _event_metadata_for_load(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY:
-		return {}
+	if typeof(value) != TYPE_DICTIONARY: return {}
 	var normalized := {}
 	var source := value as Dictionary
 	for raw_key in source.keys():
@@ -514,16 +516,14 @@ static func _event_metadata_for_load(value: Variant) -> Dictionary:
 static func _max_requirement_level(requirements: Array, fallback_level: int) -> int:
 	var max_level := maxi(1, fallback_level)
 	for raw_requirement in requirements:
-		if typeof(raw_requirement) != TYPE_DICTIONARY:
-			continue
+		if typeof(raw_requirement) != TYPE_DICTIONARY: continue
 		var requirement := raw_requirement as Dictionary
 		max_level = maxi(max_level, int(requirement.get("level", 1)))
 	return max_level
 
 
 static func _res_path(path: String) -> String:
-	if path.is_empty() or path.begins_with("res://"):
-		return path
+	if path.is_empty() or path.begins_with("res://"): return path
 	return "res://%s" % path
 
 

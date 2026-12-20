@@ -12,6 +12,7 @@ const ROOSTER_MIN_STAMINA := 10.0
 
 var host
 var completed_bosses := {}
+var gear
 var blue_guy_health := float(BLUE_GUY_HEALTH_MAX)
 var blue_guy_health_bank := 0.0
 var parked_combat_stage: Control
@@ -19,15 +20,90 @@ var parked_combat_stage: Control
 var arena_completion_xp_progress := {}
 var fighting_display_xp_remainder := 0.0
 var parked_combat_action_id := ""
+# The only arena allowed to simulate. It may sit on a card, on a hidden page or
+# parked under the host, so its card is not a reliable way to find it.
+var active_combat_stage: Control
+
+
+func _combat_stage_is_running(stage: Control) -> bool:
+	return (
+		action_is_free_fighting_proto(host.running_skill_id, host.running_action_id)
+		and str(stage.get_meta("combat_action_id", "")) == host.running_action_id
+	)
+
+
+# False once the stage is on its way out, including when an ancestor is freed.
+func _combat_stage_is_kept(stage: Control) -> bool:
+	return stage.is_inside_tree() and not _has_queued_ancestor(stage)
+
+
+func _has_queued_ancestor(node: Node) -> bool:
+	while node != null:
+		if node.is_queued_for_deletion(): return true
+		node = node.get_parent()
+	return false
+
+
+func _is_superseded_stage(stage: Control) -> bool:
+	return is_instance_valid(active_combat_stage) and active_combat_stage != stage and _combat_stage_is_running(active_combat_stage)
+
+
+func _set_combat_stage_active(stage: Control, wanted: bool) -> void:
+	wanted = wanted and _combat_stage_is_running(stage)
+	if is_instance_valid(active_combat_stage) and active_combat_stage != stage and wanted:
+		if _combat_stage_is_running(active_combat_stage) and _combat_stage_is_kept(active_combat_stage):
+			# A second card for the same fight stays idle beside the running one.
+			wanted = false
+		else:
+			_deactivate_combat_stage()
+	if wanted:
+		active_combat_stage = stage
+	elif is_instance_valid(active_combat_stage) and active_combat_stage == stage:
+		active_combat_stage = null
+	stage.call("set_active_fight", wanted)
+
+
+func _deactivate_combat_stage() -> void:
+	if is_instance_valid(active_combat_stage):
+		active_combat_stage.set_active_fight(false)
+	active_combat_stage = null
+
+
+# A deferred tree_exited callback can run after the whole page was freed.
+# Detach the live arena before dropping a page or one of its cached cards.
+func keep_combat_before_discard(root: Node) -> void:
+	if not is_instance_valid(active_combat_stage) or not is_instance_valid(root): return
+	if root.is_ancestor_of(active_combat_stage): park_running_combat_stage()
+
+
+# A card built while the arena was elsewhere has an idle stage of its own. Give
+# the running arena back to that card once the player can see it.
+func _return_parked_stage_to_card(card: Dictionary, idle_stage: Control) -> Control:
+	if not is_instance_valid(parked_combat_stage) or parked_combat_stage == idle_stage: return idle_stage
+	if not _combat_stage_is_running(idle_stage) or not idle_stage.is_visible_in_tree(): return idle_stage
+	var stage := take_parked_combat_stage(host.running_action_id)
+	if stage == null: return idle_stage
+	var slot := idle_stage.get_parent()
+	var index := idle_stage.get_index()
+	slot.remove_child(idle_stage)
+	idle_stage.queue_free()
+	slot.add_child(stage)
+	slot.move_child(stage, index)
+	card["blue_guy_chicken_stage"] = stage
+	return stage
 
 
 func park_running_combat_stage() -> void:
-	if not action_is_free_fighting_proto(host.running_skill_id, host.running_action_id):
+	if not action_is_free_fighting_proto(host.running_skill_id, host.running_action_id): return
+	var stage: Control = null
+	if is_instance_valid(active_combat_stage) and _combat_stage_is_running(active_combat_stage):
+		stage = active_combat_stage
+	else:
+		var card: Dictionary = host.action_cards.get(host._action_key("fight", host.running_action_id), {})
+		stage = host._app_lifecycle_runtime().valid_control_ref(card.get("blue_guy_chicken_stage"))
+	if not is_instance_valid(stage) or stage.is_queued_for_deletion() or not bool(stage.get("active")):
 		return
-	var card: Dictionary = host.action_cards.get(host._action_key("fight", host.running_action_id), {})
-	var stage := card.get("blue_guy_chicken_stage") as Control
-	if stage == null or not is_instance_valid(stage) or stage.is_queued_for_deletion() or not bool(stage.get("active")):
-		return
+	if stage == parked_combat_stage or stage.get_parent() == null: return
 	parked_combat_stage = stage
 	parked_combat_action_id = host.running_action_id
 	stage.reparent(host, false)
@@ -45,9 +121,12 @@ func take_parked_combat_stage(action_id: String) -> Control:
 	return stage
 
 
+# Runs when the activity changes, and each action tick for the few places that
+# set the running activity directly.
 func sync_parked_combat_stage() -> void:
-	if not is_instance_valid(parked_combat_stage):
-		return
+	if is_instance_valid(active_combat_stage) and not _combat_stage_is_running(active_combat_stage):
+		_deactivate_combat_stage()
+	if not is_instance_valid(parked_combat_stage): return
 	if host.running_skill_id == "fight" and host.running_action_id == parked_combat_action_id:
 		return
 	parked_combat_stage.queue_free()
@@ -57,16 +136,19 @@ func sync_parked_combat_stage() -> void:
 
 func _init(host_node = null) -> void:
 	host = host_node
+	gear = preload("res://scripts/gameplay/arena_gear.gd").new(host)
 
 
 # Everything a new save starts without. Reset Data used to leave cleared bosses,
 # health and banked arena XP behind.
 func reset() -> void:
 	completed_bosses.clear()
+	gear.reset()
 	blue_guy_health = float(BLUE_GUY_HEALTH_MAX)
 	blue_guy_health_bank = 0.0
 	arena_completion_xp_progress.clear()
 	fighting_display_xp_remainder = 0.0
+	_deactivate_combat_stage()
 	if is_instance_valid(parked_combat_stage):
 		parked_combat_stage.queue_free()
 	parked_combat_stage = null
@@ -74,8 +156,7 @@ func reset() -> void:
 
 
 func apply_blue_guy_health_regen_seconds(seconds: float) -> void:
-	if seconds <= 0.0:
-		return
+	if seconds <= 0.0: return
 	if blue_guy_health >= float(BLUE_GUY_HEALTH_MAX) - 0.0001:
 		blue_guy_health = float(BLUE_GUY_HEALTH_MAX)
 		blue_guy_health_bank = 0.0
@@ -96,8 +177,7 @@ func blue_guy_health_int() -> int:
 
 
 func blue_guy_health_regen_fraction() -> float:
-	if blue_guy_health_value() >= float(BLUE_GUY_HEALTH_MAX) - 0.0001:
-		return 1.0
+	if blue_guy_health_value() >= float(BLUE_GUY_HEALTH_MAX) - 0.0001: return 1.0
 	return clampf(blue_guy_health_bank / BLUE_GUY_HEALTH_REGEN_SECONDS, 0.0, 1.0)
 
 
@@ -143,8 +223,7 @@ func restore_completed_bosses_from_save(value: Variant) -> void:
 
 func _normalized_completed_bosses(value: Variant) -> Dictionary:
 	var normalized := {}
-	if typeof(value) != TYPE_DICTIONARY:
-		return normalized
+	if typeof(value) != TYPE_DICTIONARY: return normalized
 	for raw_id in (value as Dictionary).keys():
 		var id := str(raw_id).strip_edges()
 		if not id.is_empty() and bool((value as Dictionary).get(raw_id, false)):
@@ -158,8 +237,7 @@ func action_boss_requirements_met(action: Dictionary) -> bool:
 func action_missing_boss_requirements(action: Dictionary) -> Array:
 	var missing := []
 	var raw_requirements = action.get("requires_bosses", [])
-	if typeof(raw_requirements) != TYPE_ARRAY:
-		return missing
+	if typeof(raw_requirements) != TYPE_ARRAY: return missing
 	for raw_id in raw_requirements as Array:
 		var id := str(raw_id).strip_edges()
 		if not id.is_empty() and not bool(completed_bosses.get(id, false)):
@@ -167,11 +245,9 @@ func action_missing_boss_requirements(action: Dictionary) -> Array:
 	return missing
 
 func complete_boss_if_needed(action: Dictionary) -> String:
-	if not is_boss_fight_action(action):
-		return ""
+	if not is_boss_fight_action(action): return ""
 	var id := boss_id(action)
-	if id.is_empty() or bool(completed_bosses.get(id, false)):
-		return ""
+	if id.is_empty() or bool(completed_bosses.get(id, false)): return ""
 	completed_bosses[id] = true
 	return "%s cleared." % boss_name(action)
 
@@ -192,21 +268,23 @@ func _connect_signal_once(stage: Control, signal_name: StringName, callback: Cal
 		stage.connect(signal_name, callback)
 
 func configure_blue_guy_chicken_brawl_stage(stage: Control) -> void:
-	if stage == null or host == null:
-		return
+	if stage == null or host == null: return
 	if stage.has_method("setup_fighting_level"):
 		stage.call("setup_fighting_level", SkillState.host_skill_level(host, "fight"))
 	if stage.has_method("setup_blue_guy_health"):
 		stage.call("setup_blue_guy_health", blue_guy_health_int(), BLUE_GUY_HEALTH_MAX, blue_guy_health_regen_fraction())
 	if stage.has_method("set_active_fight"):
-		stage.call("set_active_fight", action_is_free_fighting_proto(host.running_skill_id, host.running_action_id) and str(stage.get_meta("combat_action_id", "")) == host.running_action_id)
+		_set_combat_stage_active(stage, true)
+	if stage.has_method("setup_gear") and gear.arenas.has(str(stage.get_meta("combat_action_id", ""))):
+		stage.setup_gear(gear)
+		_connect_signal_once(stage, "arena_enemy_defeated", _on_arena_enemy_defeated.bind(stage))
+		_connect_signal_once(stage, "arena_cleared", _on_arena_cleared.bind(stage))
 	_connect_signal_once(stage, "chicken_killed", Callable(self, "on_blue_guy_chicken_brawl_chicken_killed").bind(stage))
-	_connect_signal_once(stage, "punch_landed", Callable(self, "on_blue_guy_chicken_brawl_punch_landed"))
-	_connect_signal_once(stage, "knocked_out", Callable(self, "on_blue_guy_chicken_brawl_knocked_out"))
+	_connect_signal_once(stage, "punch_landed", Callable(self, "on_blue_guy_chicken_brawl_punch_landed").bind(stage))
+	_connect_signal_once(stage, "knocked_out", Callable(self, "on_blue_guy_chicken_brawl_knocked_out").bind(stage))
 
 func configure_rooster_punch_out_stage(stage: Control) -> void:
-	if stage == null or host == null:
-		return
+	if stage == null or host == null: return
 	if stage.has_method("setup_player_stamina"):
 		stage.call("setup_player_stamina", SkillState.host_stamina_value("fight", host))
 	if stage.has_method("setup_required_stamina"):
@@ -220,8 +298,7 @@ func on_rooster_punch_out_boss_defeated() -> void:
 	if host == null or host.running_skill_id != "fight" or host.running_action_id != "face-the-rooster":
 		return
 	var action: Dictionary = host._action_data("fight", "face-the-rooster")
-	if action.is_empty() or boss_is_completed(action):
-		return
+	if action.is_empty() or boss_is_completed(action): return
 	var xp_reward_map: Dictionary = host._action_runtime()._completion_xp_reward_map(action, "fight", false, false, false, false)
 	var old_reward_skill_levels: Dictionary = host._action_runtime()._skill_levels_for_reward_map("fight", xp_reward_map)
 	var affected_reward_skill_ids: Array = host._action_runtime()._apply_xp_reward_map("fight", xp_reward_map)
@@ -232,9 +309,7 @@ func on_rooster_punch_out_boss_defeated() -> void:
 	host.last_result = host._action_runtime()._xp_reward_result_sentence(xp_reward_map, "fight", str(action.get("name", "Rooster")))
 	if not boss_clear_text.is_empty():
 		host.last_result += " %s" % boss_clear_text
-	host.running_skill_id = ""
-	host.running_action_id = ""
-	host.action_progress = 0.0
+	host._action_runtime().clear_running_action()
 	host._reward_feedback_surface()._play_action_feedback(host._action_key("fight", "face-the-rooster"), true, host._action_runtime()._reward_map_total(xp_reward_map), 0.0, false, false, xp_reward_map)
 	host._audio_director()._play_activity_success_sound(1, false, false, false, false, 0)
 	host._audio_director()._record_music_flow_action(true, 1, false, false, host._action_runtime()._any_reward_skill_leveled_up(affected_reward_skill_ids, old_reward_skill_levels), 0.0)
@@ -244,52 +319,68 @@ func on_rooster_punch_out_boss_defeated() -> void:
 
 
 func on_rooster_punch_out_stamina_damage(amount: int, stage: Control) -> void:
-	if host == null:
-		return
+	if host == null: return
 	var damage := maxi(0, amount)
-	if damage <= 0:
-		return
+	if damage <= 0: return
 	if not SkillState.spend_action_stamina(host.stamina, host.stamina_bank, "fight", float(damage), Callable(SkillState, "host_max_stamina").bind(host)):
 		host.stamina["fight"] = 0.0
 		SkillState.host_sync_stamina_bank("fight", host)
 	host._reward_feedback_surface()._set_result("Rooster hit you. -%s stamina." % GameFormatting.stamina_cost_detail(float(damage)))
-	if stage != null and is_instance_valid(stage):
+	if is_instance_valid(stage):
 		if stage.has_method("setup_player_stamina"):
 			stage.call("setup_player_stamina", SkillState.host_stamina_value("fight", host))
 		if SkillState.host_stamina_value("fight", host) <= 0.0001 and stage.has_method("close_after_stamina_loss"):
 			stage.call("close_after_stamina_loss")
 	host._update_ui(0.0, false)
 	host._mark_save_dirty("rooster hit")
-func on_blue_guy_chicken_brawl_punch_landed(shield_dropped: bool) -> void:
-	if host == null:
-		return
+func on_blue_guy_chicken_brawl_punch_landed(shield_dropped: bool, stage: Control) -> void:
+	if _running_arena_id(stage).is_empty(): return
 	host._audio_director()._play_fight_punch_sfx()
 	if shield_dropped:
 		host._audio_director()._play_goblin_shield_drop_sfx()
 	if randf() <= FIGHT_PUNCH_STAMINA_COST_CHANCE:
 		SkillState.spend_action_stamina(host.stamina, host.stamina_bank, "fight", 1.0, Callable(SkillState, "host_max_stamina").bind(host))
 		host._update_ui(0.0, false)
-func on_blue_guy_chicken_brawl_knocked_out() -> void:
-	if host == null:
-		return
+func on_blue_guy_chicken_brawl_knocked_out(stage: Control) -> void:
+	if _running_arena_id(stage).is_empty(): return
 	if not SkillState.spend_action_stamina(host.stamina, host.stamina_bank, "fight", 1.0, Callable(SkillState, "host_max_stamina").bind(host)):
 		host.stamina["fight"] = 0.0
 		SkillState.host_sync_stamina_bank("fight", host)
 	host._reward_feedback_surface()._set_result("Blue Guy was knocked out. -1 stamina.")
 	host._update_ui(0.0, false)
 	host._mark_save_dirty("knocked out")
+func _running_arena_id(stage: Control) -> String:
+	if host == null or not is_instance_valid(stage) or not stage.active or _is_superseded_stage(stage): return ""
+	var id := str(stage.get_meta("combat_action_id", ""))
+	return id if host.running_skill_id == "fight" and host.running_action_id == id else ""
+
+
+func _on_arena_cleared(stage: Control) -> void:
+	var id := _running_arena_id(stage)
+	if id.is_empty(): return
+	var results: Array[Dictionary] = gear.roll_clear_bonus(id)
+	var repeats := 0
+	for drop in results: repeats += int(drop.get("xp", 0))
+	if repeats > 0: _award_fighting_xp(repeats, stage, true)
+	if stage.is_visible_in_tree(): stage.show_clear_bonus(results)
+
+
+func _on_arena_enemy_defeated(point: Vector2, stage: Control) -> void:
+	var id := _running_arena_id(stage)
+	if id.is_empty(): return
+	var drop: Dictionary = gear.on_defeat(id)
+	if drop.is_empty(): return
+	if drop.xp > 0: _award_fighting_xp(drop.xp, stage, true)
+	if stage.is_visible_in_tree():
+		stage.show_gear_drop(point, drop)
+
+
 func on_blue_guy_chicken_brawl_chicken_killed(xp_amount: int, stage: Control) -> void:
-	if host == null:
-		return
+	var action_id := _running_arena_id(stage)
+	if action_id.is_empty(): return
 	var amount := maxi(0, xp_amount)
 	host._audio_director()._play_chicken_death_sfx()
-	if amount <= 0:
-		return
-	if stage == null or not is_instance_valid(stage):
-		return
-	var action_id := str(stage.get_meta("combat_action_id", ""))
-	if host.running_skill_id != "fight" or host.running_action_id != action_id:
-		return
+	if amount <= 0: return
 	# A kill is one mission unit regardless of its XP reward or wave size.
 	host._hub_runtime().record_mission_action_completion("fight", action_id)
 	_award_fighting_xp(amount, stage)
@@ -308,37 +399,36 @@ func _record_arena_completion_progress(amount: int) -> void:
 		banked -= xp_per_completion
 		MasteryState.add_host_xp(host, "fight", action_id, MasteryState.reward_for_action(host, "fight", action_id, action))
 	arena_completion_xp_progress[action_id] = banked
-func _award_fighting_xp(amount: int, stage: Control) -> void:
+func _award_fighting_xp(amount: int, stage: Control, from_repeat := false) -> void:
 	if not host.skills.has("fight"):
 		host.skills["fight"] = {"xp": 0, "level": 1}
-	# Preserve small per-enemy bonuses instead of rounding each one down to zero.
-	fighting_display_xp_remainder += float(amount) * host._hub_runtime().fighting_xp_bonus()
-	var bonus := floori(fighting_display_xp_remainder + 0.000001)
-	fighting_display_xp_remainder = maxf(0.0, fighting_display_xp_remainder - bonus)
+	var bonus := 0
+	# Repeat XP is the displayed amount. It neither consumes a pending
+	# fractional kill bonus nor counts as another kill for medals or missions.
+	if not from_repeat:
+		fighting_display_xp_remainder += float(amount) * host._hub_runtime().fighting_xp_bonus()
+		bonus = floori(fighting_display_xp_remainder + 0.000001)
+		fighting_display_xp_remainder = maxf(0.0, fighting_display_xp_remainder - bonus)
 	host.skills["fight"]["xp"] = int(host.skills["fight"].get("xp", 0)) + amount + bonus
 	SkillState.recalculate_level(host, "fight")
-	if stage != null and is_instance_valid(stage) and stage.has_method("setup_fighting_level"):
+	if is_instance_valid(stage) and stage.has_method("setup_fighting_level"):
 		stage.call("setup_fighting_level", SkillState.host_skill_level(host, "fight"))
-	# One per kill. Arena XP rides the autosave like every other completion.
-	host._mark_save_dirty("arena kill")
+	host._mark_save_dirty("arena repeat" if from_repeat else "arena kill")
 func sync_blue_guy_chicken_brawl_stage_active(card: Dictionary, skill_id: String, action_id: String, running: bool) -> void:
-	if host == null:
-		return
-	var stage := card.get("blue_guy_chicken_stage") as Control
-	if stage == null or not is_instance_valid(stage):
-		return
+	if host == null: return
+	var stage: Control = host._app_lifecycle_runtime().valid_control_ref(card.get("blue_guy_chicken_stage"))
+	if stage == null: return
+	stage = _return_parked_stage_to_card(card, stage)
 	if stage.has_method("setup_fighting_level"):
 		stage.call("setup_fighting_level", SkillState.host_skill_level(host, "fight"))
 	if stage.has_method("setup_blue_guy_health"):
 		stage.call("setup_blue_guy_health", blue_guy_health_int(), BLUE_GUY_HEALTH_MAX, blue_guy_health_regen_fraction())
 	if stage.has_method("set_active_fight"):
-		stage.call("set_active_fight", (running or (host.running_skill_id == skill_id and host.running_action_id == action_id)) and action_is_free_fighting_proto(skill_id, action_id))
+		_set_combat_stage_active(stage, (running or (host.running_skill_id == skill_id and host.running_action_id == action_id)) and action_is_free_fighting_proto(skill_id, action_id))
 func sync_rooster_punch_out_stage_active(card: Dictionary, skill_id: String, action_id: String, running: bool) -> void:
-	if host == null:
-		return
+	if host == null: return
 	var stage := card.get("rooster_boss_stage") as Control
-	if stage == null or not is_instance_valid(stage):
-		return
+	if not is_instance_valid(stage): return
 	if stage.has_method("setup_player_stamina"):
 		stage.call("setup_player_stamina", SkillState.host_stamina_value("fight", host))
 	if stage.has_method("setup_required_stamina"):

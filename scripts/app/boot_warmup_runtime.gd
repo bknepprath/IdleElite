@@ -1,5 +1,6 @@
 extends RefCounted
 
+const UiLayout = preload("res://scripts/ui/ui_layout.gd")
 const BOOT_WARMUP_MIN_VISIBLE_SECONDS := 0.35
 
 var host
@@ -27,8 +28,7 @@ func _boot_progress_step(text: String, progress: float):
 
 
 func _finish_boot_render_async() -> bool:
-	if not host.is_inside_tree():
-		return false
+	if not host.is_inside_tree(): return false
 	if host._save_runtime().boot_storage_failure_blocks_restore():
 		_show_save_recovery_state()
 		return false
@@ -53,6 +53,9 @@ func _finish_boot_render_async() -> bool:
 	await host.get_tree().process_frame
 	if not host.startup_initialized:
 		host.startup_initialized = true
+		# Live play starts here, so the launch absence ends here.
+		if host._save_runtime().pending_post_load_saved_at >= 0:
+			host._save_runtime().pending_post_load_until_unix = host._unix_now()
 		host._crash_report_runtime().write_session_marker("running")
 	host._update_ui(0.0, true)
 	_dismiss_boot_splash_for_play()
@@ -78,27 +81,27 @@ func _finish_boot_render_async() -> bool:
 func _show_save_recovery_state() -> void:
 	active = true
 	hide_requested = false
-	if overlay != null and is_instance_valid(overlay):
+	if is_instance_valid(overlay):
 		overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	if footer != null and is_instance_valid(footer):
+	if is_instance_valid(footer):
 		footer.offset_top = -550
 		footer.offset_bottom = -50
 		footer.add_theme_constant_override("separation", 0)
 		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(footer, true)
-	if label != null and is_instance_valid(label):
+	if is_instance_valid(label):
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.custom_minimum_size = Vector2(800, 380)
 		label.add_theme_font_size_override("font_size", 60)
-	if progress_bar != null and is_instance_valid(progress_bar):
+	if is_instance_valid(progress_bar):
 		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(progress_bar, false)
-	if splash != null and is_instance_valid(splash) and splash.has_method("stop"):
+	if is_instance_valid(splash) and splash.has_method("stop"):
 		splash.call("stop")
 	_set_progress(host._save_runtime().boot_recovery_status_text(), 1.0)
 	_add_save_recovery_actions()
 
 
 func _add_save_recovery_actions() -> void:
-	if footer == null or not is_instance_valid(footer) or not host._save_runtime().boot_recovery_can_start_fresh():
+	if not is_instance_valid(footer) or not host._save_runtime().boot_recovery_can_start_fresh():
 		return
 	footer.mouse_filter = Control.MOUSE_FILTER_STOP
 	footer.offset_top = -800
@@ -175,14 +178,11 @@ func prepare_selected_skill_for_render(boot_fast := false) -> void:
 		var prepared_action_ids := {}
 		for entry in host._skill_detail_surface()._visible_detail_entries_for_skill(host.selected_skill_id):
 			var entry_data := entry as Dictionary
-			if str(entry_data.get("kind", "")) == "thieving_heist":
-				continue
+			if str(entry_data.get("kind", "")) == "thieving_heist": continue
 			var action := entry_data.get("action", {}) as Dictionary
-			if action.is_empty():
-				continue
+			if action.is_empty(): continue
 			var action_id := str(action.get("id", ""))
-			if action_id.is_empty() or prepared_action_ids.has(action_id):
-				continue
+			if action_id.is_empty() or prepared_action_ids.has(action_id): continue
 			prepared_action_ids[action_id] = true
 			var key: String = host._action_key(host.selected_skill_id, action_id)
 			if not host.mastery.has(key):
@@ -207,13 +207,11 @@ func prepare_selected_skill_for_render(boot_fast := false) -> void:
 
 
 func begin_background_boot_validation() -> void:
-	if not host.is_inside_tree():
-		return
+	if not host.is_inside_tree(): return
 	if host.deferred_selected_skill_mastery_pending:
 		host.deferred_selected_skill_mastery_pending = false
 		prepare_selected_skill_for_render(false)
-	if not host.deferred_skill_validation_pending:
-		return
+	if not host.deferred_skill_validation_pending: return
 	if not host._save_runtime().pending_save_restore_data.is_empty():
 		host._save_runtime()._load_game_secondary_restore()
 	await host.get_tree().process_frame
@@ -251,8 +249,7 @@ func _validate_remaining_skills_deferred() -> void:
 		if not is_instance_valid(host) or not host.deferred_skill_validation_pending or not host.is_inside_tree():
 			return
 		var skill_id := str(def.get("id", ""))
-		if skill_id.is_empty() or skill_id == host.selected_skill_id:
-			continue
+		if skill_id.is_empty() or skill_id == host.selected_skill_id: continue
 		_validate_skill_actions(skill_id, true)
 		SkillState.recalculate_level(host, skill_id)
 		await host.get_tree().process_frame
@@ -297,10 +294,7 @@ func build_overlay() -> void:
 	footer.anchor_right = 0.5
 	footer.anchor_top = 1.0
 	footer.anchor_bottom = 1.0
-	footer.offset_left = -310
-	footer.offset_right = 310
-	footer.offset_top = -215
-	footer.offset_bottom = -105
+	UiLayout.offsets(footer, -310, -215, 310, -105)
 	footer.alignment = BoxContainer.ALIGNMENT_CENTER
 	footer.add_theme_constant_override("separation", 17)
 	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -322,29 +316,27 @@ func show_overlay() -> void:
 	active = true
 	hide_requested = false
 	show_msec = Time.get_ticks_msec()
-	if overlay == null:
-		return
+	if overlay == null: return
 	host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(overlay, true)
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	host._app_lifecycle_runtime().set_canvas_item_alpha_if_changed(overlay, 1.0)
-	if splash != null and is_instance_valid(splash) and splash.has_method("restart"):
+	if is_instance_valid(splash) and splash.has_method("restart"):
 		splash.call("restart")
 	_set_progress("Warming up...", 0.0)
 
 
 func hide_overlay() -> void:
-	if overlay == null or not is_instance_valid(overlay) or overlay.is_queued_for_deletion():
+	if not is_instance_valid(overlay) or overlay.is_queued_for_deletion():
 		active = false
 		return
-	if hide_requested:
-		return
+	if hide_requested: return
 	hide_requested = true
 	if BOOT_WARMUP_MIN_VISIBLE_SECONDS > 0.0 and show_msec > 0:
 		var visible_elapsed := float(Time.get_ticks_msec() - show_msec) / 1000.0
 		var remaining := BOOT_WARMUP_MIN_VISIBLE_SECONDS - visible_elapsed
 		if remaining > 0.0:
 			await host.get_tree().create_timer(remaining).timeout
-			if overlay == null or not is_instance_valid(overlay) or overlay.is_queued_for_deletion():
+			if not is_instance_valid(overlay) or overlay.is_queued_for_deletion():
 				active = false
 				return
 	active = false
@@ -356,10 +348,10 @@ func hide_overlay() -> void:
 
 
 func _finish_overlay_hide() -> void:
-	if overlay != null and is_instance_valid(overlay):
-		if splash != null and is_instance_valid(splash) and splash.has_method("stop"):
+	if is_instance_valid(overlay):
+		if is_instance_valid(splash) and splash.has_method("stop"):
 			splash.call("stop")
-	if layer != null and is_instance_valid(layer):
+	if is_instance_valid(layer):
 		layer.queue_free()
 	layer = null
 	overlay = null
@@ -386,10 +378,9 @@ func _set_progress(text: String, progress: float) -> void:
 
 func _dismiss_boot_splash_for_play() -> void:
 	active = false
-	if overlay == null or not is_instance_valid(overlay):
-		return
+	if not is_instance_valid(overlay): return
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if footer != null and is_instance_valid(footer):
+	if is_instance_valid(footer):
 		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(footer, false)
 	hide_overlay()
 
@@ -409,5 +400,5 @@ func reset_for_shutdown() -> void:
 
 
 func apply_theme_background() -> void:
-	if background != null and is_instance_valid(background):
+	if is_instance_valid(background):
 		background.color = host._theme_paper_color()

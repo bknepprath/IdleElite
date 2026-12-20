@@ -111,16 +111,14 @@ func _close_stage() -> void:
 
 
 func _process(delta: float) -> void:
-	if not active_fight:
-		return
+	if not active_fight: return
 	elapsed += delta
 	_step_fight(minf(delta, 0.05))
 	queue_redraw()
 
 
 func _gui_input(event: InputEvent) -> void:
-	if not active_fight:
-		return
+	if not active_fight: return
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
 		_start_player_punch("left" if (event as InputEventMouseButton).position.x < size.x * 0.5 else "right", true)
 		accept_event()
@@ -154,8 +152,7 @@ func _step_fight(delta: float) -> void:
 
 
 func _start_player_punch(side: String, manual: bool) -> void:
-	if punch_timer > 0.08 or rooster_hp <= 0.0 or lost_fight:
-		return
+	if punch_timer > 0.08 or rooster_hp <= 0.0 or lost_fight: return
 	punch_side = side
 	punch_timer = 0.24 if manual else 0.18
 	if randf() < ROOSTER_DODGE_CHANCE and attack_timer <= 0.0:
@@ -175,8 +172,7 @@ func _start_player_punch(side: String, manual: bool) -> void:
 
 
 func _start_rooster_attack() -> void:
-	if rooster_hp <= 0.0 or lost_fight:
-		return
+	if rooster_hp <= 0.0 or lost_fight: return
 	attack_timer = 0.34
 	var damage := randi_range(5, 8)
 	player_stamina = maxf(0.0, player_stamina - float(damage))
@@ -219,8 +215,7 @@ func _notification(what: int) -> void:
 
 
 func _draw() -> void:
-	if size.x < 4.0 or size.y < 4.0:
-		return
+	if size.x < 4.0 or size.y < 4.0: return
 	var stage := Rect2(Vector2.ZERO, size)
 	var play_area := stage.grow(-9.0)
 	_draw_backdrop(stage)
@@ -259,8 +254,7 @@ func _draw_rooster_sprite(r: Rect2) -> void:
 		texture = rooster_attack
 	elif state == "dizzy":
 		texture = rooster_dizzy
-	if texture == null:
-		return
+	if texture == null: return
 	var center := r.position + Vector2(r.size.x * 0.5, r.size.y * 0.58)
 	if state == "hit":
 		center += Vector2(20.0, -9.0)
@@ -277,8 +271,7 @@ func _draw_rooster_sprite(r: Rect2) -> void:
 
 
 func _draw_hand_sprite(base: Vector2, texture: Texture2D, punching: bool) -> void:
-	if texture == null:
-		return
+	if texture == null: return
 	var draw_size := Vector2(size.x * 0.34, size.y * 0.30)
 	var offset := Vector2(0.0, 0.0)
 	if punching:
@@ -333,8 +326,7 @@ func _draw_center_text(text: String, pos: Vector2, font_size: int, color: Color,
 
 func _draw_texture_fit(texture: Texture2D, rect: Rect2) -> void:
 	var texture_size := texture.get_size()
-	if texture_size.x <= 0.0 or texture_size.y <= 0.0:
-		return
+	if texture_size.x <= 0.0 or texture_size.y <= 0.0: return
 	var scale := minf(rect.size.x / texture_size.x, rect.size.y / texture_size.y)
 	var fitted := texture_size * scale
 	draw_texture_rect(texture, Rect2(rect.get_center() - fitted * 0.5, fitted), false)
@@ -356,8 +348,7 @@ func _draw_rounded_texture_cover(texture: Texture2D, rect: Rect2, radius: float)
 		var mid_y := (top + bottom) * 0.5
 		var inset := _rounded_rect_row_inset(mid_y, rect.size, radius)
 		var dest := Rect2(rect.position + Vector2(inset, top), Vector2(maxf(0.0, rect.size.x - inset * 2.0), bottom - top + 1.0))
-		if dest.size.x <= 0.0:
-			continue
+		if dest.size.x <= 0.0: continue
 		var source := Rect2(source_rect.position + Vector2(inset / scale, top / scale), dest.size / scale)
 		draw_texture_rect_region(texture, dest, source)
 
@@ -389,6 +380,5 @@ func _load_png_texture(path: String) -> Texture2D:
 	var result := image.load(ProjectSettings.globalize_path(path))
 	if result != OK:
 		result = image.load(path)
-	if result != OK:
-		return null
+	if result != OK: return null
 	return ImageTexture.create_from_image(image)

@@ -108,10 +108,11 @@ func _run() -> void:
 		return
 	(scene.call("_achievement_overlay_surface") as Object).call("_hide_achievement_medal_popovers")
 	await process_frame
-	if not await _click_icon_expect_home_popover(scene, icon, home_page, "skill row home medal"):
+	if not await _check_medal_stack(scene, icon, home_page):
 		return
-	if not await _capture_if_possible():
-		print("home-achievement-medal-click-capture skipped")
+	await scene._app_lifecycle_runtime().shutdown()
+	scene.queue_free()
+	await process_frame
 	if failures.is_empty():
 		print("home-achievement-medal-click-ok")
 		quit(0)
@@ -119,6 +120,72 @@ func _run() -> void:
 		for failure in failures:
 			push_error(failure)
 		quit(1)
+
+
+func _check_medal_stack(scene: Node, first: TextureRect, home_page: Control) -> bool:
+	var strip = first.get_parent()
+	var icons: Array = strip.medal_icons
+	var initial: Array[Rect2] = []
+	for icon: TextureRect in icons:
+		var rect := icon.get_global_rect()
+		if strip.icon_at(rect.get_center()) != icon:
+			_fail("a medal center was not selectable")
+			return false
+		initial.append(rect)
+	var end: int = strip.rows[0].y
+	if end < 3 or end >= icons.size() or not initial[0].intersects(initial[1]) or not initial[0].intersects(initial[end]):
+		_fail("earned medals should overlap horizontally and vertically")
+		return false
+	var mid := end >> 1
+	var start := initial[mid].get_center()
+	scene.call("_input", _mouse_button_event(start, true))
+	scene.call("_input", _mouse_button_event(start + Vector2(0, -90), false))
+	if strip.selected != -1 or is_instance_valid(scene._achievement_overlay_surface().medal_popover):
+		_fail("a drag starting on a medal opened a card")
+		return false
+	for index in [0, mid, end - 1]:
+		var icon: TextureRect = icons[index]
+		if not await _click_icon_expect_home_popover(scene, icon, home_page, "skill row medal %d" % index):
+			return false
+		var popup := _single_visible_medal_popover(scene)
+		if strip.selected != index or icon.scale.x <= 1.0 or icon.z_index < 1 or popup.get_global_rect().intersects(strip.get_global_rect()):
+			_fail("the selected medal must lift clear of the others with its row still visible")
+			return false
+		var bounds: Rect2 = strip.get_global_rect().grow(1.0)
+		for other: TextureRect in icons:
+			if not bounds.encloses(other.get_global_rect()):
+				_fail("opening a medal pushed an icon past the strip")
+				return false
+			if other != icon and icon.get_global_rect().grow(4.0).intersects(other.get_global_rect()):
+				_fail("a neighboring medal still covered the selection")
+				return false
+		if index == mid and (
+			icons[mid - 1].get_global_rect().position.x >= initial[mid - 1].position.x
+			or icons[mid + 1].get_global_rect().position.x <= initial[mid + 1].position.x
+		):
+			_fail("the medals around a selection did not move apart")
+			return false
+	if not await _capture_if_possible():
+		print("home-achievement-medal-click-capture skipped")
+	# A desktop press also emits a touch. The matching mouse press must
+	# not dismiss the open card and immediately re-open it on release.
+	var point: Vector2 = icons[end - 1].get_global_rect().get_center()
+	for down in [true, false]:
+		var touch := InputEventScreenTouch.new()
+		touch.position = point
+		touch.pressed = down
+		root.push_input(touch, true)
+		root.push_input(_mouse_button_event(point, down), true)
+		await process_frame
+	await create_timer(0.26).timeout
+	if strip.selected != -1 or _single_visible_medal_popover(scene, false) != null:
+		_fail("a second tap on the same medal should dismiss its card")
+		return false
+	for i in icons.size():
+		if initial[i] != icons[i].get_global_rect() or icons[i].z_index != 0:
+			_fail("medal sizes or positions drifted after selection")
+			return false
+	return true
 
 
 func _check_elite_medal_geometry(icon: TextureRect) -> bool:
@@ -175,6 +242,7 @@ func _wait_for_home_medals(scene: Node) -> bool:
 	for _frame in range(240):
 		scene.call("_update_ui", 0.016, false)
 		await process_frame
+		if scene._input_routing_shell()._modal_blocks_background_input(): continue
 		if _first_visible_home_medal_icon(scene) != null and _visible_featured_home_medal_icon(scene) != null:
 			return true
 	return false
@@ -234,18 +302,24 @@ func _click_icon_expect_home_popover(scene: Node, icon: TextureRect, home_page: 
 		_fail("%s missing achievement_medal_level metadata" % context)
 		return false
 	var click_point := icon.get_global_rect().get_center()
-	var press_event := _mouse_button_event(click_point, true)
-	scene.call("_input", press_event)
-	if _single_visible_medal_popover(scene, false) == null:
-		(scene.call("_achievement_overlay_surface") as Object).call("_route_achievement_medal_press", press_event)
+	scene.call("_input", _mouse_button_event(click_point, true))
 	await process_frame
 	scene.call("_input", _mouse_button_event(click_point, false))
+	var strip = icon.get_parent()
+	if strip.has_method("_layout_icons") and (strip.motion == null or not strip.motion.is_running()):
+		_fail("%s should begin animating on release" % context)
+		return false
+	await create_timer(0.30).timeout
 	for _frame in range(8):
 		scene.call("_update_ui", 0.016, false)
 		await process_frame
 	var popover := _single_visible_medal_popover(scene)
 	if popover == null:
 		_fail("%s click did not create a visible popover" % context)
+		return false
+	var labels := popover.find_children("*", "Label", true, false)
+	if labels.is_empty() or labels.front().text != icon.get_meta("achievement_action_name"):
+		_fail("%s showed details for a different activity" % context)
 		return false
 	if popover.get_parent() != home_page:
 		_fail("%s popover parent was %s instead of home_page" % [context, str(popover.get_parent())])
@@ -306,6 +380,7 @@ func _fail(message: String) -> void:
     }
     Assert-True (($output -join "`n") -match "home-achievement-medal-click-ok") "Home achievement medal click smoke did not report success."
 
+    Assert-NoUnexpectedGodotErrors $output "home achievement medal click" -RequireCleanShutdown
     $newHeadless = @()
     for ($attempt = 1; $attempt -le 30; $attempt++) {
         $newHeadless = @(Get-HeadlessGodotProcesses | Where-Object { -not $baselineHeadlessProcessIds.ContainsKey([int]$_.ProcessId) })

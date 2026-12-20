@@ -3,11 +3,18 @@ extends SceneTree
 const FightStage := preload("res://scripts/ui/blue_guy_chicken_brawl_stage.gd")
 
 
+func _source_image(path: String) -> Image:
+	var image := Image.new()
+	var error := image.load_png_from_buffer(FileAccess.get_file_as_bytes(path))
+	assert(error == OK, "Missing PNG source " + path)
+	return image
+
+
 func _init() -> void:
 	seed(8804)
-	var cape_source := Image.load_from_file("res://assets/content/fight/enemies/vampires/vampires-cape-summon-source.png")
+	var cape_source := _source_image("res://assets/content/fight/enemies/vampires/vampires-cape-summon-source.png")
 	assert(cape_source.get_size() == Vector2i(1360, 1254))
-	var giant_transform_frame := Image.load_from_file("res://assets/content/fight/enemies/vampires/giant-bat/transform/frame-02.png")
+	var giant_transform_frame := _source_image("res://assets/content/fight/enemies/vampires/giant-bat/transform/frame-02.png")
 	assert(giant_transform_frame.get_pixel(0, 0).a == 0.0)
 	var cape_cell := Vector2i(cape_source.get_width() / 2, cape_source.get_height() / 2)
 	for frame_index in range(4):
@@ -51,6 +58,7 @@ func _init() -> void:
 	giant_candidate["transform_timer"] = 1.6875
 	assert(stage.call("_movement_texture", giant_candidate) == transform_frames[0])
 	var giant_walk_frames := movement_frames.get("vampire-giant-walk", []) as Array
+	_check_giant_cutouts(giant_walk_frames)
 	var giant_flight_frames := movement_frames.get("vampire-giant-flight", []) as Array
 	var giant_attack_frames := (stage.get("enemy_attack_frames") as Dictionary).get("vampire-giant-attack", []) as Array
 	assert(is_equal_approx(float(stage.call("_vampire_giant_head_scale", giant_walk_frames[0])), 0.97))
@@ -302,3 +310,28 @@ func _init() -> void:
 	stage.free()
 	print("vampire-specials-ok")
 	quit()
+
+
+func _check_giant_cutouts(frames: Array) -> void:
+	# Check the textures loaded by the arena. The white checkerboard inside
+	# the folded wings is disconnected from the outer edge of the sprite.
+	var fangs := [Vector2i(644, 536), Vector2i(669, 549), Vector2i(655, 460), Vector2i(621, 509),
+		Vector2i(658, 525), Vector2i(677, 473), Vector2i(622, 509), Vector2i(645, 485)]
+	assert(frames.size() == fangs.size())
+	var checked := 0
+	for index in frames.size():
+		var image := (frames[index] as Texture2D).get_image()
+		assert(image != null)
+		if image.is_compressed():
+			var error := image.decompress()
+			assert(error == OK)
+		var tooth := image.get_pixelv(fangs[index])
+		assert(tooth.a > 0.9 and tooth.r > 0.85, "Lost a fang in frame %d" % index)
+		var config := ConfigFile.new()
+		var status := config.load("res://assets/content/fight/enemies/vampires/giant-bat/walk/frame-%02d.png.import" % index)
+		assert(status == OK)
+		for point in config.get_value("params", "process/clear_matte_at", PackedVector2Array()):
+			var gap := image.get_region(Rect2i(Vector2i(point) - Vector2i(4, 4), Vector2i(9, 9)))
+			assert(not gap.get_used_rect().has_area(), "Matte left in frame %d at %s" % [index, point])
+			checked += 1
+	assert(checked == 18, "Check every enclosed gap in the walk cycle")

@@ -112,12 +112,12 @@ func _run() -> void:
 		await selection_render
 	for _i in range(8):
 		await process_frame
-	scene.call("_skill_swipe_activity_surface").call("_enter_queue_selection_mode")
+	scene.get("activity_queue_surface").call("_enter_queue_selection_mode")
 	for _i in range(20):
 		await process_frame
 	_assert_queue_selection(scene)
 	print("activity-queue-test-selection-render-ok")
-	scene.call("_skill_swipe_activity_surface").call("_finish_queue_selection_mode")
+	scene.get("activity_queue_surface").call("_finish_queue_selection_mode")
 	await _assert_queue_selection_toggles_rendered_cards(scene, build_key)
 	print("activity-queue-test-selection-toggle-ok")
 	scene.call("_activity_queue_runtime").call("set_activity_queue", [build_key, fight_key])
@@ -234,7 +234,7 @@ func _run() -> void:
 	scene.set("onboarding_tutorial_complete", false)
 	scene.set("current_screen", "menu")
 	scene.set("selected_skill_id", "")
-	root.remove_child(scene)
+	await scene._app_lifecycle_runtime().shutdown()
 	scene.queue_free()
 	await process_frame
 	quit(0)
@@ -352,7 +352,7 @@ func _force_queue_page_render(scene: Node) -> void:
 		navigation_shell._reset_page_control_refs()
 	if scene.has_method("_apply_skills_content_layout_for_screen"):
 		scene.call("_apply_skills_content_layout_for_screen")
-	scene.call("_skill_swipe_activity_surface").call("_render_activity_queue_page")
+	scene.get("activity_queue_surface").call("_render_activity_queue_page")
 
 
 func _assert_queue_page(scene: Node) -> void:
@@ -473,7 +473,7 @@ func _assert_queue_page_card_can_start_queue(scene: Node, module_key: String) ->
 	var card := _registered_card_for_module_key(scene, str(module_key))
 	if not _assert(not card.is_empty(), "queue page should register queued module card"):
 		return
-	_assert(str(scene.call("_skill_swipe_activity_surface").call("_activity_queue_module_key_for_card", card)) == str(module_key), "queue page card should resolve to queued module key")
+	_assert(str(scene.get("activity_queue_surface").call("_activity_queue_module_key_for_card", card)) == str(module_key), "queue page card should resolve to queued module key")
 	var pop := card.get("pop", null) as Control
 	if not _assert(pop != null and is_instance_valid(pop), "queue page card should have a visible pop control"):
 		return
@@ -539,7 +539,7 @@ func _assert_queue_selection_toggles_rendered_cards(scene: Node, module_key: Str
 	for _i in range(8):
 		await process_frame
 	scene.call("_skill_detail_surface").call("_sync_detail_lazy_visible_cards", true, -1)
-	scene.call("_skill_swipe_activity_surface").call("_enter_queue_selection_mode")
+	scene.get("activity_queue_surface").call("_enter_queue_selection_mode")
 	var card := _registered_card_for_module_key(scene, module_key)
 	_assert(not card.is_empty(), "selection toggle test should find a rendered card")
 	var action_id := str(target.get("action_id", ""))
@@ -550,13 +550,13 @@ func _assert_queue_selection_toggles_rendered_cards(scene: Node, module_key: Str
 	_assert(_truthy(scene.call("_input_routing_shell").call("_route_action_card_press", press_position, 12)), "selection mode should route press on active action")
 	_assert(_truthy(scene.call("_input_routing_shell").call("_route_action_card_release", _mouse_release(press_position))), "selection mode should route release on active action")
 	_assert((scene.call("_activity_queue_runtime").call("get_activity_queue") as Array).is_empty(), "selection mode tap should remove active queued card")
-	_assert(_truthy(scene.call("_skill_swipe_activity_surface").call("_queue_selection_toggle_from_card", card)), "selection toggle should remove a queued card")
+	_assert(_truthy(scene.get("activity_queue_surface").call("_queue_selection_toggle_from_card", card)), "selection toggle should remove a queued card")
 	_assert((scene.call("_activity_queue_runtime").call("get_activity_queue") as Array) == [module_key], "selection toggle should add active unqueued card")
-	_assert(_truthy(scene.call("_skill_swipe_activity_surface").call("_queue_selection_toggle_from_card", card)), "selection toggle should remove a queued card")
+	_assert(_truthy(scene.get("activity_queue_surface").call("_queue_selection_toggle_from_card", card)), "selection toggle should remove a queued card")
 	_assert((scene.call("_activity_queue_runtime").call("get_activity_queue") as Array).is_empty(), "selection toggle should remove queued card")
-	_assert(_truthy(scene.call("_skill_swipe_activity_surface").call("_queue_selection_toggle_from_card", card)), "selection toggle should add an unqueued card")
+	_assert(_truthy(scene.get("activity_queue_surface").call("_queue_selection_toggle_from_card", card)), "selection toggle should add an unqueued card")
 	_assert((scene.call("_activity_queue_runtime").call("get_activity_queue") as Array) == [module_key], "selection toggle should append unqueued card")
-	scene.call("_skill_swipe_activity_surface").call("_finish_queue_selection_mode")
+	scene.get("activity_queue_surface").call("_finish_queue_selection_mode")
 
 
 func _registered_card_for_module_key(scene: Node, module_key: String) -> Dictionary:
@@ -574,7 +574,7 @@ func _registered_card_for_module_key(scene: Node, module_key: String) -> Diction
 			var pop_key := str(ModuleUiRuntime.normalize(pop.get_meta("module_ui_key", "")))
 			if pop_key == normalized_key:
 				return card
-		var card_module_key := str(scene.call("_skill_swipe_activity_surface").call("_activity_queue_module_key_for_card", card))
+		var card_module_key := str(scene.get("activity_queue_surface").call("_activity_queue_module_key_for_card", card))
 		if card_module_key == normalized_key:
 			return card
 		if str(card.get("skill_id", "")) == target_skill_id and str(card.get("action_id", "")) == target_action_id:
@@ -592,7 +592,7 @@ func _assert_fishing_queue_overlay_uses_area_host(scene: Node, fishing_area_key:
 	for _i in range(16):
 		await process_frame
 	scene.call("_skill_detail_surface").call("_sync_detail_lazy_visible_cards", true, -1)
-	scene.call("_skill_swipe_activity_surface").call("_enter_queue_selection_mode")
+	scene.get("activity_queue_surface").call("_enter_queue_selection_mode")
 	for _i in range(8):
 		await process_frame
 	var area_card := _registered_card_for_module_key(scene, fishing_area_key)
@@ -604,7 +604,7 @@ func _assert_fishing_queue_overlay_uses_area_host(scene: Node, fishing_area_key:
 	_assert(_direct_child_count_named(area_host, "ActivityQueueNumberOverlay") == 1, "fishing queue overlay should be placed on the area host")
 	if pop != null and is_instance_valid(pop):
 		_assert(_direct_child_count_named(pop, "ActivityQueueNumberOverlay") == 0, "fishing queue overlay should not be centered on the full fishing module")
-	scene.call("_skill_swipe_activity_surface").call("_finish_queue_selection_mode")
+	scene.get("activity_queue_surface").call("_finish_queue_selection_mode")
 
 
 func _assert_fishing_area_tap_adds_queue_entry(scene: Node, fishing_area_key: String) -> void:
@@ -617,7 +617,7 @@ func _assert_fishing_area_tap_adds_queue_entry(scene: Node, fishing_area_key: St
 	for _i in range(16):
 		await process_frame
 	scene.call("_skill_detail_surface").call("_sync_detail_lazy_visible_cards", true, -1)
-	scene.call("_skill_swipe_activity_surface").call("_enter_queue_selection_mode")
+	scene.get("activity_queue_surface").call("_enter_queue_selection_mode")
 	for _i in range(8):
 		await process_frame
 	var area_card := _registered_card_for_module_key(scene, fishing_area_key)
@@ -637,7 +637,7 @@ func _assert_fishing_area_tap_adds_queue_entry(scene: Node, fishing_area_key: St
 	for _i in range(8):
 		await process_frame
 	_assert((scene.call("_activity_queue_runtime").call("get_activity_queue") as Array) == [fishing_area_key], "tapping a fishing area in queue selection should add that area to the queue")
-	scene.call("_skill_swipe_activity_surface").call("_finish_queue_selection_mode")
+	scene.get("activity_queue_surface").call("_finish_queue_selection_mode")
 func _find_named(root_node: Node, node_name: String) -> Node:
 	if root_node.is_queued_for_deletion():
 		return null
@@ -706,7 +706,8 @@ func _first_queueable_mat_collection_action_key(scene: Node) -> String:
 		var skill_id := str(raw_skill_id)
 		for raw_action in actions_by_skill.get(raw_skill_id, []):
 			var action := raw_action as Dictionary
-			if action.is_empty() or not _truthy(scene.call("_action_runtime").call("_action_has_mat_rewards", action)):
+			# Groves and arenas award materials through their own controls.
+			if action.is_empty() or not scene._material_collection_surface().has_item_boxes(skill_id, action):
 				continue
 			var action_id := str(action.get("id", ""))
 			var key := str(ModuleUiRuntime.action(skill_id, action_id, scene.get("FISHING_ACTION_ID_ALIASES")))
@@ -814,7 +815,7 @@ func _fail(message: String) -> void:
         exit $LASTEXITCODE
     }
     Assert-True ([bool]($output -match "activity-queue-test-ok")) "Activity queue test did not report success."
-    Assert-NoUnexpectedGodotErrors $output "activity queue validation"
+    Assert-NoUnexpectedGodotErrors $output "activity queue validation" -RequireCleanShutdown
     $headless = @(Get-HeadlessGodotProcesses | Where-Object { -not $baselineHeadlessProcessIds.ContainsKey([int]$_.ProcessId) })
     Assert-True ($headless.Count -eq 0) "A new headless Godot process is still running after activity queue validation."
 }

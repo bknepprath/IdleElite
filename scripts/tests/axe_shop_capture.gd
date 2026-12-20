@@ -5,7 +5,7 @@ func _run() -> void:
 	await super._run()
 
 func part_point(shop: Control,kind: String) -> Vector2:
-	return shop.get_global_transform_with_canvas() * (shop.art_rect.position + shop.PART_ANCHORS[kind] / 512.0 * shop.art_rect.size)
+	return shop.component_point(kind)
 
 func audit_action_art() -> void:
 	for material in game.material_runtime.material_defs: game.material_runtime.set_amount(str(material),1000)
@@ -15,6 +15,7 @@ func audit_action_art() -> void:
 	var card := await notes_card("grove-birch")
 	await align_notes_card(card)
 	var stage: Control = card.grove_stage
+	check(not is_instance_valid(stage.shop), "Grove waits for the axe tap before creating the shop")
 	await capture("arena-level")
 	await click(stage.axe_button.get_global_rect().get_center(),true)
 	var shop: Control = stage.shop

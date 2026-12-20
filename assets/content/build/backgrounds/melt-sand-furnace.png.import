@@ -3,20 +3,22 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bcjqdar3d7adu"
-path="res://.godot/imported/melt-sand-furnace.png-000f3fa29ab7362edc366b429001cc9a.ctex"
+path.bptc="res://.godot/imported/melt-sand-furnace.png-000f3fa29ab7362edc366b429001cc9a.bptc.ctex"
+path.astc="res://.godot/imported/melt-sand-furnace.png-000f3fa29ab7362edc366b429001cc9a.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/content/build/backgrounds/melt-sand-furnace.png"
-dest_files=["res://.godot/imported/melt-sand-furnace.png-000f3fa29ab7362edc366b429001cc9a.ctex"]
+dest_files=["res://.godot/imported/melt-sand-furnace.png-000f3fa29ab7362edc366b429001cc9a.bptc.ctex", "res://.godot/imported/melt-sand-furnace.png-000f3fa29ab7362edc366b429001cc9a.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

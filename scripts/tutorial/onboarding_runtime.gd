@@ -10,8 +10,7 @@ var host
 var tutorial_active := false
 var tutorial_step := 0
 var tutorial_gate_latch_only_until_swipe := false
-var tutorial_target_activity_started := false
-var tutorial_completion_exit_running := false
+var _target_request := 0
 
 var activity_start_tip_seen := false
 var skill_swipe_tip_seen := false
@@ -40,29 +39,37 @@ func _init(host_ref) -> void:
 
 
 func acknowledge_soft_interaction(interaction_id: String) -> void:
-	if soft_interactions_seen.has(interaction_id):
-		return
+	if soft_interactions_seen.has(interaction_id): return
 	soft_interactions_seen[interaction_id] = true
 	host._mark_save_dirty("interaction learned")
 
 
 func prepare_tutorial_state() -> void:
 	host.desktop_layout.reset_intro()
-	onboarding_tutorial_complete = false
-	onboarding_swipe_tip_eligible = false
-	onboarding_swipe_navigation_unlocked = false
-	activity_start_tip_seen = false
-	stamina_gauge_tip_seen = false
-	skill_swipe_tip_seen = false
-	onboarding_explore_tip_seen = false
-	onboarding_fight_summary_revealed = false
-	onboarding_fight_auto_run_message_shown = false
-	onboarding_fight_stamina_revealed = false
-	onboarding_fight_action_stats_revealed = false
-	tutorial_target_activity_started = false
-	tutorial_completion_exit_running = false
-	tutorial_active = true
-	tutorial_step = 1
+	reset_progress(false)
+
+
+func reset_progress(completed: bool) -> void:
+	cancel_pending_target()
+	tutorial_active = not completed
+	tutorial_step = 4 if completed else 1
+	tutorial_gate_latch_only_until_swipe = false
+	onboarding_starter_action_completion_count = 0
+	onboarding_first_module_center_release_pending = false
+	onboarding_first_module_center_released = false
+	onboarding_header_reveal_after_progress = false
+	onboarding_tutorial_complete = completed
+	onboarding_swipe_tip_eligible = completed
+	onboarding_swipe_navigation_unlocked = completed
+	stamina_gauge_tip_seen = completed
+	skill_swipe_tip_seen = completed
+	onboarding_explore_tip_seen = completed
+	onboarding_fight_summary_revealed = completed
+	onboarding_fight_auto_run_message_shown = completed
+	onboarding_fight_stamina_revealed = completed
+	onboarding_fight_action_stats_revealed = completed
+	if not completed:
+		activity_start_tip_seen = false
 
 
 func _start_tutorial() -> void:
@@ -97,37 +104,44 @@ func _start_tutorial() -> void:
 
 
 func _finish_tutorial(skipped := false) -> void:
+	if not tutorial_active and onboarding_tutorial_complete: return
 	preload("res://scripts/analytics/analytics_events.gd").event(host, "tutorial_skip" if skipped else "tutorial_finish")
 	tutorial_active = false
-	tutorial_target_activity_started = false
-	tutorial_completion_exit_running = false
+	cancel_pending_target()
+	tutorial_gate_latch_only_until_swipe = false
 	if host.tutorial_overlay != null:
 		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(host.tutorial_overlay, false)
 	if host.tutorial_skip_button != null:
 		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(host.tutorial_skip_button, false)
 	host._tutorial_overlay_surface()._hide_tutorial_target_indicator()
+	tutorial_step = 1
 	_graduate_onboarding_tutorial()
-	host._navigation_shell()._sync_bottom_nav_visibility()
-	host._navigation_shell()._sync_module_utility_row_visibility()
-	host.button_press_runtime.play_default_button_sfx()
-
-
-func _skip_tutorial() -> void:
-	if not tutorial_active and onboarding_tutorial_complete:
-		return
-	_finish_tutorial(true)
 	host.save_game()
 
 
+func _skip_tutorial() -> void:
+	if not tutorial_active and onboarding_tutorial_complete: return
+	_finish_tutorial(true)
+	host.button_press_runtime.play_default_button_sfx()
+
+
+func cancel_pending_target() -> void:
+	_target_request += 1
+
+
 func _activate_tutorial_target() -> void:
-	if host._navigation_shell().screen_render_in_progress:
-		# A render spans frames. Re-queuing at once would spin inside this one
-		# (deferred calls run until the queue is empty) and the render would never
-		# get the frame it needs to finish.
+	if not tutorial_active: return
+	_target_request += 1
+	var request := _target_request
+	var step := tutorial_step
+	var skill: String = host.selected_skill_id
+	var screen: String = host.current_screen
+	# Only the latest tap on the original screen can survive a multi-frame render.
+	while host._navigation_shell().screen_render_in_progress:
 		await host.get_tree().process_frame
-		if is_instance_valid(host) and host.is_inside_tree():
-			_activate_tutorial_target()
-		return
+		if not is_instance_valid(host) or not host.is_inside_tree(): return
+		if request != _target_request or not tutorial_active or step != tutorial_step: return
+		if skill != host.selected_skill_id or screen != host.current_screen: return
 	match tutorial_step:
 		0:
 			var skill_id: String = host._tutorial_overlay_surface()._tutorial_target_skill_id()
@@ -143,57 +157,15 @@ func _activate_tutorial_target() -> void:
 
 
 func _tutorial_check_progress() -> void:
-	if not tutorial_active:
-		return
-	if tutorial_step == 0 and host.current_screen == "skill":
+	if not tutorial_active or host.current_screen != "skill": return
+	if tutorial_step == 0:
 		_set_tutorial_step(1)
+	if tutorial_step == 1:
 		_force_tutorial_skill_scroll_to_top()
-	elif tutorial_step == 1 and host.current_screen == "skill":
-		_force_tutorial_skill_scroll_to_top()
-	elif tutorial_step == 1 and host.current_screen == "menu":
-		_force_tutorial_skill_scroll_to_top()
-
-
-func _tutorial_on_action_started() -> void:
-	if not tutorial_active or tutorial_step != 1 or tutorial_completion_exit_running:
-		return
-	tutorial_target_activity_started = true
-	tutorial_completion_exit_running = true
-	host._tutorial_overlay_surface()._update_tutorial_overlay()
-	await host._tutorial_overlay_surface()._play_tutorial_arrow_success_exit()
-	if tutorial_completion_exit_running:
-		_complete_tutorial_target_intro()
-
-
-func _tutorial_on_action_succeeded(skill_id: String, action_id: String) -> void:
-	if not tutorial_active or tutorial_step != 1 or tutorial_completion_exit_running:
-		return
-	if not tutorial_target_activity_started:
-		return
-	if skill_id != host.TUTORIAL_STARTER_SKILL_ID or action_id != host.TUTORIAL_STARTER_ACTION_ID:
-		return
-	tutorial_completion_exit_running = true
-	await host._tutorial_overlay_surface()._play_tutorial_arrow_success_exit()
-	if not tutorial_completion_exit_running:
-		return
-	_complete_tutorial_target_intro()
 
 
 func _complete_tutorial_target_intro() -> void:
-	preload("res://scripts/analytics/analytics_events.gd").event(host, "tutorial_finish")
-	tutorial_active = false
-	tutorial_target_activity_started = false
-	tutorial_completion_exit_running = false
-	tutorial_step = 1
-	if host.tutorial_overlay != null:
-		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(host.tutorial_overlay, false)
-	if host.tutorial_skip_button != null:
-		host._app_lifecycle_runtime().set_canvas_item_visible_if_changed(host.tutorial_skip_button, false)
-	host._tutorial_overlay_surface()._hide_tutorial_target_indicator()
-	_graduate_onboarding_tutorial()
-	host._navigation_shell()._sync_bottom_nav_visibility()
-	host._navigation_shell()._sync_module_utility_row_visibility()
-	host.save_game()
+	_finish_tutorial()
 
 
 func _on_tutorial_action_button_pressed() -> void:
@@ -209,21 +181,17 @@ func _set_tutorial_step(step: int) -> void:
 
 
 func _graduate_onboarding_tutorial() -> void:
-	if onboarding_tutorial_complete:
-		return
+	if onboarding_tutorial_complete: return
 	# Cover everything except the starter card before the rest of the game UI is
 	# made visible, then fade the cover out so the game builds around the player.
 	if not host.desktop_layout.enabled():
 		host._navigation_shell().play_post_onboarding_reveal_veil()
 	onboarding_tutorial_complete = true
 	host._navigation_shell().module_utility_collapsed = true
-	host.save_game()
 	host._navigation_shell()._sync_bottom_nav_visibility()
 	host._navigation_shell()._sync_module_utility_row_visibility()
-	host._skill_detail_surface()._sync_skill_detail_back_arrow_visibility()
 	host._navigation_shell().call_deferred("_sync_bottom_nav_visibility")
 	host._navigation_shell().call_deferred("_sync_module_utility_row_visibility")
-	host._skill_detail_surface().call_deferred("_sync_skill_detail_back_arrow_visibility")
 	if not host.desktop_layout.enabled():
 		host._navigation_shell().call_deferred("_fade_in_post_onboarding_bottom_chrome")
 	if host.auto_unlock_lockpads_enabled:
@@ -231,8 +199,7 @@ func _graduate_onboarding_tutorial() -> void:
 
 
 func _mark_skill_swipe_tip_seen() -> void:
-	if skill_swipe_tip_seen:
-		return
+	if skill_swipe_tip_seen: return
 	skill_swipe_tip_seen = true
 	host.save_game()
 
@@ -256,11 +223,9 @@ func _onboarding_swipe_prompt_due() -> bool:
 
 
 func _mark_lock_click_tip_seen() -> bool:
-	if lock_click_tip_seen:
-		return false
+	if lock_click_tip_seen: return false
 	var had_tip: bool = host._tutorial_overlay_surface()._fade_tip_group("lock_click_tip_notes", false, true)
-	if not had_tip:
-		return false
+	if not had_tip: return false
 	lock_click_tip_seen = true
 	host.lock_click_tip_collapse_until_msec = Time.get_ticks_msec() + int(ceil(host.TUTORIAL_TIP_FADE_OUT_SECONDS * 1000.0))
 	host.save_game()
@@ -269,9 +234,15 @@ func _mark_lock_click_tip_seen() -> bool:
 
 func _record_activity_start_for_tips() -> void:
 	host._action_runtime().record_activity_start()
-	if not activity_start_tip_seen:
+	var first_start := not activity_start_tip_seen
+	if first_start:
 		activity_start_tip_seen = true
 		host._tutorial_overlay_surface()._fade_tip_group("activity_start_tip_notes")
+	# Save the first start and graduation together so a restart sees both.
+	if tutorial_active and tutorial_step == 1:
+		_finish_tutorial()
+		return
+	if first_start:
 		host.save_game()
 		return
 	# Starts are as frequent as completions. Like them, they ride the autosave and
@@ -280,8 +251,7 @@ func _record_activity_start_for_tips() -> void:
 
 
 func _swipe_offset_accessible(offset: int) -> bool:
-	if offset == 0:
-		return false
+	if offset == 0: return false
 	var target_skill_id: String = host._skill_swipe_activity_surface()._skill_id_for_swipe_offset(offset)
 	return not target_skill_id.is_empty()
 
@@ -305,27 +275,22 @@ func _record_activity_completion_for_tips(skill_id: String = "", action_id: Stri
 
 
 func _ensure_silver_opportunity_tip_anchor() -> void:
-	if silver_opportunity_tip_seen or not silver_opportunity_tip_action_key.is_empty():
-		return
+	if silver_opportunity_tip_seen or not silver_opportunity_tip_action_key.is_empty(): return
 	for raw_skill_def in host.skill_defs:
 		var skill_id := str((raw_skill_def as Dictionary).get("id", ""))
-		if skill_id.is_empty() or host._fishing_rework_active_for_skill(skill_id):
-			continue
+		if skill_id.is_empty() or host._fishing_rework_active_for_skill(skill_id): continue
 		for raw_action in host.actions_by_skill.get(skill_id, []):
 			var action := raw_action as Dictionary
 			var action_id := str(action.get("id", ""))
-			if action_id.is_empty():
-				continue
+			if action_id.is_empty(): continue
 			if MasteryState.level(host.mastery, host._action_key(skill_id, action_id)) >= ActionRuntime.ACTION_OPPORTUNITY_MIN_MEDAL_LEVEL:
 				silver_opportunity_tip_action_key = host._action_key(skill_id, action_id)
 				return
 
 
 func _register_silver_opportunity_tip_anchor(skill_id: String, action_id: String, old_level: int, new_level: int) -> void:
-	if silver_opportunity_tip_seen or not silver_opportunity_tip_action_key.is_empty():
-		return
-	if host._fishing_rework_active_for_skill(skill_id):
-		return
+	if silver_opportunity_tip_seen or not silver_opportunity_tip_action_key.is_empty(): return
+	if host._fishing_rework_active_for_skill(skill_id): return
 	if old_level >= ActionRuntime.ACTION_OPPORTUNITY_MIN_MEDAL_LEVEL or new_level < ActionRuntime.ACTION_OPPORTUNITY_MIN_MEDAL_LEVEL:
 		return
 	silver_opportunity_tip_action_key = host._action_key(skill_id, action_id)
@@ -337,23 +302,20 @@ func _insert_silver_opportunity_tip_for_action(skill_id: String, action_id: Stri
 	if host.current_screen != "skill" or host.selected_skill_id != skill_id or silver_opportunity_tip_seen:
 		return
 	var stack := host._skill_detail_surface()._detail_actions_stack() as VBoxContainer
-	if stack == null or not is_instance_valid(stack):
-		return
+	if not is_instance_valid(stack): return
 	if host._skill_detail_surface()._tutorial_note_group_has_node_in_stack("silver_opportunity_tip_notes", stack):
 		return
 	var anchor: Control = host._skill_detail_surface()._detail_stack_child_for_action(action_id)
-	if anchor == null or not is_instance_valid(anchor) or anchor.get_parent() != stack:
-		return
+	if not is_instance_valid(anchor) or anchor.get_parent() != stack: return
 	var content_width: float = host._skill_content_width()
 	var actions_width := maxf(content_width, maxf(stack.custom_minimum_size.x, stack.size.x))
 	var entry: Control = host._skill_detail_surface()._detail_eager_add_smooth_tutorial_tip(stack, host._tutorial_overlay_surface()._bottom_tutorial_tip_note(content_width, SILVER_OPPORTUNITY_TIP_TEXT, "silver_opportunity_tip_notes"), content_width, actions_width, "silver_opportunity_tip_notes")
-	if entry != null and is_instance_valid(entry) and entry.get_parent() == stack:
+	if is_instance_valid(entry) and entry.get_parent() == stack:
 		stack.move_child(entry, clampi(anchor.get_index() + 1, 0, maxi(0, stack.get_child_count() - 1)))
 
 
 func _complete_silver_opportunity_tip_for_action(skill_id: String, action_id: String) -> void:
-	if silver_opportunity_tip_seen:
-		return
+	if silver_opportunity_tip_seen: return
 	_ensure_silver_opportunity_tip_anchor()
 	if silver_opportunity_tip_action_key.is_empty():
 		silver_opportunity_tip_action_key = host._action_key(skill_id, action_id)
@@ -367,10 +329,8 @@ func _complete_silver_opportunity_tip_for_action(skill_id: String, action_id: St
 func _complete_silver_opportunity_tip_page_visit(skill_id := "") -> void:
 	if skill_id.is_empty():
 		skill_id = host.selected_skill_id
-	if silver_opportunity_tip_seen:
-		return
-	if host.get_tree().get_nodes_in_group("silver_opportunity_tip_notes").is_empty():
-		return
+	if silver_opportunity_tip_seen: return
+	if host.get_tree().get_nodes_in_group("silver_opportunity_tip_notes").is_empty(): return
 	if not silver_opportunity_tip_action_key.is_empty() and not silver_opportunity_tip_action_key.begins_with("%s:" % skill_id):
 		return
 	silver_opportunity_tip_seen = true
@@ -381,10 +341,8 @@ func _complete_silver_opportunity_tip_page_visit(skill_id := "") -> void:
 func _complete_passive_module_tip_page_visit(skill_id := "") -> void:
 	if skill_id.is_empty():
 		skill_id = host.selected_skill_id
-	if passive_module_tip_seen or skill_id != "woodcutting":
-		return
-	if host.get_tree().get_nodes_in_group("passive_module_tip_notes").is_empty():
-		return
+	if passive_module_tip_seen or skill_id != "woodcutting": return
+	if host.get_tree().get_nodes_in_group("passive_module_tip_notes").is_empty(): return
 	passive_module_tip_seen = true
 	host._tutorial_overlay_surface()._fade_tip_group("passive_module_tip_notes")
 	host.save_game()
@@ -410,8 +368,7 @@ func _skill_swipe_tip_available() -> bool:
 
 
 func _force_tutorial_skill_scroll_to_top() -> void:
-	if not tutorial_active or host.current_screen != "skill":
-		return
+	if not tutorial_active or host.current_screen != "skill": return
 	if host._skill_detail_surface().detail_actions_scroll == null or not is_instance_valid(host._skill_detail_surface().detail_actions_scroll):
 		return
 	if host._skill_detail_surface().detail_lazy_plan.size() > 0 and not host._skill_swipe_activity_surface()._skill_detail_stack_has_visible_modules(host._skill_detail_surface()._detail_actions_stack()):
@@ -461,8 +418,7 @@ func _tutorial_preview_after_manual_unlock(skill_id: String, action_id: String) 
 		return host.TUTORIAL_GATE_LATCH_ACTION_ID
 	if host._fishing_rework_active_for_skill(skill_id):
 		var fishing_preview_id: String = host.fishing_runtime.first_locked_location_action_after_manual_unlock(host, action_id, "", host.fishing_runtime.FISHING_LOCATION_DEFS, host.fishing_runtime.FISHING_TOOL_LOCATION_ACTIONS)
-		if not fishing_preview_id.is_empty():
-			return fishing_preview_id
+		if not fishing_preview_id.is_empty(): return fishing_preview_id
 	return host._activity_unlock_runtime()._first_locked_action_id_after_manual_unlock(skill_id, action_id)
 
 
@@ -473,8 +429,7 @@ func _tutorial_current_locked_preview_action_id(skill_id: String) -> String:
 
 
 func _clear_tutorial_gate_latch_only_after_skill_swipe(refresh_current_page := true) -> void:
-	if not tutorial_gate_latch_only_until_swipe:
-		return
+	if not tutorial_gate_latch_only_until_swipe: return
 	tutorial_gate_latch_only_until_swipe = false
 	host._activity_unlock_ceremony_surface().detail_refresh_done = false
 	if refresh_current_page and host.current_screen == "skill":
@@ -490,29 +445,23 @@ func _release_onboarding_first_module_centering() -> void:
 
 
 func _release_onboarding_first_module_centering_for_level_two_unlock(skill_id: String, action_ids: Array) -> void:
-	if not onboarding_first_module_center_release_pending:
-		return
+	if not onboarding_first_module_center_release_pending: return
 	if host.current_screen != "skill" or host.selected_skill_id != host.TUTORIAL_STARTER_SKILL_ID:
 		return
-	if skill_id != host.TUTORIAL_STARTER_SKILL_ID:
-		return
+	if skill_id != host.TUTORIAL_STARTER_SKILL_ID: return
 	for raw_action_id in action_ids:
 		var action_id := str(raw_action_id)
-		if action_id.is_empty():
-			continue
+		if action_id.is_empty(): continue
 		var action: Dictionary = host._action_data(skill_id, action_id)
-		if action.is_empty():
-			continue
+		if action.is_empty(): continue
 		if int(action.get("unlock", 0)) == 2:
 			_release_onboarding_first_module_centering()
 			return
 
 
 func _should_release_onboarding_first_module_centering_for_preview(skill_id: String, action: Dictionary) -> bool:
-	if not onboarding_first_module_center_release_pending:
-		return false
-	if skill_id != host.TUTORIAL_STARTER_SKILL_ID or action.is_empty():
-		return false
+	if not onboarding_first_module_center_release_pending: return false
+	if skill_id != host.TUTORIAL_STARTER_SKILL_ID or action.is_empty(): return false
 	if str(action.get("id", "")) != _tutorial_current_locked_preview_action_id(skill_id):
 		return false
 	return int(action.get("unlock", 0)) == 2

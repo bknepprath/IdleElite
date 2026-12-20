@@ -1,9 +1,16 @@
 extends "res://scripts/tests/first_session_input.gd"
 const SkillState = preload("res://scripts/progression/skill_state.gd")
 func _run() -> void:
-	capture_dir = "res://.codex-tmp/firepit-audit"
+	OS.set_environment("IDLE_ELITE_HEADLESS_BOOT_SMOKE", "1" if DisplayServer.get_name() == "headless" else "0")
+	OS.set_environment("IDLE_ELITE_HEADLESS_BOOT_SMOKE_SECONDS", "90")
+	AudioServer.set_bus_mute(0, true)
+	capture_dir = OS.get_environment("IDLE_ELITE_ART_AUDIT_OUTPUT")
+	if capture_dir.is_empty(): capture_dir = "res://.codex-tmp/firepit-audit"
+	DirAccess.make_dir_recursive_absolute(capture_dir)
+	root.size = Vector2i(1080, 1920)
 	game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
+	OS.set_environment("IDLE_ELITE_HEADLESS_BOOT_SMOKE", "0")
 	for i in range(1200):
 		await settle(0.02)
 		if game.startup_initialized and not game._boot_warmup_runtime().active:
@@ -26,10 +33,12 @@ func _run() -> void:
 		if not card.get("firepit", false):
 			continue
 		found = true
+		check(card.flame_fx.get_child_count() == 0 and not card.flame_fx.is_processing(), "Unlit fire skips flame and smoke setup")
 		check(card.get("button") == null, "Firepit must not acquire a full-card activity overlay")
 		await click(card.toggle.get_global_rect().get_center(), true)
 		await settle(2.0)
 		await capture("firepit-started")
+		check(card.flame_fx.smoke_puffs.size() == 4 and card.flame_fx.flame_rect.size == card.flame_fx.size, "Fire and smoke initialize at full size")
 		check(game._passive_modules_runtime().firepit_active(game._unix_now()), "Touch must ignite the firepit")
 		check(game.material_runtime.amount("scrapwood") == 5.0, "Ignition must consume exactly one Scrapwood")
 		await click(card.toggle.get_global_rect().get_center())

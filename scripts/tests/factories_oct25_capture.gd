@@ -31,6 +31,7 @@ func audit_action_art() -> void:
 		game._action_runtime()._stop_running_action("build",id)
 	for pair in [["thieving","loot-beehive"],["thieving","explore-dark-passage"],["fight","fight-the-current"],["build","repair-waterwheel"],["build","gather-sand"],["thieving","collect-beeswax"]]:
 		if not OS.get_environment("IDLE_ELITE_FACTORY_CAPTURE_ID").is_empty(): break
+		if game._action_data(pair[0],pair[1]).is_empty(): continue
 		await open_notes_skill(pair[0])
 		var card:=await notes_card(pair[1])
 		await align_notes_card(card)

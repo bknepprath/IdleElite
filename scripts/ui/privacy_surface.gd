@@ -153,8 +153,7 @@ func show_player_profile(row: Dictionary) -> void:
 	close_button.add_theme_stylebox_override("pressed", host._paper_button_style(Color("#ef5656"), 22, 32, true))
 	var opened_overlay := overlay
 	host._online_runtime().fetch_public_player_stats(uid, func(stats: Dictionary):
-		if not visible() or overlay != opened_overlay:
-			return
+		if not visible() or overlay != opened_overlay: return
 		for id in labels:
 			var value: Label = labels[id]
 			if not stats.has(id):
@@ -172,7 +171,10 @@ func _profile_small_action(row: HBoxContainer, text: String, action: Callable) -
 	button.text = text
 	button.flat = true
 	button.custom_minimum_size = Vector2(128, 64)
-	button.add_theme_font_size_override("font_size", 32)
+	if host.desktop_layout.enabled():
+		button.add_theme_font_size_override("font_size", 32)
+	else:
+		button.add_theme_font_size_override("font_size", 48)
 	if host.app_font != null:
 		button.add_theme_font_override("font", host.app_font)
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
