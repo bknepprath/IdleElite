@@ -487,6 +487,9 @@ func _effective_xp_reward_map(action: Dictionary, owner_skill_id := "", force_pl
 		rewards[reward_skill_id] = _effective_xp_reward_amount(action, owner_skill_id, reward_skill_id, base_amount, force_plank_bonus)
 	if rewards.is_empty():
 		rewards[owner_skill_id] = _effective_xp(action, owner_skill_id, force_plank_bonus)
+	if action.has("scene"):
+		var growth: float = host._scene_runtime().xp_multiplier(owner_skill_id, action)
+		for reward_skill_id in rewards: rewards[reward_skill_id] = maxi(1, roundi(float(rewards[reward_skill_id]) * growth))
 	return _cap_xp_reward_map_total(action, owner_skill_id, rewards)
 
 func _cap_xp_reward_map_total(action: Dictionary, owner_skill_id: String, reward_map: Dictionary) -> Dictionary:
@@ -505,7 +508,8 @@ func _xp_reward_cap_for_action(action: Dictionary) -> int:
 	return 0
 
 func _completion_xp_reward_map(action: Dictionary, owner_skill_id: String, force_plank_bonus: bool, xp_crit: bool, mega_crit: bool, streak_bonus: bool) -> Dictionary:
-	var rewards := _effective_xp_reward_map(action, owner_skill_id, force_plank_bonus)
+	var rewards: Dictionary = _effective_xp_reward_map(action, owner_skill_id, force_plank_bonus)
+	if action.has("scene"): rewards = host._scene_runtime().add_bonus(owner_skill_id, action, rewards)
 	var multiplier := _completion_xp_multiplier(xp_crit, mega_crit, streak_bonus)
 	if multiplier <= 1: return rewards
 	for raw_skill_id in rewards.keys():
@@ -514,8 +518,9 @@ func _completion_xp_reward_map(action: Dictionary, owner_skill_id: String, force
 	return rewards
 
 func _fishing_completion_xp_reward_map(action: Dictionary, owner_skill_id: String) -> Dictionary:
-	var rewards := _effective_xp_reward_map(action, owner_skill_id, false)
+	var rewards: Dictionary = _effective_xp_reward_map(action, owner_skill_id, false)
 	rewards[owner_skill_id] = host.fishing_runtime.flat_xp_reward(host, action, owner_skill_id)
+	if action.has("scene"): rewards = host._scene_runtime().add_bonus(owner_skill_id, action, rewards)
 	return rewards
 
 func _apply_xp_reward_map(owner_skill_id: String, reward_map: Dictionary) -> Array:
@@ -596,6 +601,8 @@ func _action_opportunity_pattern_windows(skill_id: String, action_id: String) ->
 func _action_opportunity_raw_pattern_windows(skill_id: String, action_id: String) -> Array[Vector2]:
 	# Street uses its own visible pull window instead of the regular timing rail.
 	if skill_id == "thieving" and action_id == host.thieving_state.street.ACTION: return []
+	# A living scene brings its own taps.
+	if host._scene_runtime().applies(skill_id, action_id): return []
 	if RecoveryModules.has_recovery(host._action_data(skill_id, action_id)) or not MasteryState.action_has_mastery(host, host._action_data(skill_id, action_id)):
 		return []
 	var medal_level: int = int(MasteryState.level(host.mastery, host._action_key(skill_id, action_id)))
@@ -1455,6 +1462,7 @@ func _award_action_mat_rewards(action: Dictionary, multiplier := 1.0, skill_id :
 		if amount > 0.0001:
 			amount=host.material_runtime.collect_amount(mat_id,amount,reward_key,2 if multiplier>1 else 1)
 		awarded.append({"id": mat_id, "amount": amount})
+	if action.has("scene"): awarded.append_array(host._scene_runtime().complete(owner_skill, action, true, feedback, multiplier > 1.0))
 	return awarded
 func _mat_reward_result_text(awarded_mats: Array) -> String:
 	var parts = []
@@ -1476,6 +1484,7 @@ func _process_action(delta: float, advance_production := true) -> void:
 	host._rockslide_runtime().advance(delta)
 	host._grove_runtime().advance(delta)
 	host._slingshot_range_runtime().advance(delta)
+	host._scene_runtime().advance(delta)
 	host._fighting_runtime().sync_parked_combat_stage()
 	_process_canceled_action_progress(delta)
 	host._activity_queue_runtime()._process_activity_queue_runtime()
@@ -1625,7 +1634,7 @@ func _process_action(delta: float, advance_production := true) -> void:
 		host._passive_modules_runtime().sync_passive_module_unlocks(host._unix_now())
 		if plank_bonus_used:
 			host.material_runtime.spend_amount("softwood", 1.0)
-		var recovery_result = RecoveryModules.apply(host.running_skill_id, action, host.skill_defs, host.stamina, Callable(SkillState, "host_stamina_value").bind(host), Callable(SkillState, "host_max_stamina").bind(host), func(skill_id: String, amount: float) -> float: return SkillState.restore_action_stamina(host.stamina, host.stamina_bank, skill_id, amount, Callable(SkillState, "host_max_stamina").bind(host)))
+		var recovery_result = RecoveryModules.apply(host.running_skill_id, host._scene_runtime().rest_action(host.running_skill_id, action), host.skill_defs, host.stamina, Callable(SkillState, "host_stamina_value").bind(host), Callable(SkillState, "host_max_stamina").bind(host), func(skill_id: String, amount: float) -> float: return SkillState.restore_action_stamina(host.stamina, host.stamina_bank, skill_id, amount, Callable(SkillState, "host_max_stamina").bind(host)))
 		var recovery_skill_name := func(skill_id: String) -> String:
 			return SkillState.skill_name(host.skill_defs, skill_id)
 		var recovery_text = RecoveryModules.result_text(recovery_result, recovery_skill_name, Callable(GameFormatting, "stamina_cost_detail"))
@@ -1667,6 +1676,7 @@ func _process_action(delta: float, advance_production := true) -> void:
 		host._audio_director()._play_activity_success_sound(streak_step, new_mastery_level > old_mastery_level, streak_bonus, xp_crit, mega_crit, consecutive_activity_crit_count)
 		host._audio_director()._record_music_flow_action(true, streak_step, streak_bonus, new_mastery_level > old_mastery_level, any_reward_skill_level_up or new_skill_level > old_skill_level, cost)
 	else:
+		if action.has("scene"): host._scene_runtime().complete(host.running_skill_id, action, false, true)
 		reset_consecutive_activity_crits()
 		reset_activity_completion_streak()
 		var failure_mastery_reward = 0.0 if MasteryState.would_reward_level_up(host.mastery, host._action_key(host.running_skill_id, host.running_action_id), mastery_reward, host.MASTERY_MAX_LEVEL) else mastery_reward
@@ -1954,6 +1964,7 @@ func _apply_offline_active_action(offline_seconds: float, start_unix := 0) -> Di
 	var fishing_rework_attempt = _fishing_attempt_applies(skill_id, action)
 	var resolved_start_unix := start_unix if start_unix > 0 else maxi(0, host._unix_now() - int(round(offline_seconds)))
 	var street_before: int = host.thieving_state.street.clears
+	var finished_before: int = host._scene_runtime().finished(skill_id, action_id)
 	var played: Dictionary = _play_offline_active_action(skill_id, action_id, action, offline_seconds, fishing_rework_attempt, resolved_start_unix)
 	var retired: bool = workshop and not host.christmas.available(host.christmas.today())
 	var new_skill_level = SkillState.host_skill_level(host, skill_id)
@@ -1970,6 +1981,7 @@ func _apply_offline_active_action(offline_seconds: float, start_unix := 0) -> Di
 		"successes": int(played.get("successes", 0)),
 		"arena": played.get("arena", {}),
 		"streets": host.thieving_state.street.clears - street_before,
+		"scene": host._scene_runtime().tally_text(skill_id, action_id, host._scene_runtime().finished(skill_id, action_id) - finished_before),
 		"xp": int(played.get("xp", 0)),
 		"mastery": float(played.get("mastery", 0.0)),
 		"fish": float(played.get("fish", 0.0)),
@@ -2218,6 +2230,7 @@ func _settle_offline_regen_segment(seconds: float, boost_start: float, boost_lef
 # Orders, the Firepit (through the orders) and ad time move together.
 func _advance_offline_world(seconds: float) -> void:
 	host._production_runtime().advance_queue(seconds)
+	host._scene_runtime().advance_offline(seconds)
 	if host._passive_modules_runtime().offline_start_unix >= 0:
 		host._ad_bonus_runtime().advance_offline(seconds)
 
@@ -2410,9 +2423,13 @@ func _grant_offline_action_completion(skill_id: String, action_id: String, actio
 	var logs_spent = 0
 	var old_skill_level = SkillState.host_skill_level(host, skill_id)
 	var old_mastery_level = MasteryState.level(host.mastery, host._action_key(skill_id, action_id))
+	var food_before: float = host.fishing_runtime.fish_currency
 	if success:
+		# Read before the scene counts this run, like the live cycle does.
+		var rest: Dictionary = host._scene_runtime().rest_action(skill_id, action)
 		var plank_bonus_used = host._passive_modules_runtime().plank_bonus_applies(skill_id)
-		var berry_prep_reward_map := _effective_xp_reward_map(action, skill_id, plank_bonus_used)
+		var berry_prep_reward_map: Dictionary = _effective_xp_reward_map(action, skill_id, plank_bonus_used)
+		if action.has("scene"): berry_prep_reward_map = host._scene_runtime().add_bonus(skill_id, action, berry_prep_reward_map)
 		for reward_skill in berry_prep_reward_map.keys():
 			berry_prep_reward_map[reward_skill] = maxi(1, int(round(float(berry_prep_reward_map[reward_skill]) * OFFLINE_XP_MULT)))
 		var berry_prep_result = host.material_runtime.consume_berry_prep_bonus(skill_id, action_id, berry_prep_reward_map, Callable(host, "_action_data"), Callable(host, "_action_key"))
@@ -2431,23 +2448,25 @@ func _grant_offline_action_completion(skill_id: String, action_id: String, actio
 		if plank_bonus_used:
 			host.material_runtime.spend_amount("softwood", 1.0)
 			logs_spent = 1
-		RecoveryModules.apply(skill_id, action, host.skill_defs, host.stamina, Callable(SkillState, "host_stamina_value").bind(host), Callable(SkillState, "host_max_stamina").bind(host), func(target_skill_id: String, amount: float) -> float: return SkillState.restore_action_stamina(host.stamina, host.stamina_bank, target_skill_id, amount, Callable(SkillState, "host_max_stamina").bind(host)))
+		RecoveryModules.apply(skill_id, rest, host.skill_defs, host.stamina, Callable(SkillState, "host_stamina_value").bind(host), Callable(SkillState, "host_max_stamina").bind(host), func(target_skill_id: String, amount: float) -> float: return SkillState.restore_action_stamina(host.stamina, host.stamina_bank, target_skill_id, amount, Callable(SkillState, "host_max_stamina").bind(host)))
 		host._hub_runtime().record_mission_action_completion(skill_id, action_id, false)
 		if not defer_recalc:
 			SkillState.recalculate_level(host, skill_id)
 			host._passive_modules_runtime().sync_passive_module_unlocks(host._unix_now())
-	elif not host._fishing_rework_active_for_skill(skill_id):
+	else:
+		# Fishing with a roll for fish went another way above. Everything here learns from a miss.
 		var failure_mastery_reward = 0.0 if MasteryState.would_reward_level_up(host.mastery, host._action_key(skill_id, action_id), mastery_reward, host.MASTERY_MAX_LEVEL) else mastery_reward
 		if failure_mastery_reward > 0.0:
 			MasteryState.add_host_xp(host, skill_id, action_id, failure_mastery_reward)
 			mastery_gained = failure_mastery_reward
+	if not success and action.has("scene"): host._scene_runtime().complete(skill_id, action, false, false)
 	if not defer_recalc and SkillState.host_skill_level(host, skill_id) > old_skill_level:
 		SkillState.invalidate_stat_caches(host)
 	return {
 		"success": success,
 		"xp": xp_reward,
 		"mastery": mastery_gained,
-		"fish": 0.0,
+		"fish": maxf(0.0, host.fishing_runtime.fish_currency - food_before),
 		"logs_spent": logs_spent
 	}
 
@@ -2500,6 +2519,10 @@ func _grant_offline_fishing_action_completion(skill_id: String, action_id: Strin
 			fish_gained = FishingState.tool_food_value_for_catches(host.fishing_runtime.equipped_tool_id if tool_applies else "", action_id, haul_count) * food_mult
 			host.fishing_runtime.award_fish_currency(host, fish_gained)
 		if fish_gained > 0: host._production_runtime().fishing_success(action_id)
+		if action.has("scene"):
+			var food_before: float = host.fishing_runtime.fish_currency
+			host._scene_runtime().complete(skill_id, action, true, false)
+			fish_gained += host.fishing_runtime.fish_currency - food_before
 		var net_fill_without_harvest = netting and haul_count <= 0
 		var mastery_reward = _offline_fishing_mastery_reward(skill_id, action_id, net_fill_without_harvest)
 		if mastery_reward > 0.0:
@@ -2515,6 +2538,8 @@ func _grant_offline_fishing_action_completion(skill_id: String, action_id: Strin
 			host._passive_modules_runtime().sync_passive_module_unlocks(host._unix_now())
 	elif tool_applies:
 		host.fishing_runtime.mark_missed(host.fishing_runtime.equipped_tool_id)
+	elif action.has("scene"):
+		host._scene_runtime().complete(skill_id, action, false, false)
 	if not defer_recalc and SkillState.host_skill_level(host, skill_id) > old_skill_level:
 		SkillState.invalidate_stat_caches(host)
 	return {

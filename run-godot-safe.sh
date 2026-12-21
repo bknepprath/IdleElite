@@ -4,6 +4,8 @@
 #   - headless unless --visible-game is passed; never the editor or project manager
 #   - headless runs get a throwaway user:// so tests can never touch a real save
 #   - nothing started here is left running afterwards
+#   - a headless run that writes a file of more than 200 MB is stopped (exit 153), because
+#     a test that repeats one error for minutes would fill the disk with its log
 #
 # Usage: ./run-godot-safe.sh [--visible-game] [--preview-audio] <godot arguments>
 #   --visible-game                 show the game window; silent unless --preview-audio is given
@@ -99,14 +101,15 @@ running_godots() { pgrep -x Godot 2>/dev/null | wc -l | tr -d ' '; }
 gate="${TMPDIR:-/tmp}/idle-elite-godot-launch-gate"
 gate_held=0
 release_gate() { [ "$gate_held" -eq 1 ] && rm -f "$gate/pid" && rmdir "$gate" 2>/dev/null; gate_held=0; }
-log="$(mktemp "${TMPDIR:-/tmp}/godot-safe.XXXXXX")"
+crash_pattern='handle_crash: Program crashed|Program crashed with signal|END OF C\+\+ BACKTRACE'
+crash_log="$(mktemp "${TMPDIR:-/tmp}/godot-safe.XXXXXX")"
 godot_pid=""
 cleanup() {
 	release_gate
 	if [ -n "$godot_pid" ] && kill -0 "$godot_pid" 2>/dev/null; then
 		kill "$godot_pid" 2>/dev/null; sleep 1; kill -9 "$godot_pid" 2>/dev/null
 	fi
-	rm -f "$log"
+	rm -f "$crash_log"
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
@@ -128,7 +131,10 @@ while :; do
 	sleep "$poll_seconds"
 done
 
-HOME="$godot_home" "$godot_bin" ${args[@]+"${args[@]}"} > >(tee "$log") 2>&1 &
+(
+	if [ "$visible_game" -eq 0 ] && [ "$export_run" -eq 0 ]; then ulimit -f $((200 * 1024)); fi # bash counts in KB
+	HOME="$godot_home" exec "$godot_bin" ${args[@]+"${args[@]}"}
+) > >(tee >(grep -E "$crash_pattern" > "$crash_log")) 2>&1 &
 godot_pid=$!
 sleep 0.3
 release_gate
@@ -152,7 +158,9 @@ sleep 0.2
 if [ "$timed_out" -eq 1 ]; then
 	echo "Godot did not finish within $run_timeout seconds and was stopped." >&2
 	exit_code=124
-elif [ "$exit_code" -eq 0 ] && grep -qE 'handle_crash: Program crashed|Program crashed with signal|END OF C\+\+ BACKTRACE' "$log"; then
+elif [ "$exit_code" -eq 153 ]; then
+	echo "Godot was stopped because it wrote a file of more than 200 MB." >&2
+elif [ "$exit_code" -eq 0 ] && [ -s "$crash_log" ]; then
 	exit_code=139
 fi
 if kill -0 "$godot_pid" 2>/dev/null; then

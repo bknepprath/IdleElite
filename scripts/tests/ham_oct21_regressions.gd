@@ -54,12 +54,14 @@ func run() -> void:
 				game.running_skill_id = skill.id
 				game.running_action_id = action.id
 				game.action_progress = 0.0
+				# A rest scene gives more with every rest in a row, exactly what its card shows.
+				var expected := 1.0 + float(game._scene_runtime().rest_action(skill.id, action).recovery.stamina)
 				runtime._process_action(runtime._action_cycle_seconds(skill.id, action) + 0.01)
-				var expected := 1.0 + float(action.recovery.stamina)
 				check(is_equal_approx(float(game.stamina[skill.id]), expected), "Live recovery with mission=%s: %s" % [mission, action.id])
 				if mission:
 					check(hub.hub_missions.size() == 1 and int(hub.hub_missions[0].remaining) == 1, "Recovery must advance its mission exactly once: " + str(action.id))
 				game.stamina[skill.id] = 1.0
+				expected = 1.0 + float(game._scene_runtime().rest_action(skill.id, action).recovery.stamina)
 				runtime._grant_offline_action_completion(skill.id, action.id, action)
 				check(is_equal_approx(float(game.stamina[skill.id]), expected), "Offline recovery with mission=%s: %s" % [mission, action.id])
 				tested_recovery += 1

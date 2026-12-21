@@ -30,13 +30,15 @@ func _run() -> void:
 	var tested := 0
 	for id: String in game.actions_by_skill:
 		var actions := Achievement.playable_actions_for_medal_buffs(game, id)
+		# Two more banners follow it, but it still pays like a last one.
+		var former_last := int(game.activity_data_catalog.tier_medals.former_last_tier.get(id, 0))
 		for tier in range(1, prices[id].size() + 1):
 			var group := actions.filter(func(a): return Achievement.action_tier(game, a) == tier)
 			var step := int(prices[id][tier - 1])
 			var label := "%s T%d" % [id, tier]
 			check(group.size() >= step and step > 0, label + " must be completable on ordinary activities")
 			if group.size() < step: continue
-			var target := mini(prices[id].size(), tier + 1)
+			var target := tier if tier == former_last else mini(prices[id].size(), tier + 1)
 			var totals := [0, 0, 0]
 			var last_step := 500
 			for level in range(0, game.MASTERY_MAX_LEVEL + 1):
@@ -66,7 +68,11 @@ func _run() -> void:
 					values.mastery = 0.05 + totals[0] / 10000.0
 					if level > 0: mastery += values.mastery
 					check(Achievement.tier_support_bonus(game, id, target, "accuracy") == 0, label + " preserves late accuracy headroom")
-					if id == "fight":
+					if tier == former_last:
+						check(is_equal_approx(Achievement.tier_support_bonus(game, id, tier + 1, "accuracy"), accuracy if level > 0 else 0.0), label + " also supports the banner after it")
+						var timed_event := {"id": "test-event", "kind": "event_activity", "unlock": 95, "sort_unlock": 95}
+						check(is_equal_approx(Achievement.activity_tier_accuracy_bonus(game, id, timed_event), accuracy if level > 0 else 0.0), label + " still supports timed events above both")
+					if id == "fight" and tier == former_last:
 						for arena in ["fight-vampires", "fight-dragons"]:
 							var enemy: Dictionary = game._action_data(id, arena)
 							check(not enemy.is_empty() and is_equal_approx(Achievement.activity_tier_accuracy_bonus(game, id, enemy), accuracy if level > 0 else 0.0), arena + " keeps next-tier benefit")

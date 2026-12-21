@@ -35,7 +35,9 @@ func run() -> void:
 			fixture.mat_rewards=rewards
 			receipts.clear()
 			var awarded: Array=game._action_runtime()._award_action_mat_rewards(fixture,1.0,skill)
-			check(receipts.size()==rewards.size(),"Every ordinary material credit emits one receipt: "+str(action.id))
+			# A living scene can pay a find or a finished goal on top.
+			var expected: int=maxi(rewards.size(),awarded.size()) if action.has("scene") else rewards.size()
+			check(receipts.size()==expected,"Every ordinary material credit emits one receipt: "+str(action.id))
 			for index in receipts.size():
 				check(receipts[index].key==game._action_key(skill,str(action.id)) and receipts[index].amount==awarded[index].amount,"Receipt matches the actual action and credited quantity")
 			receipts.clear()
@@ -66,6 +68,7 @@ func run() -> void:
 	mats.material_defs["audit-ore"]={"name":"Ore","icon":mats.icon_path("sand"),"background":mats.background_path("sand"),"color":Color.WHITE}
 	var future: Dictionary=game._action_data("build","gather-sand").duplicate(true)
 	future.mat_rewards=[{"id":"audit-ore","amount":2}]
+	future.erase("scene")
 	check(game._material_collection_surface().has_item_boxes("build",future),"A new data-defined collectible gets a holder without an activity exception")
 	receipts.clear()
 	game._action_runtime()._award_action_mat_rewards(future,1.0,"build")

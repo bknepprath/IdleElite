@@ -181,6 +181,8 @@ void fragment() {
 			float offset_y = (natural_h - control_size.y) * 0.5;
 			float v = clamp((p.y + offset_y) / max(1.0, natural_h), 0.0, 1.0);
 			vec2 source_uv = vec2(crop_left + UV.x * crop_width, crop_top + v * crop_height);
+			// A negative crop shows more than the picture: it goes on mirrored.
+			source_uv.x = 1.0 - abs(1.0 - abs(source_uv.x));
 			vec4 art_sample = texture(bg_texture, source_uv);
 			color = vec4(art_sample.rgb, 1.0);
 		}

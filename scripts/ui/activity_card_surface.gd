@@ -1,5 +1,6 @@
 extends RefCounted
 
+const RecoveryModules = preload("res://scripts/gameplay/recovery_modules.gd")
 const ActivityCardBorder = preload("res://scripts/ui/activity_card_border.gd")
 const ActivityCardStyles = preload("res://scripts/ui/activity_card_styles.gd")
 const ActivityProgressRail = preload("res://scripts/ui/activity_progress_rail.gd")
@@ -288,12 +289,13 @@ func _refresh_visible_action_cards(delta: float, instant: bool, static_refresh: 
 
 func _action_card_static_refresh_key(skill_id: String, action: Dictionary, unlocked: bool, ceremony_active: bool) -> String:
 	if host._convergence_runtime()._is_convergence_action(action): return ""
-	return "%s|%s|%s|%s|%s" % [
+	return "%s|%s|%s|%s|%s|%s" % [
 		host._action_runtime()._action_stat_value_cache_key("static", skill_id, action),
 		unlocked,
 		ceremony_active,
 		hash(action.get("xp_rewards", {})),
-		ThemeStyles.skill_theme_color(skill_id, host.COLOR_BLUE).to_html(true)
+		ThemeStyles.skill_theme_color(skill_id, host.COLOR_BLUE).to_html(true),
+		host._scene_runtime().growth(skill_id, str(action.get("id", "")))
 	]
 
 
@@ -336,6 +338,8 @@ func _action_shows_stamina_stat(skill_id: String, action: Dictionary) -> bool:
 
 func _action_stamina_stat_text(skill_id: String, action: Dictionary) -> String:
 	if not _action_shows_stamina_stat(skill_id, action): return ""
+	if action.has("scene") and RecoveryModules.has_recovery(action):
+		return "+%s" % GameFormatting.info_chip_number(float(host._scene_runtime().rest_action(skill_id, action).recovery.stamina))
 	var stamina_value: float = host._action_runtime()._effective_stamina(skill_id, action)
 	if stamina_value < -0.0001:
 		return "+%s" % GameFormatting.info_chip_number(absf(stamina_value))

@@ -31,7 +31,7 @@ https://idle-elite.web.app/privacy.html
 **Promotional Text** (170, can be changed any time without review)
 
 ```text
-Five skills, nine arenas and 190 small jobs. Pick one, put your phone away and come back stronger.
+Five skills, nine arenas and over 220 small jobs. Pick one, put your phone away and come back stronger.
 ```
 
 **Description** (4000)
@@ -43,8 +43,11 @@ Idle Elite is a handmade idle RPG about training every useful job in town. Fight
 
 Each skill has its own level, XP, stamina and list of activities. When one skill runs low, jump to another. Your training keeps going while the game is closed.
 
-FIVE SKILLS, 190 ACTIVITIES
+FIVE SKILLS, OVER 220 ACTIVITIES
 Fighting, Thieving, Building, Woodcutting and Fishing, from push-ups to dragons.
+
+LITTLE WORLDS
+Crack safes, escape a corn maze, run a thieves' hideout, fill an aquarium, steal the moon and climb stairs that never end. Every place has its own goal and upgrades.
 
 NINE ARENAS
 Fight chickens, goblins, werewolves, giants and dragons in waves. Win hats, capes, boots and companions, then hunt for their Shiny versions.
@@ -53,7 +56,7 @@ HEISTS
 Steal four trophies. Get caught and you sit in jail for a while.
 
 GROVES, ORCHARDS AND WORKSHOPS
-Grow six groves, pick berries, keep a firepit burning and turn sand into glass, lenses and lanterns.
+Grow six groves, pick berries, keep a firepit burning and turn sand into glass, bottles and lenses.
 
 MEDALS EVERYWHERE
 Almost every activity has its own mastery medal, with 20 ranks to climb.

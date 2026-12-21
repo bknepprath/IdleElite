@@ -1,4 +1,6 @@
 v0.8.1
+added 32 activities, including five high level ones in every skill
+added living scenes with upgrades and goals to 47 activities
 added combat equipment
 added the Waterwheel
 redesigned berry harvesting

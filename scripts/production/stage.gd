@@ -25,6 +25,9 @@ var compact_inventory_icon: TextureRect
 static func attach(owner, record: Dictionary, body: Dictionary, converter_script: Script) -> void:
 	var presentation: Dictionary = record.action.get("presentation", {})
 	if presentation.is_empty() or is_instance_valid(record.get("blue_guy_chicken_stage")): return
+	if str(presentation.get("stage","")) == "scene":
+		preload("res://scripts/scenes/scene_stage.gd").attach(owner, record, body)
+		return
 	if str(presentation.get("stage","")) == "street":
 		preload("res://scripts/thieving/street_stage.gd").attach(owner, record, body)
 		return

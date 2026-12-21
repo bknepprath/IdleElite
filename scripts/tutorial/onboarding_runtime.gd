@@ -275,6 +275,9 @@ func _record_activity_completion_for_tips(skill_id: String = "", action_id: Stri
 
 
 func _ensure_silver_opportunity_tip_anchor() -> void:
+	# A living scene brings its own taps. The tip needs a card with a boost zone,
+	# also when an older version had already picked one that is a scene by now.
+	if host._scene_runtime().scenes.has(silver_opportunity_tip_action_key): silver_opportunity_tip_action_key = ""
 	if silver_opportunity_tip_seen or not silver_opportunity_tip_action_key.is_empty(): return
 	for raw_skill_def in host.skill_defs:
 		var skill_id := str((raw_skill_def as Dictionary).get("id", ""))
@@ -282,7 +285,7 @@ func _ensure_silver_opportunity_tip_anchor() -> void:
 		for raw_action in host.actions_by_skill.get(skill_id, []):
 			var action := raw_action as Dictionary
 			var action_id := str(action.get("id", ""))
-			if action_id.is_empty(): continue
+			if action_id.is_empty() or action.has("scene"): continue
 			if MasteryState.level(host.mastery, host._action_key(skill_id, action_id)) >= ActionRuntime.ACTION_OPPORTUNITY_MIN_MEDAL_LEVEL:
 				silver_opportunity_tip_action_key = host._action_key(skill_id, action_id)
 				return
@@ -290,7 +293,7 @@ func _ensure_silver_opportunity_tip_anchor() -> void:
 
 func _register_silver_opportunity_tip_anchor(skill_id: String, action_id: String, old_level: int, new_level: int) -> void:
 	if silver_opportunity_tip_seen or not silver_opportunity_tip_action_key.is_empty(): return
-	if host._fishing_rework_active_for_skill(skill_id): return
+	if host._fishing_rework_active_for_skill(skill_id) or host._scene_runtime().applies(skill_id, action_id): return
 	if old_level >= ActionRuntime.ACTION_OPPORTUNITY_MIN_MEDAL_LEVEL or new_level < ActionRuntime.ACTION_OPPORTUNITY_MIN_MEDAL_LEVEL:
 		return
 	silver_opportunity_tip_action_key = host._action_key(skill_id, action_id)

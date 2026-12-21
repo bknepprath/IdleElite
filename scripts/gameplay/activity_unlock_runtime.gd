@@ -504,7 +504,9 @@ func _visible_actions_for_skill(skill_id: String) -> Array:
 			visible_actions.append(action)
 			continue
 		if not _is_action_unlocked(skill_id, action_data):
-			if mono_lock_blocker_seen: continue
+			# Fishing areas show their own locks, some only once a tool is there.
+			# One that waits in an area must not hide a card whose level is reached.
+			if mono_lock_blocker_seen and not (skill_id == "fishing" and _can_unlock_action(skill_id, action_data)): continue
 			if not _has_cross_skill_lock(skill_id, action_data):
 				mono_lock_blocker_seen = true
 		visible_actions.append(action)
@@ -700,14 +702,22 @@ func _can_unlock_action(skill_id: String, action: Dictionary) -> bool:
 func unlock_street_for_existing_players() -> void:
 	# Do not insert a new blue lock behind someone who already reached Tier 2
 	# on a version without Street. New profiles still claim the normal lock.
-	var id: String = host.thieving_state.street.ACTION
-	var street: Dictionary = host._action_data("thieving", id)
-	if street.is_empty() or not _can_unlock_action("thieving", street): return
-	if _manual_activity_unlock_flag_is_trusted("thieving", id): return
-	for action: Dictionary in host.actions_by_skill.get("thieving", []):
-		if int(action.get("unlock", 0)) <= int(street.unlock): continue
-		if _manual_activity_unlock_flag_is_trusted("thieving", str(action.id)) and _is_action_unlocked("thieving", action):
-			_mark_action_manually_unlocked("thieving", id)
+	_unlock_behind_player("thieving", host._action_data("thieving", host.thieving_state.street.ACTION))
+func unlock_scenes_for_existing_players() -> void:
+	# The living scenes and the plain cards that arrived together with the
+	# "scenes" save entry. Scenes that replaced an older card kept its id and
+	# with it its unlock.
+	var plain := ["headbutt-a-grumpy-ram", "out-stare-the-ancient-tortoise", "beat-your-own-shadow", "net-a-falling-star"]
+	for skill_id: String in host.actions_by_skill:
+		for action: Dictionary in host.actions_by_skill[skill_id]:
+			if action.has("scene") or action.id in plain: _unlock_behind_player(skill_id, action)
+func _unlock_behind_player(skill_id: String, added: Dictionary) -> void:
+	if added.is_empty() or not _can_unlock_action(skill_id, added): return
+	if _manual_activity_unlock_flag_is_trusted(skill_id, str(added.id)): return
+	for action: Dictionary in host.actions_by_skill.get(skill_id, []):
+		if int(action.get("unlock", 0)) <= int(added.unlock): continue
+		if _manual_activity_unlock_flag_is_trusted(skill_id, str(action.id)) and _is_action_unlocked(skill_id, action):
+			_mark_action_manually_unlocked(skill_id, str(added.id))
 			return
 
 

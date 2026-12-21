@@ -5,6 +5,10 @@ static func contract(action: Dictionary) -> Dictionary:
 static func has_recovery(action: Dictionary) -> bool:
 	return not contract(action).is_empty()
 
+# Rest activities with a living scene use the regular card shape.
+static func uses_rest_card(action: Dictionary) -> bool:
+	return has_recovery(action) and not action.has("scene")
+
 static func target_skill_id(owner_skill_id: String, action: Dictionary, skill_defs: Array, stamina: Dictionary, stamina_value: Callable, max_stamina: Callable) -> String:
 	var recovery := contract(action)
 	var target := str(recovery.get("target", "self")).strip_edges()

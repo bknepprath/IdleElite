@@ -11,10 +11,12 @@ var price_icon: TextureRect
 var normal_style: StyleBoxFlat
 var held := false
 var face_color := Color.WHITE
+# Long names get the first line for themselves, the value moves next to the price.
+var value_below := false
 
-func setup(stage,title: String,callback: Callable) -> void:
+func setup(stage,title: String,callback: Callable,color := Color.TRANSPARENT) -> void:
 	host=stage.host
-	face_color=preload("res://scripts/ui/theme_styles.gd").skill_theme_color("woodcutting",host.COLOR_BLUE)
+	face_color=color if color.a>0.0 else preload("res://scripts/ui/theme_styles.gd").skill_theme_color("woodcutting",host.COLOR_BLUE)
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	base=Panel.new()
 	base.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -84,13 +86,16 @@ func layout_controls() -> void:
 	if font==null: return
 	var title_width:=font.get_string_size(title_label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,48).x+4
 	var value_width:=font.get_string_size(value_label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,48).x+4
-	var first_left: float=(size.x-title_width-value_width-12)*.5
+	var first_left: float=(size.x-title_width-(0.0 if value_below else value_width+12))*.5
 	title_label.position=Vector2(first_left,4)
 	title_label.size=Vector2(title_width,58)
 	value_label.position=Vector2(first_left+title_width+12,4)
 	value_label.size=Vector2(value_width,58)
 	var price_width:=font.get_string_size(price_label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,48).x+4
 	var second_left: float=(size.x-price_width-(66 if price_icon.visible else 0))*.5
+	if value_below:
+		second_left+=(value_width+18)*.5
+		value_label.position=Vector2(second_left-value_width-18,63)
 	price_icon.position=Vector2(second_left,67)
 	price_icon.size=Vector2(54,54)
 	price_label.position=Vector2(second_left+(66 if price_icon.visible else 0),63)

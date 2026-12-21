@@ -53,8 +53,7 @@ func _run() -> void:
 	# The picker covers its anchor and stays open while comparing tools.
 	await click(Vector2(1040, 420), true)
 	check(not fishing.fishing_tool_wallet_open, "Native area tool touch must close the wallet exactly once")
-	await game._skill_detail_surface()._restore_detail_actions_scroll(400)
-	await settle(0.6)
+	await show_area("dock-edge")
 	var locked: Dictionary = fishing._fishing_method_card_for_action("fishing", "dock-edge")
 	check(not locked.is_empty(), "Locked Pier method must be mounted")
 	if not locked.is_empty():
@@ -132,11 +131,12 @@ func _run() -> void:
 	await settle(0.5)
 	quit(0 if failures.is_empty() else 1)
 
-func reveal_area_tool(action_id: String) -> Control:
-	var fishing = game._fishing_ui_surface()
-	var definition: Dictionary = fishing.render_area_module_for_action("fishing", action_id)
-	var key: String = game.fishing_runtime.area_module_key("fishing", definition)
-	await game._skill_detail_surface()._scroll_to_activity_card(key, false, true)
+func show_area(action_id: String) -> void:
+	var definition: Dictionary = game._fishing_ui_surface().render_area_module_for_action("fishing", action_id)
+	await game._skill_detail_surface()._scroll_to_activity_card(game.fishing_runtime.area_module_key("fishing", definition), false, true)
 	await settle(0.8)
-	var card: Dictionary = fishing._fishing_method_card_for_action("fishing", action_id)
+
+func reveal_area_tool(action_id: String) -> Control:
+	await show_area(action_id)
+	var card: Dictionary = game._fishing_ui_surface()._fishing_method_card_for_action("fishing", action_id)
 	return card.tool_selector as Control

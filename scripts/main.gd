@@ -18,6 +18,12 @@ func _slingshot_range_runtime():
 	if slingshot_range_runtime == null: slingshot_range_runtime = preload("res://scripts/gameplay/slingshot_range_runtime.gd").new(self)
 	return slingshot_range_runtime
 
+var scene_runtime
+
+func _scene_runtime():
+	if scene_runtime == null: scene_runtime = preload("res://scripts/scenes/scene_runtime.gd").new(self)
+	return scene_runtime
+
 var production_runtime
 
 func _production_runtime():

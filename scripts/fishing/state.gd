@@ -1048,6 +1048,7 @@ func complete_action_attempt(host, action: Dictionary, active_key: String, bonus
 		if food_value > 0.0:
 			award_fish_currency(host, food_value)
 			host._production_runtime().fishing_success(action_id)
+		if action.has("scene"): host._scene_runtime().complete(skill_id, action, true, true)
 		var earned_mastery_reward = net_mastery_reward(host, skill_id, action_id, haul_count > 0) if netting else mastery_reward(host, skill_id, action_id)
 		if earned_mastery_reward > 0.0:
 			MasteryState.add_host_xp(host, skill_id, mastery_action_id, earned_mastery_reward)
@@ -1107,6 +1108,7 @@ func complete_action_attempt(host, action: Dictionary, active_key: String, bonus
 	else:
 		if tool_applies:
 			mark_missed(equipped_tool_id)
+		if action.has("scene"): host._scene_runtime().complete(skill_id, action, false, true)
 		if not batching and not rodding:
 			host._fishing_ui_surface()._play_fishing_attempt_reveal(skill_id, action_id, false)
 		host._action_runtime().reset_activity_completion_streak()
@@ -1458,7 +1460,8 @@ static func tool_food_value_for_catches(tool_id: String, action_id: String, catc
 func flat_xp_reward(host, action: Dictionary, skill_id: String, tool_id := "") -> int:
 	var active_tool_id := equipped_tool_id if tool_id.is_empty() else tool_id
 	if action_should_render_standalone(host, skill_id, action):
-		return host._action_runtime()._effective_xp(action, skill_id, false)
+		# No tool changes these, but a living scene grows.
+		return maxi(1, roundi(host._action_runtime()._effective_xp(action, skill_id, false) * host._scene_runtime().xp_multiplier(skill_id, action)))
 	if tool_catches_nothing_for_action(active_tool_id, str(action.get("id", ""))): return 0
 	if active_tool_id == "net":
 		return net_xp_reward(host, action)

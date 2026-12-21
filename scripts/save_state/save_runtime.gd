@@ -921,6 +921,7 @@ func _init_state(reset_online_state := true) -> void:
 	host._rockslide_runtime().reset()
 	host._grove_runtime().reset()
 	host._slingshot_range_runtime().reset()
+	host._scene_runtime().reset()
 	host.canceled_action_progress_by_key.clear()
 	host._action_runtime().auto_eat_fish_after_spend_due_msec_by_skill.clear()
 	host.material_runtime.legacy_softwood_amount = 0
@@ -1713,6 +1714,7 @@ func _save_payload(now: int) -> Dictionary:
 		"rockslide": host._rockslide_runtime().for_save(),
 		"groves": host._grove_runtime().for_save(),
 		"slingshot_range": host._slingshot_range_runtime().for_save(),
+		"scenes": host._scene_runtime().for_save(),
 		"blue_guy_health": host._fighting_runtime().blue_guy_health_value(),
 		"blue_guy_health_bank": host._fighting_runtime().blue_guy_health_bank_for_save(),
 		"mats": host.material_runtime.save_wallet(),
@@ -1939,6 +1941,7 @@ func _set_offline_result_text(offline_seconds: float, active_result: Dictionary)
 	var xp_total := int(active_result.get("xp", 0))
 	var streets := int(active_result.get("streets", 0))
 	if streets > 0: parts.append("%s %s stolen" % [GameFormatting.grouped_digits(streets), "street" if streets == 1 else "streets"])
+	if not str(active_result.get("scene", "")).is_empty(): parts.append(str(active_result.scene))
 	if xp_total > 0:
 		parts.append("+%s XP" % xp_total)
 	var mastery_total := float(active_result.get("mastery", 0.0))
@@ -3053,6 +3056,7 @@ func _load_game_core(data: Dictionary) -> void:
 	host._rockslide_runtime().restore(data.get("rockslide", {}))
 	host._grove_runtime().restore(data.get("groves", {}))
 	host._slingshot_range_runtime().restore(data.get("slingshot_range", {}))
+	host._scene_runtime().restore(data.get("scenes", {}))
 	host._fighting_runtime().restore_completed_bosses_from_save(data.get("completed_bosses", {}))
 	host._fighting_runtime().gear.restore(data.get("arena_gear", {}))
 	host._project_runtime().restore(data)
@@ -3061,8 +3065,10 @@ func _load_game_core(data: Dictionary) -> void:
 	_restore_thieving_trophies_from_save(data)
 	if not has_manual_activity_unlocks:
 		host._activity_unlock_runtime().sync_legacy_manual_activity_unlocks_from_levels()
-	elif not data.has("thieving_street"):
-		host._activity_unlock_runtime().unlock_street_for_existing_players()
+	else:
+		# A module this save has never heard of must not become a lock behind its player.
+		if not data.has("thieving_street"): host._activity_unlock_runtime().unlock_street_for_existing_players()
+		if not data.has("scenes"): host._activity_unlock_runtime().unlock_scenes_for_existing_players()
 	host._temporary_event_runtime()._restore_temporary_events_from_save(data.get("temporary_events", {}))
 	var restored_running_action = host._action_data(host.running_skill_id, host.running_action_id)
 	if restored_running_action.is_empty() and host.running_skill_id == "build" and host.running_action_id == host.christmas.ACTION_ID:

@@ -180,6 +180,7 @@ static func payload_regresses_game_progress(existing_payload: Dictionary, next_p
 			for key in ["power","speed","volley"]:
 				if int(new_levels.get(key,0) if new_levels is Dictionary else 0)<int(old_levels.get(key,0)): return true
 	if preload("res://scripts/gameplay/arena_gear.gd").regresses(existing_payload.get("arena_gear", {}), next_payload.get("arena_gear", {})): return true
+	if preload("res://scripts/scenes/scene_runtime.gd").regresses(existing_payload.get("scenes", {}), next_payload.get("scenes", {})): return true
 	if preload("res://scripts/thieving/street.gd").regresses(existing_payload.get("thieving_street", {}), next_payload.get("thieving_street", {})): return true
 	var prior_production: Dictionary = existing_payload.get("production", {}) if existing_payload.get("production", {}) is Dictionary else {}
 	var next_production: Dictionary = next_payload.get("production", {}) if next_payload.get("production", {}) is Dictionary else {}

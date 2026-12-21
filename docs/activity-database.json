@@ -329,12 +329,13 @@
     },
     "tier_medals": {
       "medals_per_rank": {
-        "fight": [8, 5, 2, 3, 2, 3, 2, 6],
-        "thieving": [8, 5, 3, 4, 3, 3, 2, 7],
-        "build": [8, 4, 5, 3, 2, 3, 2, 7],
-        "woodcutting": [6, 3, 4, 3, 2, 4, 3, 7],
+        "fight": [8, 5, 2, 3, 2, 3, 2, 6, 2, 3],
+        "thieving": [8, 5, 3, 4, 3, 3, 2, 7, 3, 2],
+        "build": [8, 4, 5, 3, 2, 3, 2, 7, 3, 2],
+        "woodcutting": [6, 3, 4, 3, 2, 4, 3, 7, 3, 2],
         "fishing": [4, 3, 4, 2, 3, 4, 2, 2, 4, 1]
       },
+      "former_last_tier": { "fight": 8, "thieving": 8, "build": 8, "woodcutting": 8 },
       "mastery_per_rank_above_gold": 0.01,
       "post_gold_basis_points": [350, 250, 175, 100, 60, 32, 15, 12, 10, 8, 7, 6, 5, 4, 3, 2, 1]
     },
@@ -1110,7 +1111,43 @@
               0.48
             ]
           },
-          "background": "assets/content/fight/backgrounds/01-early.png"
+          "background": "assets/content/scenes/backdrops/barn.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "bag",
+            "mode": "round",
+            "steps": 6,
+            "growth": 1,
+            "steps_cap": 12,
+            "bonus_xp": 2.5,
+            "round_xp": 0.01,
+            "tap": { "from": 0.56, "to": 0.76, "bonus": 1.0 },
+            "payout": { "berries": 3, "scrapwood": 3 },
+            "upgrades": [
+              {
+                "id": "wraps",
+                "name": "Hand wraps",
+                "effect": "step",
+                "amount": 0.25,
+                "costs": [["scrapwood", 12], ["berries", 14], ["softwood", 22]]
+              },
+              {
+                "id": "peephole",
+                "name": "Peephole",
+                "effect": "xp",
+                "amount": 0.2,
+                "costs": [["softwood", 12], ["sand", 12]]
+              },
+              {
+                "id": "bigsack",
+                "name": "Big sacks",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["berries", 16], ["softwood", 16], ["scrapwood", 40]]
+              }
+            ],
+            "tally": ["sack emptied", "sacks emptied"]
+          }
         },
         {
           "id": "fight-chickens",
@@ -1232,7 +1269,17 @@
               0.43
             ]
           },
-          "background": "assets/content/fight/backgrounds/01-early.png"
+          "background": "assets/content/fight/backgrounds/01-early.png",
+          "presentation": { "stage": "scene", "height": 560 },
+          "scene": {
+            "kind": "rest",
+            "mode": "rest",
+            "upgrades": [
+              { "id": "bucket", "name": "Water bucket", "effect": "comfort", "amount": 0.15, "costs": [["scrapwood", 8]] },
+              { "id": "towels", "name": "Towels", "effect": "comfort", "amount": 0.15, "costs": [["softwood", 10]] },
+              { "id": "bell", "name": "Ring bell", "effect": "comfort", "amount": 0.15, "costs": [["softwood", 18]] }
+            ]
+          }
         },
         {
           "id": "face-the-rooster",
@@ -1533,9 +1580,19 @@
               0.57
             ]
           },
-          "background": "assets/content/fight/backgrounds/01-early.png",
+          "background": "assets/content/fight/backgrounds/03-mid.png",
           "wisdom_reward": 1,
-          "wisdom_skill": "fight"
+          "wisdom_skill": "fight",
+          "presentation": { "stage": "scene", "height": 560 },
+          "scene": {
+            "kind": "rest",
+            "mode": "rest",
+            "upgrades": [
+              { "id": "towels", "name": "Towels", "effect": "comfort", "amount": 0.15, "costs": [["softwood", 24]] },
+              { "id": "bucket", "name": "Water bucket", "effect": "comfort", "amount": 0.15, "costs": [["glass", 3]] },
+              { "id": "fan", "name": "Fan", "effect": "comfort", "amount": 0.15, "costs": [["honey", 3]] }
+            ]
+          }
         },
         {
           "id": "conquer-windmill-fear",
@@ -1810,7 +1867,17 @@
               0.52
             ]
           },
-          "background": "assets/content/fight/backgrounds/01-early.png"
+          "background": "assets/content/fight/backgrounds/02-rising.png",
+          "presentation": { "stage": "scene", "height": 560 },
+          "scene": {
+            "kind": "rest",
+            "mode": "rest",
+            "upgrades": [
+              { "id": "dumbbell", "name": "Dumbbell", "effect": "comfort", "amount": 0.15, "costs": [["hardwood", 16]] },
+              { "id": "trophy", "name": "Trophy", "effect": "comfort", "amount": 0.15, "costs": [["glass", 8]] },
+              { "id": "fan", "name": "Fan", "effect": "comfort", "amount": 0.15, "costs": [["wooden-parts", 4]] }
+            ]
+          }
         },
         {
           "id": "survive-the-hayloft-ambush",
@@ -1882,7 +1949,43 @@
               0.54
             ]
           },
-          "background": "assets/content/fight/backgrounds/03-mid.png"
+          "background": "assets/content/scenes/backdrops/cornfield.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "maze",
+            "mode": "round",
+            "steps": 8,
+            "growth": 1,
+            "steps_cap": 16,
+            "bonus_xp": 2.6,
+            "round_xp": 0.01,
+            "tap": { "from": 0.36, "to": 0.54, "bonus": 1.0 },
+            "payout": { "hardwood": 4, "honey": 3 },
+            "upgrades": [
+              {
+                "id": "map",
+                "name": "Old map",
+                "effect": "step",
+                "amount": 0.15,
+                "costs": [["hardwood", 22], ["glass", 12], ["bottled-honey", 3]]
+              },
+              {
+                "id": "boots",
+                "name": "Boots",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["hardwood", 18], ["wooden-parts", 5], ["glass", 13], ["bottled-honey", 3]]
+              },
+              {
+                "id": "popcorn",
+                "name": "Popcorn",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["wooden-parts", 5], ["hardwood", 32], ["lens", 1]]
+              }
+            ],
+            "tally": ["maze escaped", "mazes escaped"]
+          }
         },
         {
           "id": "unstuck-root-cellar-door",
@@ -2068,7 +2171,17 @@
               0.57
             ]
           },
-          "background": "assets/content/fight/backgrounds/01-early.png"
+          "background": "assets/content/fight/backgrounds/03-mid.png",
+          "presentation": { "stage": "scene", "height": 560 },
+          "scene": {
+            "kind": "rest",
+            "mode": "rest",
+            "upgrades": [
+              { "id": "radio", "name": "Radio", "effect": "comfort", "amount": 0.15, "costs": [["wooden-parts", 7]] },
+              { "id": "shield", "name": "Lucky shield", "effect": "comfort", "amount": 0.15, "costs": [["hardwood", 40]] },
+              { "id": "trophy", "name": "Trophy", "effect": "comfort", "amount": 0.15, "costs": [["bottled-honey", 3]] }
+            ]
+          }
         },
         {
           "id": "flow-like-water",
@@ -2249,7 +2362,44 @@
               0.49
             ]
           },
-          "background": "assets/content/fight/backgrounds/05-finale.png"
+          "background": "assets/content/scenes/backdrops/pumpkinhill.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "wave",
+            "mode": "wave",
+            "steps": 6,
+            "growth": 0.5,
+            "steps_cap": 9,
+            "guard": 3,
+            "bonus_xp": 3.0,
+            "round_xp": 0.01,
+            "tap": { "from": 0.72, "to": 0.86, "bonus": 1.0 },
+            "payout": { "ironwood": 3, "berries": 12 },
+            "upgrades": [
+              {
+                "id": "fists",
+                "name": "Pie fists",
+                "effect": "step",
+                "amount": 0.15,
+                "costs": [["ironwood", 14], ["hardwood", 52], ["bottled-honey", 5]]
+              },
+              {
+                "id": "fence",
+                "name": "Fence",
+                "effect": "guard",
+                "amount": 1,
+                "costs": [["hardwood", 44], ["ironwood", 26]]
+              },
+              {
+                "id": "pie",
+                "name": "Pie recipe",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["bottled-honey", 3], ["lens", 3], ["ironwood", 30]]
+              }
+            ],
+            "tally": ["wave held", "waves held"]
+          }
         },
         {
           "id": "fight-giants",
@@ -2336,7 +2486,17 @@
               0.53
             ]
           },
-          "background": "assets/content/fight/backgrounds/01-early.png"
+          "background": "assets/content/fight/backgrounds/05-finale.png",
+          "presentation": { "stage": "scene", "height": 560 },
+          "scene": {
+            "kind": "rest",
+            "mode": "rest",
+            "upgrades": [
+              { "id": "bell", "name": "Ring bell", "effect": "comfort", "amount": 0.15, "costs": [["ironwood", 14]] },
+              { "id": "radio", "name": "Radio", "effect": "comfort", "amount": 0.15, "costs": [["lens", 2]] },
+              { "id": "umbrella", "name": "Parasol", "effect": "comfort", "amount": 0.15, "costs": [["bottled-honey", 5]] }
+            ]
+          }
         },
         {
           "id": "storm-the-forbidden-tool-shed",
@@ -2411,7 +2571,7 @@
               0.6
             ]
           },
-          "background": "assets/content/fight/backgrounds/05-finale.png",
+          "background": "assets/content/scenes/backdrops/dusk.png",
           "unlock_project": {
             "schema_version": 2,
             "id": "fight-face-the-entire-farm-at-once",
@@ -2438,6 +2598,42 @@
               }
             ],
             "material": "platinum"
+          },
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "lineup",
+            "mode": "round",
+            "steps": 9,
+            "growth": 1,
+            "steps_cap": 18,
+            "bonus_xp": 3.2,
+            "round_xp": 0.01,
+            "tap": { "from": 0.5, "to": 0.68, "bonus": 1.0 },
+            "payout": { "ironwood": 4, "hardwood": 5, "honey": 4 },
+            "upgrades": [
+              {
+                "id": "combo",
+                "name": "Combo",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["ironwood", 18], ["hardwood", 62], ["bottled-honey", 6]]
+              },
+              {
+                "id": "fame",
+                "name": "Fame",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["lens", 2], ["ironwood", 26], ["hardwood", 74], ["lens", 4]]
+              },
+              {
+                "id": "spoils",
+                "name": "Spoils",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 54], ["ironwood", 32], ["bottled-honey", 7]]
+              }
+            ],
+            "tally": ["round won", "rounds won"]
           }
         },
         {
@@ -2895,6 +3091,204 @@
             "landing_pause_seconds": 0.7,
             "pixels_per_meter": 6
           }
+        },
+        {
+          "id": "barn-dojo",
+          "tier": 10,
+          "name": "Barn Dojo",
+          "unlock": 21,
+          "sort_unlock": 21,
+          "stamina": 3,
+          "seconds": 4.4,
+          "xp": 36,
+          "success": 82,
+          "rewards": { "xp": 36 },
+          "costs": { "stamina": 3 },
+          "production_tier_perks_exempt": true,
+          "mastery_enabled": false,
+          "art": "assets/content/fight/actions/barn-dojo.png",
+          "background": "assets/content/scenes/backdrops/dojo.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "stock",
+            "mode": "stock",
+            "slots": 3,
+            "fill": 270,
+            "tend": 14,
+            "bonus_xp": 2.0,
+            "round_xp": 0.01,
+            "payout": { "berries": 5, "softwood": 3 },
+            "upgrades": [
+              {
+                "id": "dummies",
+                "name": "Dummies",
+                "effect": "slots",
+                "amount": 1,
+                "costs": [["softwood", 28], ["honey", 6], ["wooden-parts", 4]]
+              },
+              {
+                "id": "gong",
+                "name": "Gong",
+                "effect": "fill",
+                "amount": 0.25,
+                "costs": [["glass", 5], ["softwood", 26], ["honey", 7], ["wooden-parts", 5]]
+              },
+              {
+                "id": "fees",
+                "name": "Lunch fees",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["berries", 34], ["softwood", 38], ["glass", 8]]
+              }
+            ],
+            "tally": ["belt earned", "belts earned"]
+          }
+        },
+        {
+          "id": "headbutt-a-grumpy-ram",
+          "tier": 27,
+          "name": "Headbutt A Grumpy Ram",
+          "unlock": 82,
+          "sort_unlock": 82,
+          "stamina": 12,
+          "seconds": 9.6,
+          "xp": 300,
+          "success": 44,
+          "rewards": { "xp": 300 },
+          "costs": { "stamina": 12 },
+          "art": "assets/content/fight/actions/headbutt-a-grumpy-ram.png",
+          "background": "assets/content/fight/backgrounds/05-finale.png"
+        },
+        {
+          "id": "climb-the-endless-stairs",
+          "tier": 28,
+          "name": "Climb The Endless Stairs",
+          "unlock": 85,
+          "sort_unlock": 85,
+          "stamina": 12,
+          "seconds": 9.9,
+          "xp": 310,
+          "success": 43,
+          "rewards": { "xp": 310 },
+          "costs": { "stamina": 12 },
+          "art": "assets/content/fight/actions/climb-the-endless-stairs.png",
+          "background": "assets/content/fight/backgrounds/05-finale.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "climb",
+            "mode": "climb",
+            "mark": 10,
+            "mark_xp": 0.005,
+            "mark_xp_cap": 0.5,
+            "slip": 0.5,
+            "bonus_xp": 3.0,
+            "payout": { "ironwood": 5, "honey": 6 },
+            "upgrades": [
+              {
+                "id": "shoes",
+                "name": "Good shoes",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["ironwood", 26], ["lens", 4], ["ironwood", 58], ["bottled-honey", 12]]
+              },
+              {
+                "id": "rail",
+                "name": "Hand rail",
+                "effect": "grip",
+                "amount": 0.25,
+                "costs": [["hardwood", 80], ["bottled-honey", 6], ["ironwood", 50]]
+              },
+              {
+                "id": "snacks",
+                "name": "Snack stop",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 70], ["ironwood", 44], ["lens", 6]]
+              }
+            ],
+            "tally": ["landing reached", "landings reached"]
+          }
+        },
+        {
+          "id": "out-stare-the-ancient-tortoise",
+          "tier": 29,
+          "name": "Outstare The Ancient Tortoise",
+          "unlock": 91,
+          "sort_unlock": 91,
+          "stamina": 13,
+          "seconds": 10.3,
+          "xp": 352,
+          "success": 42,
+          "rewards": { "xp": 352 },
+          "costs": { "stamina": 13 },
+          "art": "assets/content/fight/actions/out-stare-the-ancient-tortoise.png",
+          "background": "assets/content/fight/backgrounds/05-finale.png"
+        },
+        {
+          "id": "beat-your-own-shadow",
+          "tier": 30,
+          "name": "Beat Your Own Shadow",
+          "unlock": 94,
+          "sort_unlock": 94,
+          "stamina": 14,
+          "seconds": 10.7,
+          "xp": 380,
+          "success": 41,
+          "rewards": { "xp": 380 },
+          "costs": { "stamina": 14 },
+          "art": "assets/content/fight/actions/beat-your-own-shadow.png",
+          "background": "assets/content/fight/backgrounds/05-finale.png"
+        },
+        {
+          "id": "punch-the-level-cap",
+          "tier": 31,
+          "name": "Punch The Level Cap",
+          "unlock": 99,
+          "sort_unlock": 99,
+          "stamina": 15,
+          "seconds": 11.4,
+          "xp": 460,
+          "success": 40,
+          "rewards": { "xp": 460 },
+          "costs": { "stamina": 15 },
+          "art": "assets/content/fight/actions/punch-the-level-cap.png",
+          "background": "assets/content/scenes/backdrops/arena.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "cap",
+            "mode": "round",
+            "steps": 8,
+            "growth": 1,
+            "steps_cap": 16,
+            "bonus_xp": 6.0,
+            "round_xp": 0.01,
+            "tap": { "from": 0.66, "to": 0.8, "bonus": 1.0 },
+            "payout": { "ironwood": 9, "lens": 2, "bottled-honey": 2 },
+            "upgrades": [
+              {
+                "id": "knuckles",
+                "name": "Knuckles",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["ironwood", 42], ["lens", 8], ["bottled-honey", 14]]
+              },
+              {
+                "id": "mantra",
+                "name": "Mantra",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["hardwood", 95], ["ironwood", 52], ["lens", 7], ["bottled-honey", 15]]
+              },
+              {
+                "id": "dustpan",
+                "name": "Dustpan",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 112], ["ironwood", 80], ["lens", 11]]
+              }
+            ],
+            "tally": ["cap broken", "caps broken"]
+          }
         }
       ]
     },
@@ -2987,7 +3381,51 @@
               0.515
             ]
           },
-          "background": "assets/content/thieving/backgrounds/01-early.png"
+          "background": "assets/content/scenes/backdrops/living-room.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "search",
+            "mode": "search",
+            "spots": 6,
+            "bonus_xp": 2.0,
+            "round_xp": 0.01,
+            "payout": { "softwood": 1 },
+            "finds": [
+              { "name": "Lint", "weight": 26, "art": "f-lint" },
+              { "name": "Button", "weight": 18, "art": "f-button", "payout": {"scrapwood": 1} },
+              { "name": "Coin", "weight": 22, "art": "f-coin", "payout": {"scrapwood": 2} },
+              { "name": "Lost sock", "weight": 12, "art": "f-sock", "payout": {"scrapwood": 1} },
+              { "name": "Remote", "weight": 8, "art": "f-remote", "payout": {"scrapwood": 3} },
+              { "name": "Popcorn", "weight": 7, "art": "f-popcorn", "payout": {"berries": 2} },
+              { "name": "Spare key", "weight": 4, "art": "f-key", "payout": {"softwood": 2}, "rare": true },
+              { "name": "Wedding ring", "weight": 2, "art": "f-ring", "payout": {"sand": 5}, "rare": true },
+              { "name": "Tiny couch", "weight": 1, "art": "f-tinycouch", "payout": {"softwood": 8}, "rare": true }
+            ],
+            "upgrades": [
+              {
+                "id": "gloves",
+                "name": "Gloves",
+                "effect": "xp",
+                "amount": 0.25,
+                "costs": [["scrapwood", 12], ["softwood", 20]]
+              },
+              {
+                "id": "flashlight",
+                "name": "Flashlight",
+                "effect": "luck",
+                "amount": 0.5,
+                "costs": [["scrapwood", 14], ["softwood", 12], ["sand", 10]]
+              },
+              {
+                "id": "pockets",
+                "name": "Pockets",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["scrapwood", 20], ["softwood", 20], ["berries", 20]]
+              }
+            ],
+            "tally": ["couch searched", "couches searched"]
+          }
         },
         {
           "id": "chameleon-camouflage",
@@ -3100,7 +3538,17 @@
               0.495
             ]
           },
-          "background": "assets/content/thieving/backgrounds/quiet-market-lane.png"
+          "background": "assets/content/thieving/backgrounds/quiet-market-lane.png",
+          "presentation": { "stage": "scene", "height": 560 },
+          "scene": {
+            "kind": "rest",
+            "mode": "rest",
+            "upgrades": [
+              { "id": "crate", "name": "Extra crate", "effect": "comfort", "amount": 0.15, "costs": [["scrapwood", 8]] },
+              { "id": "lantern", "name": "Lantern", "effect": "comfort", "amount": 0.15, "costs": [["softwood", 10]] },
+              { "id": "pillows", "name": "Pillows", "effect": "comfort", "amount": 0.15, "costs": [["berries", 12]] }
+            ]
+          }
         },
         {
           "id": "jazz-hands-diversion",
@@ -3443,7 +3891,17 @@
               0.52
             ]
           },
-          "background": "assets/content/thieving/backgrounds/quiet-market-lane.png"
+          "background": "assets/content/thieving/backgrounds/quiet-market-lane.png",
+          "presentation": { "stage": "scene", "height": 560 },
+          "scene": {
+            "kind": "rest",
+            "mode": "rest",
+            "upgrades": [
+              { "id": "sign", "name": "Fake sign", "effect": "comfort", "amount": 0.15, "costs": [["softwood", 24]] },
+              { "id": "rug", "name": "Rug", "effect": "comfort", "amount": 0.15, "costs": [["honey", 3]] },
+              { "id": "lantern", "name": "Lantern", "effect": "comfort", "amount": 0.15, "costs": [["glass", 3]] }
+            ]
+          }
         },
         {
           "id": "crack-snack-safe",
@@ -3468,7 +3926,7 @@
               0.47
             ]
           },
-          "background": "assets/content/thieving/backgrounds/02-rising.png",
+          "background": "assets/content/scenes/backdrops/bank.png",
           "unlock_project": {
             "schema_version": 2,
             "id": "thieving-crack-snack-safe",
@@ -3486,6 +3944,40 @@
               }
             ],
             "material": "iron"
+          },
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "safe",
+            "mode": "round",
+            "steps": 4,
+            "bonus_xp": 2.0,
+            "round_xp": 0.01,
+            "tap": { "from": 0.6, "to": 0.8, "bonus": 1.0 },
+            "payout": { "honey": 2, "berries": 4 },
+            "upgrades": [
+              {
+                "id": "ear",
+                "name": "Good ear",
+                "effect": "step",
+                "amount": 0.15,
+                "costs": [["softwood", 30], ["honey", 5], ["glass", 6]]
+              },
+              {
+                "id": "crumbs",
+                "name": "Crumb map",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["honey", 3], ["softwood", 40], ["glass", 5], ["honey", 9]]
+              },
+              {
+                "id": "bag",
+                "name": "Snack bag",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["softwood", 26], ["honey", 6], ["wooden-parts", 4]]
+              }
+            ],
+            "tally": ["safe opened", "safes opened"]
           }
         },
         {
@@ -3638,7 +4130,41 @@
               0.505
             ]
           },
-          "background": "assets/content/thieving/backgrounds/03-mid.png"
+          "background": "assets/content/scenes/backdrops/bank.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "safe",
+            "mode": "round",
+            "steps": 5,
+            "bonus_xp": 2.5,
+            "round_xp": 0.01,
+            "tap": { "from": 0.42, "to": 0.6, "bonus": 1.0 },
+            "payout": { "hardwood": 3, "glass": 1 },
+            "upgrades": [
+              {
+                "id": "ear",
+                "name": "Good ear",
+                "effect": "step",
+                "amount": 0.15,
+                "costs": [["hardwood", 18], ["glass", 10], ["bottled-honey", 2]]
+              },
+              {
+                "id": "notes",
+                "name": "Notes",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["hardwood", 14], ["wooden-parts", 4], ["glass", 12], ["hardwood", 36]]
+              },
+              {
+                "id": "bag",
+                "name": "Gold bag",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["wooden-parts", 4], ["hardwood", 26], ["bottled-honey", 2]]
+              }
+            ],
+            "tally": ["vault opened", "vaults opened"]
+          }
         },
         {
           "id": "case-the-quiet-corner",
@@ -3672,7 +4198,17 @@
               0.52
             ]
           },
-          "background": "assets/content/thieving/backgrounds/quiet-market-lane.png"
+          "background": "assets/content/thieving/backgrounds/quiet-market-lane.png",
+          "presentation": { "stage": "scene", "height": 560 },
+          "scene": {
+            "kind": "rest",
+            "mode": "rest",
+            "upgrades": [
+              { "id": "teapot", "name": "Tea", "effect": "comfort", "amount": 0.15, "costs": [["honey", 6]] },
+              { "id": "clock", "name": "Clock", "effect": "comfort", "amount": 0.15, "costs": [["wooden-parts", 4]] },
+              { "id": "plant", "name": "House plant", "effect": "comfort", "amount": 0.15, "costs": [["hardwood", 16]] }
+            ]
+          }
         },
         {
           "id": "remove-competition",
@@ -3792,7 +4328,7 @@
               0.51
             ]
           },
-          "background": "assets/content/thieving/backgrounds/03-mid.png",
+          "background": "assets/content/scenes/backdrops/bank.png",
           "unlock_project": {
             "schema_version": 2,
             "id": "thieving-empty-the-banks-backup-bank",
@@ -3819,6 +4355,40 @@
               }
             ],
             "material": "gold"
+          },
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "nested",
+            "mode": "round",
+            "steps": 4,
+            "bonus_xp": 2.2,
+            "round_xp": 0.01,
+            "tap": { "from": 0.3, "to": 0.46, "bonus": 1.0 },
+            "payout": { "hardwood": 3, "wooden-parts": 1 },
+            "upgrades": [
+              {
+                "id": "ear",
+                "name": "Good ear",
+                "effect": "step",
+                "amount": 0.15,
+                "costs": [["hardwood", 24], ["glass", 13], ["bottled-honey", 3]]
+              },
+              {
+                "id": "ladder",
+                "name": "Ladder",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["hardwood", 20], ["wooden-parts", 5], ["glass", 14], ["bottled-honey", 3]]
+              },
+              {
+                "id": "bag",
+                "name": "Bigger bag",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["wooden-parts", 5], ["hardwood", 34], ["lens", 1]]
+              }
+            ],
+            "tally": ["safe emptied", "safes emptied"]
           }
         },
         {
@@ -3931,7 +4501,17 @@
               0.55
             ]
           },
-          "background": "assets/content/thieving/backgrounds/quiet-market-lane.png"
+          "background": "assets/content/thieving/backgrounds/quiet-market-lane.png",
+          "presentation": { "stage": "scene", "height": 560 },
+          "scene": {
+            "kind": "rest",
+            "mode": "rest",
+            "upgrades": [
+              { "id": "lantern", "name": "Lantern", "effect": "comfort", "amount": 0.15, "costs": [["glass", 12]] },
+              { "id": "pillows", "name": "Pillows", "effect": "comfort", "amount": 0.15, "costs": [["hardwood", 38]] },
+              { "id": "teapot", "name": "Tea", "effect": "comfort", "amount": 0.15, "costs": [["bottled-honey", 3]] }
+            ]
+          }
         },
         {
           "id": "pickpocket-camera",
@@ -4006,7 +4586,7 @@
               0.55
             ]
           },
-          "background": "assets/content/thieving/backgrounds/04-late.png",
+          "background": "assets/content/scenes/backdrops/alien-hall.png",
           "unlock_project": {
             "schema_version": 2,
             "id": "thieving-rob-the-alien-spaceships-bank",
@@ -4033,6 +4613,41 @@
               }
             ],
             "material": "titanium"
+          },
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "sneak",
+            "mode": "wave",
+            "steps": 5,
+            "guard": 3,
+            "bonus_xp": 3.0,
+            "round_xp": 0.01,
+            "tap": { "from": 0.44, "to": 0.7, "bonus": 1.0 },
+            "payout": { "ironwood": 3, "lens": 1 },
+            "upgrades": [
+              {
+                "id": "shoes",
+                "name": "Quiet shoes",
+                "effect": "step",
+                "amount": 0.15,
+                "costs": [["ironwood", 12], ["hardwood", 46], ["bottled-honey", 4]]
+              },
+              {
+                "id": "mask",
+                "name": "Alien mask",
+                "effect": "guard",
+                "amount": 1,
+                "costs": [["bottled-honey", 4], ["ironwood", 22]]
+              },
+              {
+                "id": "bag",
+                "name": "Space bag",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 40], ["lens", 2], ["ironwood", 26]]
+              }
+            ],
+            "tally": ["vault robbed", "vaults robbed"]
           }
         },
         {
@@ -4117,7 +4732,17 @@
               0.55
             ]
           },
-          "background": "assets/content/thieving/backgrounds/quiet-market-lane.png"
+          "background": "assets/content/thieving/backgrounds/quiet-market-lane.png",
+          "presentation": { "stage": "scene", "height": 560 },
+          "scene": {
+            "kind": "rest",
+            "mode": "rest",
+            "upgrades": [
+              { "id": "rug", "name": "Rug", "effect": "comfort", "amount": 0.15, "costs": [["ironwood", 12]] },
+              { "id": "clock", "name": "Clock", "effect": "comfort", "amount": 0.15, "costs": [["lens", 2]] },
+              { "id": "plant", "name": "House plant", "effect": "comfort", "amount": 0.15, "costs": [["bottled-honey", 5]] }
+            ]
+          }
         },
         {
           "id": "shoplift-from-money",
@@ -4167,7 +4792,7 @@
               0.49
             ]
           },
-          "background": "assets/content/thieving/backgrounds/05-finale.png",
+          "background": "assets/content/scenes/backdrops/cosmic.png",
           "unlock_project": {
             "schema_version": 2,
             "id": "thieving-crack-dimensional-vault",
@@ -4194,6 +4819,40 @@
               }
             ],
             "material": "platinum"
+          },
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "safe",
+            "mode": "round",
+            "steps": 6,
+            "bonus_xp": 3.0,
+            "round_xp": 0.01,
+            "tap": { "from": 0.7, "to": 0.84, "bonus": 1.0 },
+            "payout": { "ironwood": 4, "bottled-honey": 1 },
+            "upgrades": [
+              {
+                "id": "ear",
+                "name": "Third ear",
+                "effect": "step",
+                "amount": 0.15,
+                "costs": [["ironwood", 18], ["lens", 3], ["bottled-honey", 6]]
+              },
+              {
+                "id": "charts",
+                "name": "Star map",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["lens", 2], ["ironwood", 26], ["hardwood", 70], ["lens", 4]]
+              },
+              {
+                "id": "bag",
+                "name": "Star pouch",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 52], ["ironwood", 30], ["bottled-honey", 7]]
+              }
+            ],
+            "tally": ["vault opened", "vaults opened"]
           }
         },
         {
@@ -4319,6 +4978,240 @@
             "recipe": "explore-dark-passage"
           },
           "production_tier_perks_exempt": true
+        },
+        {
+          "id": "thieves-hideout",
+          "tier": 2,
+          "name": "Thieves' Hideout",
+          "unlock": 14,
+          "sort_unlock": 14,
+          "stamina": 1,
+          "seconds": 4.0,
+          "xp": 16,
+          "success": 90,
+          "rewards": { "xp": 16 },
+          "costs": { "stamina": 1 },
+          "production_tier_perks_exempt": true,
+          "mastery_enabled": false,
+          "art": "assets/content/thieving/actions/thieves-hideout.png",
+          "background": "assets/content/scenes/backdrops/cellar.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "stock",
+            "mode": "stock",
+            "slots": 3,
+            "fill": 240,
+            "tend": 12,
+            "bonus_xp": 2.0,
+            "round_xp": 0.01,
+            "payout": { "softwood": 3, "scrapwood": 3 },
+            "upgrades": [
+              {
+                "id": "crew",
+                "name": "Crew",
+                "effect": "slots",
+                "amount": 1,
+                "costs": [["softwood", 24], ["honey", 5], ["glass", 8]]
+              },
+              {
+                "id": "boots",
+                "name": "Fast boots",
+                "effect": "fill",
+                "amount": 0.25,
+                "costs": [["softwood", 18], ["honey", 4], ["glass", 5], ["wooden-parts", 6]]
+              },
+              {
+                "id": "sacks",
+                "name": "Big sacks",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["scrapwood", 40], ["softwood", 34], ["glass", 7]]
+              }
+            ],
+            "tally": ["sack collected", "sacks collected"]
+          }
+        },
+        {
+          "id": "steal-the-moon",
+          "tier": 26,
+          "name": "Steal The Moon",
+          "unlock": 82,
+          "sort_unlock": 82,
+          "stamina": 11,
+          "seconds": 8.8,
+          "xp": 300,
+          "success": 42,
+          "rewards": { "xp": 300 },
+          "costs": { "stamina": 11 },
+          "art": "assets/content/thieving/actions/steal-the-moon.png",
+          "background": "assets/content/scenes/backdrops/rooftops.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "duel",
+            "mode": "duel",
+            "steps": 6,
+            "growth": 0.5,
+            "steps_cap": 10,
+            "slip": 0.5,
+            "bonus_xp": 4.5,
+            "round_xp": 0.01,
+            "tap": { "from": 0.52, "to": 0.7, "bonus": 1.0 },
+            "payout": { "ironwood": 5, "lens": 1 },
+            "names": ["Crescent moon", "Full moon", "Cheese moon", "Disco moon", "Donut moon"],
+            "upgrades": [
+              {
+                "id": "rope",
+                "name": "Long rope",
+                "effect": "step",
+                "amount": 0.15,
+                "costs": [["ironwood", 22], ["hardwood", 70], ["bottled-honey", 6]]
+              },
+              {
+                "id": "grip",
+                "name": "Gloves",
+                "effect": "grip",
+                "amount": 0.25,
+                "costs": [["bottled-honey", 5], ["ironwood", 30], ["hardwood", 90]]
+              },
+              {
+                "id": "cart",
+                "name": "Moon cart",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 60], ["lens", 4], ["ironwood", 44]]
+              }
+            ],
+            "tally": ["moon stolen", "moons stolen"]
+          }
+        },
+        {
+          "id": "walk-off-with-a-bear",
+          "tier": 27,
+          "name": "Walk Off With A Bear",
+          "unlock": 86,
+          "sort_unlock": 86,
+          "stamina": 12,
+          "seconds": 9.1,
+          "xp": 325,
+          "success": 40,
+          "rewards": { "xp": 325 },
+          "costs": { "stamina": 12 },
+          "art": "assets/content/thieving/actions/walk-off-with-a-bear.png",
+          "background": "assets/content/thieving/backgrounds/05-finale.png"
+        },
+        {
+          "id": "tunnel-to-the-worlds-vault",
+          "tier": 28,
+          "name": "Tunnel To The World's Vault",
+          "unlock": 90,
+          "sort_unlock": 90,
+          "stamina": 12,
+          "seconds": 9.4,
+          "xp": 350,
+          "success": 41,
+          "rewards": { "xp": 350 },
+          "costs": { "stamina": 12 },
+          "art": "assets/content/thieving/actions/tunnel-to-the-worlds-vault.png",
+          "background": "assets/content/thieving/backgrounds/05-finale.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "climb",
+            "mode": "climb",
+            "mark": 10,
+            "mark_xp": 0.005,
+            "mark_xp_cap": 0.5,
+            "slip": 0.5,
+            "bonus_xp": 3.0,
+            "payout": { "ironwood": 5, "bottled-honey": 1 },
+            "upgrades": [
+              {
+                "id": "bit",
+                "name": "Drill bit",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["ironwood", 26], ["lens", 4], ["ironwood", 60], ["bottled-honey", 12]]
+              },
+              {
+                "id": "brakes",
+                "name": "Brakes",
+                "effect": "grip",
+                "amount": 0.25,
+                "costs": [["hardwood", 80], ["bottled-honey", 6], ["ironwood", 50]]
+              },
+              {
+                "id": "wagon",
+                "name": "Mine wagon",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 70], ["ironwood", 44], ["lens", 6]]
+              }
+            ],
+            "tally": ["vault reached", "vaults reached"]
+          }
+        },
+        {
+          "id": "steal-someones-thunder",
+          "tier": 29,
+          "name": "Steal Someone's Thunder",
+          "unlock": 94,
+          "sort_unlock": 94,
+          "stamina": 13,
+          "seconds": 9.8,
+          "xp": 385,
+          "success": 39,
+          "rewards": { "xp": 385 },
+          "costs": { "stamina": 13 },
+          "art": "assets/content/thieving/actions/steal-someones-thunder.png",
+          "background": "assets/content/thieving/backgrounds/05-finale.png"
+        },
+        {
+          "id": "steal-this-activity",
+          "tier": 30,
+          "name": "Steal This Activity",
+          "unlock": 99,
+          "sort_unlock": 99,
+          "stamina": 14,
+          "seconds": 10.3,
+          "xp": 440,
+          "success": 40,
+          "rewards": { "xp": 440 },
+          "costs": { "stamina": 14 },
+          "art": "assets/content/thieving/actions/steal-this-activity.png",
+          "background": "assets/content/scenes/backdrops/gallery.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "stealui",
+            "mode": "round",
+            "steps": 12,
+            "bonus_xp": 5.0,
+            "round_xp": 0.01,
+            "tap": { "from": 0.55, "to": 0.72, "bonus": 1.0 },
+            "payout": { "ironwood": 8, "lens": 2, "bottled-honey": 2 },
+            "upgrades": [
+              {
+                "id": "nerve",
+                "name": "More nerve",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["ironwood", 40], ["bottled-honey", 9], ["lens", 8]]
+              },
+              {
+                "id": "excuse",
+                "name": "Excuses",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["hardwood", 90], ["ironwood", 50], ["lens", 6], ["bottled-honey", 14]]
+              },
+              {
+                "id": "sack",
+                "name": "Bigger sack",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 110], ["bottled-honey", 10], ["ironwood", 80]]
+              }
+            ],
+            "tally": ["activity stolen", "activities stolen"]
+          }
         }
       ]
     },
@@ -4472,7 +5365,7 @@
               0.6
             ]
           },
-          "background": "assets/content/fishing/backgrounds/00-tide-pool-shallows.png",
+          "background": "assets/content/scenes/backdrops/beach.png",
           "production": {},
           "mat_rewards": [
             {
@@ -4481,7 +5374,50 @@
               "whole": true
             }
           ],
-          "production_tier_perks_exempt": true
+          "production_tier_perks_exempt": true,
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "search",
+            "mode": "search",
+            "spots": 6,
+            "bonus_xp": 2.0,
+            "round_xp": 0.01,
+            "payout": { "sand": 2 },
+            "finds": [
+              { "name": "Seashell", "weight": 26, "art": "f-shell" },
+              { "name": "Bottle cap", "weight": 20, "art": "f-bottlecap", "payout": {"scrapwood": 1} },
+              { "name": "Lost spoon", "weight": 14, "art": "f-spoon", "payout": {"scrapwood": 1} },
+              { "name": "Grumpy crab", "weight": 12, "art": "f-crabfind", "payout": {"berries": 1} },
+              { "name": "Starfish", "weight": 12, "art": "f-star" },
+              { "name": "Old bone", "weight": 8, "art": "f-bone", "payout": {"scrapwood": 2} },
+              { "name": "Tiny castle", "weight": 5, "art": "f-castle", "payout": {"sand": 4}, "rare": true },
+              { "name": "Dino skull", "weight": 2, "art": "f-dino", "payout": {"sand": 8, "softwood": 2}, "rare": true }
+            ],
+            "upgrades": [
+              {
+                "id": "shovel",
+                "name": "Shovel",
+                "effect": "xp",
+                "amount": 0.1,
+                "costs": [["scrapwood", 8], ["softwood", 10], ["scrapwood", 22], ["softwood", 24]]
+              },
+              {
+                "id": "sieve",
+                "name": "Fine sieve",
+                "effect": "luck",
+                "amount": 0.5,
+                "costs": [["softwood", 8], ["scrapwood", 20], ["berries", 18]]
+              },
+              {
+                "id": "bucket",
+                "name": "Bucket",
+                "effect": "payout",
+                "amount": 0.4,
+                "costs": [["scrapwood", 14], ["softwood", 18], ["softwood", 30]]
+              }
+            ],
+            "tally": ["beach dug up", "beaches dug up"]
+          }
         },
         {
           "id": "saw-planks",
@@ -4555,9 +5491,42 @@
               0.46
             ]
           },
-          "background": "assets/content/build/backgrounds/timber-yard.png",
+          "background": "assets/content/scenes/backdrops/farmyard.png",
           "mastery_xp_per_completion": 2,
-          "sort_unlock": 5
+          "sort_unlock": 5,
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "span",
+            "mode": "round",
+            "steps": 8,
+            "bonus_xp": 2.5,
+            "round_xp": 0.01,
+            "payout": { "softwood": 3, "scrapwood": 2 },
+            "upgrades": [
+              {
+                "id": "nails",
+                "name": "Nails",
+                "effect": "step",
+                "amount": 0.25,
+                "costs": [["scrapwood", 14], ["softwood", 14], ["softwood", 26]]
+              },
+              {
+                "id": "hammer",
+                "name": "Hammer",
+                "effect": "xp",
+                "amount": 0.15,
+                "costs": [["softwood", 10], ["sand", 10], ["softwood", 30]]
+              },
+              {
+                "id": "wood",
+                "name": "Spare wood",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["scrapwood", 18], ["softwood", 18], ["softwood", 32]]
+              }
+            ],
+            "tally": ["fence finished", "fences finished"]
+          }
         },
         {
           "id": "search-santas-workshop",
@@ -4710,7 +5679,17 @@
               0.52
             ]
           },
-          "background": "assets/content/build/backgrounds/workbench.png"
+          "background": "assets/content/build/backgrounds/workbench.png",
+          "presentation": { "stage": "scene", "height": 560 },
+          "scene": {
+            "kind": "rest",
+            "mode": "rest",
+            "upgrades": [
+              { "id": "mug", "name": "Hot drink", "effect": "comfort", "amount": 0.15, "costs": [["berries", 12]] },
+              { "id": "helmet", "name": "Helmet stand", "effect": "comfort", "amount": 0.15, "costs": [["scrapwood", 10]] },
+              { "id": "radio", "name": "Radio", "effect": "comfort", "amount": 0.15, "costs": [["softwood", 16]] }
+            ]
+          }
         },
         {
           "id": "melt-sand",
@@ -4863,7 +5842,7 @@
               0.44
             ]
           },
-          "background": "assets/content/build/backgrounds/02-rising.png",
+          "background": "assets/content/scenes/backdrops/meadow.png",
           "unlock_project": {
             "schema_version": 2,
             "id": "build-build-bridge-over-tiny-puddle",
@@ -4882,7 +5861,55 @@
             ],
             "material": "stone"
           },
-          "mastery_xp_per_completion": 2
+          "mastery_xp_per_completion": 2,
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "span",
+            "mode": "round",
+            "steps": 7,
+            "growth": 0.5,
+            "steps_cap": 14,
+            "bonus_xp": 2.5,
+            "round_xp": 0.01,
+            "payout": { "softwood": 4, "honey": 1 },
+            "names": [
+              "Tiny puddle",
+              "Small puddle",
+              "Puddle",
+              "Big puddle",
+              "Pond",
+              "Big pond",
+              "Tiny lake",
+              "Lake",
+              "Big lake",
+              "Tiny sea",
+              "Small ocean"
+            ],
+            "upgrades": [
+              {
+                "id": "nails",
+                "name": "Nails",
+                "effect": "step",
+                "amount": 0.25,
+                "costs": [["softwood", 16], ["sand", 12], ["honey", 4]]
+              },
+              {
+                "id": "level",
+                "name": "Level",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["sand", 8], ["softwood", 22], ["honey", 3], ["glass", 5]]
+              },
+              {
+                "id": "toll",
+                "name": "Toll box",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["softwood", 18], ["honey", 3], ["softwood", 40]]
+              }
+            ],
+            "tally": ["bridge finished", "bridges finished"]
+          }
         },
         {
           "id": "roof-the-roofless",
@@ -5046,7 +6073,17 @@
               0.53
             ]
           },
-          "background": "assets/content/build/backgrounds/workbench.png"
+          "background": "assets/content/build/backgrounds/workbench.png",
+          "presentation": { "stage": "scene", "height": 560 },
+          "scene": {
+            "kind": "rest",
+            "mode": "rest",
+            "upgrades": [
+              { "id": "lunchbox", "name": "Lunch box", "effect": "comfort", "amount": 0.15, "costs": [["honey", 3]] },
+              { "id": "umbrella", "name": "Parasol", "effect": "comfort", "amount": 0.15, "costs": [["softwood", 28]] },
+              { "id": "mug", "name": "Hot drink", "effect": "comfort", "amount": 0.15, "costs": [["glass", 4]] }
+            ]
+          }
         },
         {
           "id": "upgrade-training-yard",
@@ -5192,7 +6229,7 @@
               0.44
             ]
           },
-          "background": "assets/content/build/backgrounds/02-rising.png",
+          "background": "assets/content/scenes/backdrops/harbor.png",
           "unlock_project": {
             "schema_version": 2,
             "id": "build-construct-fishing-pier",
@@ -5220,7 +6257,40 @@
             ],
             "material": "bronze"
           },
-          "mastery_xp_per_completion": 2
+          "mastery_xp_per_completion": 2,
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "span",
+            "mode": "round",
+            "steps": 10,
+            "bonus_xp": 3.0,
+            "round_xp": 0.01,
+            "payout": { "softwood": 5, "glass": 1, "fish": 12 },
+            "upgrades": [
+              {
+                "id": "piles",
+                "name": "Piles",
+                "effect": "step",
+                "amount": 0.25,
+                "costs": [["softwood", 30], ["glass", 6], ["wooden-parts", 5]]
+              },
+              {
+                "id": "lantern",
+                "name": "Pier light",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["glass", 4], ["honey", 6], ["wooden-parts", 4], ["glass", 10]]
+              },
+              {
+                "id": "crates",
+                "name": "Crates",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["softwood", 34], ["honey", 7], ["wooden-parts", 5]]
+              }
+            ],
+            "tally": ["pier finished", "piers finished"]
+          }
         },
         {
           "id": "raise-a-two-story-barn",
@@ -5306,7 +6376,17 @@
               0.54
             ]
           },
-          "background": "assets/content/build/backgrounds/timber-yard.png"
+          "background": "assets/content/build/backgrounds/timber-yard.png",
+          "presentation": { "stage": "scene", "height": 560 },
+          "scene": {
+            "kind": "rest",
+            "mode": "rest",
+            "upgrades": [
+              { "id": "helmet", "name": "Helmet stand", "effect": "comfort", "amount": 0.15, "costs": [["hardwood", 16]] },
+              { "id": "fan", "name": "Fan", "effect": "comfort", "amount": 0.15, "costs": [["wooden-parts", 4]] },
+              { "id": "lunchbox", "name": "Lunch box", "effect": "comfort", "amount": 0.15, "costs": [["honey", 8]] }
+            ]
+          }
         },
         {
           "id": "assemble-windmill",
@@ -5472,7 +6552,17 @@
               0.54
             ]
           },
-          "background": "assets/content/build/backgrounds/workbench.png"
+          "background": "assets/content/build/backgrounds/workbench.png",
+          "presentation": { "stage": "scene", "height": 560 },
+          "scene": {
+            "kind": "rest",
+            "mode": "rest",
+            "upgrades": [
+              { "id": "lantern", "name": "Lantern", "effect": "comfort", "amount": 0.15, "costs": [["glass", 12]] },
+              { "id": "crate", "name": "Spare crate", "effect": "comfort", "amount": 0.15, "costs": [["hardwood", 42]] },
+              { "id": "mug", "name": "Hot drink", "effect": "comfort", "amount": 0.15, "costs": [["bottled-honey", 3]] }
+            ]
+          }
         },
         {
           "id": "build-market-stall",
@@ -5603,7 +6693,41 @@
             ],
             "material": "platinum"
           },
-          "mastery_xp_per_completion": 2
+          "mastery_xp_per_completion": 2,
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "tower",
+            "mode": "round",
+            "steps": 8,
+            "bonus_xp": 3.0,
+            "round_xp": 0.01,
+            "tap": { "from": 0.62, "to": 0.72, "bonus": 1.0 },
+            "payout": { "ironwood": 3, "hardwood": 3, "lens": 1 },
+            "upgrades": [
+              {
+                "id": "beams",
+                "name": "Beams",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["ironwood", 14], ["hardwood", 50], ["bottled-honey", 4]]
+              },
+              {
+                "id": "plans",
+                "name": "Plans",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["hardwood", 36], ["lens", 2], ["ironwood", 20], ["bottled-honey", 5]]
+              },
+              {
+                "id": "crane",
+                "name": "Crane",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["ironwood", 16], ["lens", 2], ["hardwood", 64]]
+              }
+            ],
+            "tally": ["tower finished", "towers finished"]
+          }
         },
         {
           "id": "add-second-elite-tower-on-top",
@@ -5663,7 +6787,17 @@
               0.57
             ]
           },
-          "background": "assets/content/build/backgrounds/workbench.png"
+          "background": "assets/content/build/backgrounds/workbench.png",
+          "presentation": { "stage": "scene", "height": 560 },
+          "scene": {
+            "kind": "rest",
+            "mode": "rest",
+            "upgrades": [
+              { "id": "radio", "name": "Radio", "effect": "comfort", "amount": 0.15, "costs": [["lens", 2]] },
+              { "id": "clock", "name": "Clock", "effect": "comfort", "amount": 0.15, "costs": [["ironwood", 14]] },
+              { "id": "umbrella", "name": "Parasol", "effect": "comfort", "amount": 0.15, "costs": [["bottled-honey", 5]] }
+            ]
+          }
         },
         {
           "id": "construct-underground-town",
@@ -5688,8 +6822,41 @@
               0.57
             ]
           },
-          "background": "assets/content/build/backgrounds/05-finale.png",
-          "mastery_xp_per_completion": 2
+          "background": "assets/content/scenes/backdrops/underground.png",
+          "mastery_xp_per_completion": 2,
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "burrow",
+            "mode": "round",
+            "steps": 12,
+            "bonus_xp": 3.5,
+            "round_xp": 0.01,
+            "payout": { "ironwood": 4, "hardwood": 4, "bottled-honey": 1 },
+            "upgrades": [
+              {
+                "id": "picks",
+                "name": "Pickaxes",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["ironwood", 18], ["hardwood", 60], ["lens", 3]]
+              },
+              {
+                "id": "lamps",
+                "name": "Lamps",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["lens", 2], ["bottled-honey", 4], ["ironwood", 26], ["lens", 4]]
+              },
+              {
+                "id": "carts",
+                "name": "Carts",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 48], ["ironwood", 26], ["bottled-honey", 6]]
+              }
+            ],
+            "tally": ["level finished", "levels finished"]
+          }
         },
         {
           "id": "build-weatherproof-weather",
@@ -5792,7 +6959,7 @@
               0.5
             ]
           },
-          "background": "assets/content/build/backgrounds/05-finale.png",
+          "background": "assets/content/scenes/backdrops/workyard.png",
           "unlock_project": {
             "schema_version": 2,
             "id": "build-build-builder-building",
@@ -5829,7 +6996,41 @@
             ],
             "material": "obsidian"
           },
-          "mastery_xp_per_completion": 2
+          "mastery_xp_per_completion": 2,
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "builders",
+            "mode": "builders",
+            "crew_cost": 2,
+            "crew_max": 12,
+            "bonus_xp": 6.0,
+            "round_xp": 0.01,
+            "payout": { "ironwood": 8, "bottled-honey": 2, "lens": 1 },
+            "upgrades": [
+              {
+                "id": "manual",
+                "name": "Manual",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["ironwood", 22], ["lens", 3], ["bottled-honey", 7]]
+              },
+              {
+                "id": "coffee",
+                "name": "Coffee",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["bottled-honey", 4], ["hardwood", 70], ["ironwood", 34], ["bottled-honey", 8]]
+              },
+              {
+                "id": "union",
+                "name": "Union",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 60], ["lens", 3], ["ironwood", 42]]
+              }
+            ],
+            "tally": ["crew finished", "crews finished"]
+          }
         },
         {
           "id": "make-candles",
@@ -6156,6 +7357,202 @@
           },
           "mastery_xp_per_completion": 2,
           "production_tier_perks_exempt": true
+        },
+        {
+          "id": "tiny-town",
+          "tier": 16,
+          "name": "Tiny Town",
+          "unlock": 46,
+          "sort_unlock": 46,
+          "stamina": 8,
+          "seconds": 12.0,
+          "xp": 150,
+          "success": 82,
+          "rewards": { "xp": 150 },
+          "costs": { "stamina": 8 },
+          "production_tier_perks_exempt": true,
+          "mastery_enabled": false,
+          "art": "assets/content/build/actions/tiny-town.png",
+          "background": "assets/content/scenes/backdrops/hilltown.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "stock",
+            "mode": "stock",
+            "slots": 3,
+            "fill": 420,
+            "tend": 18,
+            "bonus_xp": 2.0,
+            "round_xp": 0.01,
+            "payout": { "hardwood": 4, "wooden-parts": 1 },
+            "upgrades": [
+              {
+                "id": "houses",
+                "name": "Houses",
+                "effect": "slots",
+                "amount": 1,
+                "costs": [["hardwood", 26], ["wooden-parts", 6], ["glass", 14]]
+              },
+              {
+                "id": "roads",
+                "name": "Roads",
+                "effect": "fill",
+                "amount": 0.25,
+                "costs": [["hardwood", 20], ["glass", 10], ["bottled-honey", 3], ["wooden-parts", 8]]
+              },
+              {
+                "id": "rent",
+                "name": "Rent",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["wooden-parts", 5], ["hardwood", 34], ["bottled-honey", 3]]
+              }
+            ],
+            "tally": ["rent collected", "rents collected"]
+          }
+        },
+        {
+          "id": "build-a-spare-moon",
+          "tier": 27,
+          "name": "Build A Spare Moon",
+          "unlock": 83,
+          "sort_unlock": 83,
+          "stamina": 25,
+          "seconds": 27.6,
+          "xp": 960,
+          "success": 38,
+          "rewards": { "xp": 960 },
+          "costs": { "stamina": 25 },
+          "art": "assets/content/build/actions/build-a-spare-moon.png",
+          "background": "assets/content/build/backgrounds/05-finale.png"
+        },
+        {
+          "id": "elevator-past-the-clouds",
+          "tier": 28,
+          "name": "Elevator Past The Clouds",
+          "unlock": 86,
+          "sort_unlock": 86,
+          "stamina": 25,
+          "seconds": 28.2,
+          "xp": 1010,
+          "success": 40,
+          "rewards": { "xp": 1010 },
+          "costs": { "stamina": 25 },
+          "art": "assets/content/build/actions/elevator-past-the-clouds.png",
+          "background": "assets/content/build/backgrounds/05-finale.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "climb",
+            "mode": "climb",
+            "mark": 10,
+            "mark_xp": 0.005,
+            "mark_xp_cap": 0.5,
+            "slip": 0.4,
+            "bonus_xp": 3.0,
+            "payout": { "ironwood": 7, "lens": 1 },
+            "upgrades": [
+              {
+                "id": "motor",
+                "name": "Motor",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["ironwood", 30], ["lens", 4], ["ironwood", 64], ["bottled-honey", 12]]
+              },
+              {
+                "id": "brakes",
+                "name": "Brakes",
+                "effect": "grip",
+                "amount": 0.25,
+                "costs": [["hardwood", 84], ["bottled-honey", 6], ["ironwood", 54]]
+              },
+              {
+                "id": "lobby",
+                "name": "Lobby",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 74], ["ironwood", 48], ["lens", 6]]
+              }
+            ],
+            "tally": ["stop reached", "stops reached"]
+          }
+        },
+        {
+          "id": "install-a-door-to-yesterday",
+          "tier": 29,
+          "name": "Install A Door To Yesterday",
+          "unlock": 90,
+          "sort_unlock": 90,
+          "stamina": 26,
+          "seconds": 29.2,
+          "xp": 1090,
+          "success": 37,
+          "rewards": { "xp": 1090 },
+          "costs": { "stamina": 26 },
+          "art": "assets/content/build/actions/install-a-door-to-yesterday.png",
+          "background": "assets/content/build/backgrounds/05-finale.png"
+        },
+        {
+          "id": "build-a-bigger-hammer",
+          "tier": 30,
+          "name": "Build A Bigger Hammer",
+          "unlock": 94,
+          "sort_unlock": 94,
+          "stamina": 27,
+          "seconds": 30.3,
+          "xp": 1180,
+          "success": 36,
+          "rewards": { "xp": 1180 },
+          "costs": { "stamina": 27 },
+          "art": "assets/content/build/actions/build-a-bigger-hammer.png",
+          "background": "assets/content/build/backgrounds/05-finale.png"
+        },
+        {
+          "id": "build-level-100",
+          "tier": 31,
+          "name": "Build Level 100",
+          "unlock": 99,
+          "sort_unlock": 99,
+          "stamina": 28,
+          "seconds": 31.5,
+          "xp": 1320,
+          "success": 38,
+          "rewards": { "xp": 1320 },
+          "costs": { "stamina": 28 },
+          "art": "assets/content/build/actions/build-level-100.png",
+          "background": "assets/content/scenes/backdrops/summit.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "level100",
+            "mode": "round",
+            "steps": 15,
+            "bonus_xp": 6.0,
+            "round_xp": 0.01,
+            "tap": { "from": 0.6, "to": 0.75, "bonus": 1.0 },
+            "payout": { "ironwood": 12, "lens": 2, "bottled-honey": 3 },
+            "upgrades": [
+              {
+                "id": "bricks",
+                "name": "Bricks",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["ironwood", 44], ["hardwood", 120], ["lens", 9]]
+              },
+              {
+                "id": "pride",
+                "name": "Pride",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["bottled-honey", 8], ["ironwood", 56], ["lens", 7], ["bottled-honey", 15]]
+              },
+              {
+                "id": "permit",
+                "name": "Permit",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 115], ["lens", 7], ["ironwood", 90]]
+              }
+            ],
+            "tally": ["level 100 finished", "level 100s finished"]
+          }
         }
       ]
     },
@@ -6322,7 +7719,7 @@
               0.43
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/01-early.png",
+          "background": "assets/content/scenes/backdrops/clearing.png",
           "mat_rewards": [
             {
               "id": "scrapwood",
@@ -6330,7 +7727,41 @@
               "max": 1.17,
               "zero_chance": 0.1
             }
-          ]
+          ],
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "firewood",
+            "mode": "round",
+            "steps": 10,
+            "bonus_xp": 2.5,
+            "round_xp": 0.01,
+            "tap": { "from": 0.58, "to": 0.76, "bonus": 1.0 },
+            "payout": { "softwood": 4, "scrapwood": 3 },
+            "upgrades": [
+              {
+                "id": "wedge",
+                "name": "Wedge",
+                "effect": "step",
+                "amount": 0.25,
+                "costs": [["scrapwood", 14], ["softwood", 12], ["softwood", 24]]
+              },
+              {
+                "id": "axe",
+                "name": "Sharp axe",
+                "effect": "xp",
+                "amount": 0.25,
+                "costs": [["softwood", 12], ["scrapwood", 30]]
+              },
+              {
+                "id": "twine",
+                "name": "Twine",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["scrapwood", 16], ["softwood", 16], ["softwood", 30]]
+              }
+            ],
+            "tally": ["pile finished", "piles finished"]
+          }
         },
         {
           "id": "trim-overconfident-shrub",
@@ -6389,7 +7820,17 @@
               0.465
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/shaded-clearing.png"
+          "background": "assets/content/woodcutting/backgrounds/shaded-clearing.png",
+          "presentation": { "stage": "scene", "height": 560 },
+          "scene": {
+            "kind": "rest",
+            "mode": "rest",
+            "upgrades": [
+              { "id": "mushrooms", "name": "Mushrooms", "effect": "comfort", "amount": 0.15, "costs": [["berries", 10]] },
+              { "id": "birdhouse", "name": "Birdhouse", "effect": "comfort", "amount": 0.15, "costs": [["softwood", 10]] },
+              { "id": "basket", "name": "Picnic", "effect": "comfort", "amount": 0.15, "costs": [["softwood", 18]] }
+            ]
+          }
         },
         {
           "id": "chop-softwood-tree",
@@ -6580,7 +8021,17 @@
               0.53
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/shaded-clearing.png"
+          "background": "assets/content/woodcutting/backgrounds/shaded-clearing.png",
+          "presentation": { "stage": "scene", "height": 560 },
+          "scene": {
+            "kind": "rest",
+            "mode": "rest",
+            "upgrades": [
+              { "id": "campfire", "name": "Campfire", "effect": "comfort", "amount": 0.15, "costs": [["softwood", 26]] },
+              { "id": "umbrella", "name": "Parasol", "effect": "comfort", "amount": 0.15, "costs": [["honey", 3]] },
+              { "id": "basket", "name": "Picnic", "effect": "comfort", "amount": 0.15, "costs": [["berries", 30]] }
+            ]
+          }
         },
         {
           "id": "clear-dense-grove",
@@ -6790,7 +8241,17 @@
               0.49
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/shaded-clearing.png"
+          "background": "assets/content/woodcutting/backgrounds/02-rising.png",
+          "presentation": { "stage": "scene", "height": 560 },
+          "scene": {
+            "kind": "rest",
+            "mode": "rest",
+            "upgrades": [
+              { "id": "kettle", "name": "Kettle", "effect": "comfort", "amount": 0.15, "costs": [["glass", 7]] },
+              { "id": "birdhouse", "name": "Birdhouse", "effect": "comfort", "amount": 0.15, "costs": [["hardwood", 16]] },
+              { "id": "mushrooms", "name": "Mushrooms", "effect": "comfort", "amount": 0.15, "costs": [["honey", 8]] }
+            ]
+          }
         },
         {
           "id": "chop-ancient-tree",
@@ -6849,7 +8310,52 @@
               0.45
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/03-mid.png"
+          "background": "assets/content/scenes/backdrops/glade.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "duel",
+            "mode": "duel",
+            "steps": 6,
+            "growth": 0.5,
+            "steps_cap": 11,
+            "slip": 1.0,
+            "bonus_xp": 2.6,
+            "round_xp": 0.01,
+            "tap": { "from": 0.4, "to": 0.6, "bonus": 1.0 },
+            "payout": { "hardwood": 5, "bottled-honey": 1 },
+            "names": [
+              "Angry stump",
+              "Angrier stump",
+              "Stump with a lawyer",
+              "Stump's big brother",
+              "Stump committee",
+              "Stump union"
+            ],
+            "upgrades": [
+              {
+                "id": "charm",
+                "name": "Charm",
+                "effect": "step",
+                "amount": 0.15,
+                "costs": [["hardwood", 24], ["glass", 12], ["bottled-honey", 3]]
+              },
+              {
+                "id": "patience",
+                "name": "Patience",
+                "effect": "grip",
+                "amount": 0.25,
+                "costs": [["hardwood", 20], ["honey", 14], ["wooden-parts", 7]]
+              },
+              {
+                "id": "contract",
+                "name": "Contract",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["glass", 9], ["hardwood", 32], ["lens", 1]]
+              }
+            ],
+            "tally": ["deal made", "deals made"]
+          }
         },
         {
           "id": "clear-mystic-timberland",
@@ -6968,7 +8474,17 @@
               0.475
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/shaded-clearing.png"
+          "background": "assets/content/woodcutting/backgrounds/shaded-clearing.png",
+          "presentation": { "stage": "scene", "height": 560 },
+          "scene": {
+            "kind": "rest",
+            "mode": "rest",
+            "upgrades": [
+              { "id": "blanket", "name": "Blanket", "effect": "comfort", "amount": 0.15, "costs": [["wooden-parts", 6]] },
+              { "id": "basket", "name": "Picnic", "effect": "comfort", "amount": 0.15, "costs": [["bottled-honey", 3]] },
+              { "id": "campfire", "name": "Campfire", "effect": "comfort", "amount": 0.15, "costs": [["hardwood", 42]] }
+            ]
+          }
         },
         {
           "id": "fight-ent",
@@ -7156,7 +8672,41 @@
               0.56
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/04-late.png"
+          "background": "assets/content/scenes/backdrops/windhill.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "windwood",
+            "mode": "round",
+            "steps": 6,
+            "bonus_xp": 3.0,
+            "round_xp": 0.01,
+            "tap": { "from": 0.46, "to": 0.66, "bonus": 1.0 },
+            "payout": { "ironwood": 3, "hardwood": 4 },
+            "upgrades": [
+              {
+                "id": "vane",
+                "name": "Vane",
+                "effect": "step",
+                "amount": 0.15,
+                "costs": [["ironwood", 12], ["hardwood", 46], ["bottled-honey", 4]]
+              },
+              {
+                "id": "chalk",
+                "name": "Chalk",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["hardwood", 34], ["bottled-honey", 3], ["ironwood", 20], ["lens", 2]]
+              },
+              {
+                "id": "nets",
+                "name": "Leaf nets",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 40], ["lens", 2], ["ironwood", 26]]
+              }
+            ],
+            "tally": ["windwood felled", "windwoods felled"]
+          }
         },
         {
           "id": "harvest-moonlit-silverwood",
@@ -7291,7 +8841,17 @@
               0.54
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/shaded-clearing.png"
+          "background": "assets/content/woodcutting/backgrounds/shaded-clearing.png",
+          "presentation": { "stage": "scene", "height": 560 },
+          "scene": {
+            "kind": "rest",
+            "mode": "rest",
+            "upgrades": [
+              { "id": "hammock", "name": "Hammock", "effect": "comfort", "amount": 0.15, "costs": [["ironwood", 14]] },
+              { "id": "lantern", "name": "Lantern", "effect": "comfort", "amount": 0.15, "costs": [["lens", 2]] },
+              { "id": "campfire", "name": "Campfire", "effect": "comfort", "amount": 0.15, "costs": [["hardwood", 70]] }
+            ]
+          }
         },
         {
           "id": "axe-world-tree-forms",
@@ -7316,7 +8876,43 @@
               0.55
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/05-finale.png"
+          "background": "assets/content/scenes/backdrops/office.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "forms",
+            "mode": "round",
+            "steps": 8,
+            "growth": 0.5,
+            "steps_cap": 14,
+            "bonus_xp": 3.0,
+            "round_xp": 0.01,
+            "tap": { "from": 0.62, "to": 0.78, "bonus": 1.0 },
+            "payout": { "ironwood": 4, "hardwood": 4, "lens": 1 },
+            "upgrades": [
+              {
+                "id": "stapler",
+                "name": "Stapler",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["ironwood", 16], ["hardwood", 58], ["lens", 3]]
+              },
+              {
+                "id": "coffee",
+                "name": "Coffee",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["bottled-honey", 3], ["ironwood", 22], ["hardwood", 70], ["bottled-honey", 7]]
+              },
+              {
+                "id": "cabinet",
+                "name": "Cabinet",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 46], ["ironwood", 26], ["bottled-honey", 6]]
+              }
+            ],
+            "tally": ["desk cleared", "desks cleared"]
+          }
         },
         {
           "id": "chop-a-tree-in-four-timelines",
@@ -7341,7 +8937,43 @@
               0.58
             ]
           },
-          "background": "assets/content/woodcutting/backgrounds/05-finale.png"
+          "background": "assets/content/woodcutting/backgrounds/05-finale.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "timelines",
+            "mode": "timelines",
+            "round_xp": 0.02,
+            "timelines": [
+              { "name": "Past", "wood": 2, "bonus_xp": 0.5, "payout": {"softwood": 6} },
+              { "name": "Now", "wood": 3, "bonus_xp": 1.0, "payout": {"hardwood": 6} },
+              { "name": "Future", "wood": 4, "bonus_xp": 1.6, "payout": {"ironwood": 4, "glass": 3} },
+              { "name": "Far off", "wood": 5, "bonus_xp": 2.4, "payout": {"ironwood": 6, "lens": 1, "bottled-honey": 1} }
+            ],
+            "upgrades": [
+              {
+                "id": "clock",
+                "name": "Clockwork",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["ironwood", 18], ["lens", 3], ["bottled-honey", 6]]
+              },
+              {
+                "id": "diary",
+                "name": "Diary",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["lens", 2], ["ironwood", 26], ["hardwood", 72], ["lens", 4]]
+              },
+              {
+                "id": "pockets",
+                "name": "Pockets",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 50], ["ironwood", 30], ["bottled-honey", 7]]
+              }
+            ],
+            "tally": ["timeline cleared", "timelines cleared"]
+          }
         },
         {
           "id": "chop-super-tall-tree",
@@ -7862,7 +9494,7 @@
           "id": "grove-ironwood",
           "name": "Ironwood Grove",
           "unlock": 80,
-          "sort_unlock": 80,
+          "sort_unlock": 79,
           "tier": 1,
           "seconds": 11.0,
           "stamina": 6,
@@ -7933,6 +9565,236 @@
               "whole": true
             }
           ]
+        },
+        {
+          "id": "sugar-maples",
+          "tier": 9,
+          "name": "Sugar Maples",
+          "unlock": 27,
+          "sort_unlock": 27,
+          "stamina": 3,
+          "seconds": 6.0,
+          "xp": 46,
+          "success": 88,
+          "rewards": { "xp": 46 },
+          "costs": { "stamina": 3 },
+          "production_tier_perks_exempt": true,
+          "mastery_enabled": false,
+          "art": "assets/content/woodcutting/actions/sugar-maples.png",
+          "background": "assets/content/scenes/backdrops/sugarbush.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "stock",
+            "mode": "stock",
+            "slots": 3,
+            "fill": 300,
+            "tend": 14,
+            "bonus_xp": 2.0,
+            "round_xp": 0.01,
+            "payout": { "honey": 2, "softwood": 2 },
+            "upgrades": [
+              {
+                "id": "trees",
+                "name": "Trees",
+                "effect": "slots",
+                "amount": 1,
+                "costs": [["softwood", 32], ["glass", 8], ["wooden-parts", 5]]
+              },
+              {
+                "id": "spouts",
+                "name": "Spouts",
+                "effect": "fill",
+                "amount": 0.25,
+                "costs": [["glass", 5], ["softwood", 30], ["honey", 8], ["wooden-parts", 5]]
+              },
+              {
+                "id": "buckets",
+                "name": "Buckets",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["softwood", 28], ["honey", 7], ["glass", 10]]
+              }
+            ],
+            "tally": ["bucket emptied", "buckets emptied"]
+          }
+        },
+        {
+          "id": "chop-a-tree-that-chops-back",
+          "tier": 27,
+          "name": "Chop A Tree That Chops Back",
+          "unlock": 83,
+          "sort_unlock": 83,
+          "stamina": 11,
+          "seconds": 11.5,
+          "xp": 300,
+          "success": 40,
+          "rewards": { "xp": 300 },
+          "costs": { "stamina": 11 },
+          "art": "assets/content/woodcutting/actions/chop-a-tree-that-chops-back.png",
+          "background": "assets/content/woodcutting/backgrounds/05-finale.png"
+        },
+        {
+          "id": "climb-the-world-tree",
+          "tier": 28,
+          "name": "Climb The World Tree",
+          "unlock": 86,
+          "sort_unlock": 86,
+          "stamina": 12,
+          "seconds": 11.8,
+          "xp": 318,
+          "success": 40,
+          "rewards": { "xp": 318 },
+          "costs": { "stamina": 12 },
+          "art": "assets/content/woodcutting/actions/climb-the-world-tree.png",
+          "background": "assets/content/woodcutting/backgrounds/05-finale.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "climb",
+            "mode": "climb",
+            "mark": 10,
+            "mark_xp": 0.005,
+            "mark_xp_cap": 0.5,
+            "slip": 0.5,
+            "bonus_xp": 3.0,
+            "payout": { "ironwood": 6, "bottled-honey": 1 },
+            "upgrades": [
+              {
+                "id": "gloves",
+                "name": "Gloves",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["ironwood", 26], ["lens", 4], ["ironwood", 58], ["bottled-honey", 12]]
+              },
+              {
+                "id": "rope",
+                "name": "Rope",
+                "effect": "grip",
+                "amount": 0.25,
+                "costs": [["hardwood", 80], ["bottled-honey", 6], ["ironwood", 50]]
+              },
+              {
+                "id": "basket",
+                "name": "Basket",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 70], ["ironwood", 44], ["lens", 6]]
+              }
+            ],
+            "tally": ["branch reached", "branches reached"]
+          }
+        },
+        {
+          "id": "fell-the-upside-down-tree",
+          "tier": 29,
+          "name": "Fell The Upside Down Tree",
+          "unlock": 90,
+          "sort_unlock": 90,
+          "stamina": 12,
+          "seconds": 12.3,
+          "xp": 345,
+          "success": 38,
+          "rewards": { "xp": 345 },
+          "costs": { "stamina": 12 },
+          "art": "assets/content/woodcutting/actions/fell-the-upside-down-tree.png",
+          "background": "assets/content/woodcutting/backgrounds/05-finale.png"
+        },
+        {
+          "id": "plant-the-last-forest",
+          "tier": 30,
+          "name": "Plant The Last Forest",
+          "unlock": 94,
+          "sort_unlock": 94,
+          "stamina": 13,
+          "seconds": 12.8,
+          "xp": 378,
+          "success": 40,
+          "rewards": { "xp": 378 },
+          "costs": { "stamina": 13 },
+          "art": "assets/content/woodcutting/actions/plant-the-last-forest.png",
+          "background": "assets/content/scenes/backdrops/wasteland.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "forest",
+            "mode": "round",
+            "steps": 15,
+            "bonus_xp": 5.0,
+            "round_xp": 0.01,
+            "tap": { "from": 0.52, "to": 0.7, "bonus": 1.0 },
+            "payout": { "ironwood": 8, "hardwood": 8, "honey": 6 },
+            "upgrades": [
+              {
+                "id": "soil",
+                "name": "Good soil",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["ironwood", 36], ["hardwood", 110], ["bottled-honey", 10]]
+              },
+              {
+                "id": "water",
+                "name": "Water can",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["glass", 30], ["ironwood", 44], ["lens", 6], ["bottled-honey", 13]]
+              },
+              {
+                "id": "seeds",
+                "name": "Rare seeds",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 100], ["bottled-honey", 8], ["ironwood", 74]]
+              }
+            ],
+            "tally": ["forest planted", "forests planted"]
+          }
+        },
+        {
+          "id": "chop-the-progress-bar",
+          "tier": 31,
+          "name": "Chop The Progress Bar",
+          "unlock": 99,
+          "sort_unlock": 99,
+          "stamina": 14,
+          "seconds": 13.4,
+          "xp": 430,
+          "success": 39,
+          "rewards": { "xp": 430 },
+          "costs": { "stamina": 14 },
+          "art": "assets/content/woodcutting/actions/chop-the-progress-bar.png",
+          "background": "assets/content/scenes/backdrops/sawmill.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "bar",
+            "mode": "round",
+            "steps": 8,
+            "bonus_xp": 4.0,
+            "round_xp": 0.01,
+            "tap": { "from": 0.72, "to": 0.86, "bonus": 1.0 },
+            "payout": { "ironwood": 9, "lens": 2, "bottled-honey": 2 },
+            "upgrades": [
+              {
+                "id": "edge",
+                "name": "Fine edge",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["ironwood", 42], ["lens", 8], ["bottled-honey", 14]]
+              },
+              {
+                "id": "focus",
+                "name": "Focus",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["hardwood", 95], ["ironwood", 52], ["lens", 7], ["bottled-honey", 15]]
+              },
+              {
+                "id": "splinters",
+                "name": "Splinters",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 112], ["ironwood", 80], ["lens", 11]]
+              }
+            ],
+            "tally": ["bar chopped", "bars chopped"]
+          }
         }
       ]
     },
@@ -8036,6 +9898,60 @@
             ]
           },
           "background": "assets/content/fishing/backgrounds/00-tide-pool-shallows.png",
+          "area": "beach"
+        },
+        {
+          "id": "crab-pots",
+          "tier": 4,
+          "name": "Crab Pots",
+          "unlock": 5,
+          "sort_unlock": 5,
+          "stamina": 1,
+          "seconds": 4.0,
+          "xp": 6,
+          "success": 90,
+          "rewards": { "xp": 6, "fish_min": 0, "fish_max": 0 },
+          "costs": { "stamina": 1 },
+          "production_tier_perks_exempt": true,
+          "mastery_enabled": false,
+          "art": "assets/content/fishing/actions/crab-pots.png",
+          "background": "assets/content/scenes/backdrops/seabed.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "stock",
+            "mode": "stock",
+            "slots": 3,
+            "fill": 180,
+            "tend": 12,
+            "bonus_xp": 1.6,
+            "round_xp": 0.01,
+            "payout": { "fish": 5, "sand": 2 },
+            "upgrades": [
+              {
+                "id": "pots",
+                "name": "More pots",
+                "effect": "slots",
+                "amount": 1,
+                "costs": [["scrapwood", 14], ["softwood", 18], ["softwood", 34]]
+              },
+              {
+                "id": "bait",
+                "name": "Better bait",
+                "effect": "fill",
+                "amount": 0.25,
+                "costs": [["berries", 10], ["sand", 14], ["berries", 26], ["softwood", 30]]
+              },
+              {
+                "id": "buckets",
+                "name": "Big buckets",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["sand", 10], ["scrapwood", 24], ["softwood", 26]]
+              }
+            ],
+            "tally": ["pot emptied", "pots emptied"]
+          },
+          "kind": "fishing_training",
           "area": "beach"
         },
         {
@@ -8169,6 +10085,86 @@
           "area": "river"
         },
         {
+          "id": "fill-the-aquarium",
+          "tier": 6,
+          "name": "Fill The Aquarium",
+          "unlock": 20,
+          "sort_unlock": 20,
+          "stamina": 2,
+          "seconds": 4.0,
+          "xp": 20,
+          "success": 78,
+          "rewards": { "xp": 20, "fish_min": 0, "fish_max": 0 },
+          "costs": { "stamina": 2 },
+          "production_tier_perks_exempt": true,
+          "mastery_enabled": false,
+          "art": "assets/content/fishing/actions/fill-the-aquarium.png",
+          "background": "assets/content/scenes/backdrops/fishhut.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "tank",
+            "mode": "tank",
+            "steps": 4,
+            "growth": 0.5,
+            "steps_cap": 14,
+            "bonus_xp": 2.6,
+            "round_xp": 0.005,
+            "payout": { "berries": 4, "glass": 1 },
+            "names": [
+              "Gary the Minnow",
+              "Shelly the Clam",
+              "Pinchy the Crab",
+              "Trudy the Trout",
+              "Buster the Bass",
+              "Sam the Salmon",
+              "Neil the Eel",
+              "Rocky the Lobster",
+              "Frosty the Snowfish",
+              "Pearl the Oyster",
+              "Coral the Reef Fish",
+              "Greg Eightlegs",
+              "Tina the Tuna",
+              "Pointy Pete",
+              "Bitey the Shark",
+              "Lana the Lanternfish",
+              "Gloomy the Angler",
+              "Jelly Kelly",
+              "Sparky the Eel",
+              "Ray the Storm Ray",
+              "Goldie the Koi",
+              "Old Man Coelacanth",
+              "A Tiny Leviathan",
+              "Star the Starfish"
+            ],
+            "upgrades": [
+              {
+                "id": "reel",
+                "name": "Fast reel",
+                "effect": "step",
+                "amount": 0.25,
+                "costs": [["softwood", 26], ["honey", 5], ["glass", 7]]
+              },
+              {
+                "id": "plants",
+                "name": "Sea plants",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["sand", 30], ["softwood", 30], ["glass", 7], ["wooden-parts", 4]]
+              },
+              {
+                "id": "tickets",
+                "name": "Tickets",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["berries", 32], ["honey", 6], ["softwood", 44]]
+              }
+            ],
+            "tally": ["fish moved in", "fish moved in"]
+          },
+          "kind": "fishing_training",
+          "area": "river"
+        },
+        {
           "id": "drain-gate",
           "tier": 7,
           "name": "Drain Gate",
@@ -8263,8 +10259,55 @@
               0.5
             ]
           },
-          "background": "assets/content/fishing/backgrounds/sewer-pipe-outlet.png",
-          "area": "sewers"
+          "background": "assets/content/scenes/backdrops/sewer.png",
+          "area": "sewers",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "duel",
+            "mode": "duel",
+            "steps": 6,
+            "growth": 1,
+            "steps_cap": 14,
+            "slip": 1.0,
+            "bonus_xp": 3.0,
+            "round_xp": 0.01,
+            "tap": { "from": 0.58, "to": 0.76, "bonus": 1.0 },
+            "payout": { "fish": 12, "honey": 2 },
+            "names": [
+              "Rat King",
+              "Rat Emperor",
+              "Rat King's Mom",
+              "Rat Landlord",
+              "Rat Wizard",
+              "Rat CEO",
+              "Rat Grandpa",
+              "The First Rat"
+            ],
+            "upgrades": [
+              {
+                "id": "boots",
+                "name": "Grip boots",
+                "effect": "grip",
+                "amount": 0.25,
+                "costs": [["softwood", 30], ["glass", 7], ["honey", 7]]
+              },
+              {
+                "id": "arms",
+                "name": "Strong arms",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["wooden-parts", 4], ["honey", 7], ["glass", 9]]
+              },
+              {
+                "id": "cheese",
+                "name": "Big cheese",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["honey", 5], ["softwood", 42], ["glass", 9]]
+              }
+            ],
+            "tally": ["cheese won", "cheeses won"]
+          }
         },
         {
           "id": "tunnel-pool",
@@ -8370,8 +10413,43 @@
               0.42
             ]
           },
-          "background": "assets/content/fishing/backgrounds/01-pond-dock.png",
-          "area": "pier"
+          "background": "assets/content/scenes/backdrops/dockbay.png",
+          "area": "pier",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "stock",
+            "mode": "stock",
+            "slots": 3,
+            "fill": 360,
+            "tend": 16,
+            "bonus_xp": 2.0,
+            "round_xp": 0.01,
+            "payout": { "fish": 8, "wooden-parts": 1 },
+            "upgrades": [
+              {
+                "id": "berths",
+                "name": "More berths",
+                "effect": "slots",
+                "amount": 1,
+                "costs": [["hardwood", 18], ["wooden-parts", 5], ["hardwood", 34]]
+              },
+              {
+                "id": "beacon",
+                "name": "Lighthouse",
+                "effect": "fill",
+                "amount": 0.25,
+                "costs": [["glass", 9], ["hardwood", 18], ["bottled-honey", 2], ["lens", 1]]
+              },
+              {
+                "id": "cargo",
+                "name": "Big cargo",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 16], ["glass", 12], ["wooden-parts", 7]]
+              }
+            ],
+            "tally": ["boat unloaded", "boats unloaded"]
+          }
         },
         {
           "id": "ice-hole",
@@ -8476,8 +10554,55 @@
               0.485
             ]
           },
-          "background": "assets/content/fishing/backgrounds/05-coral-reef-shallows.png",
-          "area": "reef"
+          "background": "assets/content/scenes/backdrops/bayou.png",
+          "area": "reef",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "duel",
+            "mode": "duel",
+            "steps": 6,
+            "growth": 1,
+            "steps_cap": 15,
+            "slip": 0.8,
+            "bonus_xp": 3.0,
+            "round_xp": 0.01,
+            "tap": { "from": 0.6, "to": 0.78, "bonus": 1.0 },
+            "payout": { "fish": 16, "hardwood": 4 },
+            "names": [
+              "Sir Whiskers",
+              "Lady Chainmail",
+              "Tin Can Tina",
+              "Baron von Barbel",
+              "Captain Rivet",
+              "The Iron Catfish",
+              "Grandma Steel",
+              "The Whole Army"
+            ],
+            "upgrades": [
+              {
+                "id": "line",
+                "name": "Tough line",
+                "effect": "grip",
+                "amount": 0.25,
+                "costs": [["hardwood", 24], ["glass", 13], ["bottled-honey", 3]]
+              },
+              {
+                "id": "opener",
+                "name": "Can opener",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["wooden-parts", 6], ["hardwood", 30], ["lens", 1]]
+              },
+              {
+                "id": "scrap",
+                "name": "Spare parts",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 22], ["wooden-parts", 7], ["bottled-honey", 3]]
+              }
+            ],
+            "tally": ["catfish landed", "catfish landed"]
+          }
         },
         {
           "id": "reef-cage",
@@ -8638,8 +10763,55 @@
               0.5
             ]
           },
-          "background": "assets/content/combo/fishing/backgrounds/fight-a-shark.png",
-          "area": "sea"
+          "background": "assets/content/scenes/backdrops/opensea.png",
+          "area": "sea",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "duel",
+            "mode": "duel",
+            "steps": 5,
+            "growth": 1,
+            "steps_cap": 14,
+            "slip": 0.75,
+            "bonus_xp": 3.2,
+            "round_xp": 0.01,
+            "tap": { "from": 0.8, "to": 0.92, "bonus": 1.0 },
+            "payout": { "fish": 20, "hardwood": 5, "glass": 2 },
+            "names": [
+              "Nibbles",
+              "Jawsephine",
+              "Mr. Bitey",
+              "Sharkspeare",
+              "Finn",
+              "Great White Dwight",
+              "Chompsky",
+              "Megalodonna"
+            ],
+            "upgrades": [
+              {
+                "id": "planks",
+                "name": "Thick planks",
+                "effect": "grip",
+                "amount": 0.25,
+                "costs": [["hardwood", 36], ["wooden-parts", 7], ["bottled-honey", 4]]
+              },
+              {
+                "id": "glove",
+                "name": "Boop glove",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["bottled-honey", 2], ["hardwood", 42], ["lens", 2]]
+              },
+              {
+                "id": "hold",
+                "name": "Big hold",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 34], ["glass", 18], ["lens", 2]]
+              }
+            ],
+            "tally": ["shark booped", "sharks booped"]
+          }
         },
         {
           "id": "night-reef",
@@ -8717,8 +10889,52 @@
               0.43
             ]
           },
-          "background": "assets/content/combo/fishing/backgrounds/loot-a-pirate-ship.png",
-          "area": "sea"
+          "background": "assets/content/scenes/backdrops/shipdeck.png",
+          "area": "sea",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "search",
+            "mode": "search",
+            "spots": 6,
+            "bonus_xp": 3.0,
+            "round_xp": 0.01,
+            "payout": { "hardwood": 5, "bottled-honey": 1 },
+            "finds": [
+              { "name": "Cannonball", "weight": 24, "art": "f-cannonball", "payout": {"hardwood": 1} },
+              { "name": "Hook", "weight": 16, "art": "f-hook", "payout": {"glass": 2} },
+              { "name": "Coins", "weight": 20, "art": "f-coin", "payout": {"hardwood": 2} },
+              { "name": "Bottle of rum", "weight": 13, "art": "f-rum", "payout": {"honey": 3} },
+              { "name": "Captain's wig", "weight": 9, "art": "f-wig", "payout": {"berries": 6} },
+              { "name": "A map", "weight": 7, "art": "f-map", "payout": {"wooden-parts": 2} },
+              { "name": "Parrot", "weight": 5, "art": "f-parrot", "payout": {"honey": 6}, "rare": true },
+              { "name": "Ruby", "weight": 4, "art": "f-gem", "payout": {"lens": 1}, "rare": true },
+              { "name": "Crown", "weight": 2, "art": "f-crown", "payout": {"bottled-honey": 2}, "rare": true }
+            ],
+            "upgrades": [
+              {
+                "id": "nose",
+                "name": "Parrot nose",
+                "effect": "luck",
+                "amount": 0.5,
+                "costs": [["hardwood", 38], ["glass", 18], ["bottled-honey", 4]]
+              },
+              {
+                "id": "legend",
+                "name": "Legend",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["hardwood", 36], ["lens", 1], ["hardwood", 58], ["bottled-honey", 4]]
+              },
+              {
+                "id": "chests",
+                "name": "Big chests",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 38], ["wooden-parts", 9], ["lens", 2]]
+              }
+            ],
+            "tally": ["ship looted", "ships looted"]
+          }
         },
         {
           "id": "storm-ripple",
@@ -8832,6 +11048,81 @@
           "area": "reef"
         },
         {
+          "id": "drifting-bottles",
+          "tier": 17,
+          "name": "Drifting Bottles",
+          "unlock": 76,
+          "sort_unlock": 76,
+          "stamina": 5,
+          "seconds": 4.0,
+          "xp": 82,
+          "success": 54,
+          "rewards": { "xp": 82, "fish_min": 0, "fish_max": 0 },
+          "costs": { "stamina": 5 },
+          "production_tier_perks_exempt": true,
+          "mastery_enabled": false,
+          "art": "assets/content/fishing/actions/drifting-bottles.png",
+          "background": "assets/content/scenes/backdrops/driftbay.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "search",
+            "mode": "search",
+            "spots": 6,
+            "bonus_xp": 3.2,
+            "round_xp": 0.01,
+            "payout": { "ironwood": 3, "glass": 4 },
+            "finds": [
+              { "name": "\"Send snacks\"", "weight": 20, "art": "fishing/note-text", "payout": {"berries": 6} },
+              { "name": "\"Wrong beach\"", "weight": 17, "art": "fishing/note-q", "payout": {"glass": 2} },
+              { "name": "\"You again?\"", "weight": 15, "art": "fishing/note-smile", "payout": {"hardwood": 2} },
+              { "name": "An invoice", "weight": 14, "art": "fishing/note-coin", "payout": {"hardwood": 3} },
+              { "name": "A love letter", "weight": 11, "art": "fishing/note-heart", "payout": {"honey": 4} },
+              { "name": "\"Help! Bored!\"", "weight": 10, "art": "fishing/note-skull", "payout": {"glass": 3} },
+              {
+                "name": "A fish wrote this",
+                "weight": 7,
+                "art": "fishing/note-fish",
+                "payout": { "ironwood": 2 },
+                "rare": true
+              },
+              { "name": "A postcard", "weight": 4, "art": "fishing/note-stamp", "payout": {"lens": 1}, "rare": true },
+              {
+                "name": "Map to this bottle",
+                "weight": 2,
+                "art": "fishing/note-map",
+                "payout": { "bottled-honey": 3 },
+                "rare": true
+              }
+            ],
+            "upgrades": [
+              {
+                "id": "glasses",
+                "name": "Glasses",
+                "effect": "luck",
+                "amount": 0.5,
+                "costs": [["glass", 18], ["ironwood", 22], ["lens", 4]]
+              },
+              {
+                "id": "replies",
+                "name": "Replies",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["ironwood", 14], ["glass", 28], ["hardwood", 70], ["lens", 3]]
+              },
+              {
+                "id": "stamps",
+                "name": "Stamps",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 50], ["ironwood", 30], ["bottled-honey", 6]]
+              }
+            ],
+            "tally": ["bay cleared", "bays cleared"]
+          },
+          "kind": "fishing_training",
+          "area": "stormy_sea"
+        },
+        {
           "id": "storm-line",
           "tier": 17,
           "name": "Storm Line",
@@ -8885,6 +11176,58 @@
             ]
           },
           "background": "assets/content/fishing/backgrounds/09-deep-sea-abyss.png",
+          "area": "deep_sea"
+        },
+        {
+          "id": "dive-below-the-map",
+          "tier": 24,
+          "name": "Dive Below The Map",
+          "unlock": 84,
+          "sort_unlock": 84,
+          "stamina": 7,
+          "seconds": 4.0,
+          "xp": 96,
+          "success": 52,
+          "rewards": { "xp": 96, "fish_min": 0, "fish_max": 0 },
+          "costs": { "stamina": 7 },
+          "art": "assets/content/fishing/actions/dive-below-the-map.png",
+          "background": "assets/content/fishing/backgrounds/09-deep-sea-abyss.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "climb",
+            "mode": "climb",
+            "mark": 10,
+            "mark_xp": 0.005,
+            "mark_xp_cap": 0.5,
+            "slip": 0.5,
+            "bonus_xp": 3.0,
+            "payout": { "ironwood": 5, "glass": 4 },
+            "upgrades": [
+              {
+                "id": "flippers",
+                "name": "Flippers",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["ironwood", 26], ["lens", 4], ["ironwood", 58], ["bottled-honey", 12]]
+              },
+              {
+                "id": "belt",
+                "name": "Lead belt",
+                "effect": "grip",
+                "amount": 0.25,
+                "costs": [["hardwood", 80], ["bottled-honey", 6], ["ironwood", 50]]
+              },
+              {
+                "id": "net",
+                "name": "Salvage net",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 70], ["ironwood", 44], ["lens", 6]]
+              }
+            ],
+            "tally": ["stop reached", "stops reached"]
+          },
+          "kind": "fishing_training",
           "area": "deep_sea"
         },
         {
@@ -9009,6 +11352,78 @@
           "archetype": "steady"
         },
         {
+          "id": "arm-wrestle-the-kraken",
+          "tier": 25,
+          "name": "Arm Wrestle The Kraken",
+          "unlock": 92,
+          "sort_unlock": 92,
+          "stamina": 8,
+          "seconds": 4.0,
+          "xp": 108,
+          "success": 48,
+          "rewards": { "xp": 108, "fish_min": 0, "fish_max": 0 },
+          "costs": { "stamina": 8 },
+          "art": "assets/content/fishing/actions/arm-wrestle-the-kraken.png",
+          "background": "assets/content/scenes/backdrops/stormcove.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "duel",
+            "mode": "duel",
+            "steps": 8,
+            "growth": 1,
+            "steps_cap": 18,
+            "slip": 0.7,
+            "bonus_xp": 4.0,
+            "round_xp": 0.01,
+            "tap": { "from": 0.56, "to": 0.72, "bonus": 1.0 },
+            "payout": { "fish": 60, "ironwood": 6, "bottled-honey": 2 },
+            "names": ["First arm", "Second arm", "Third arm", "Fourth arm", "Fifth arm", "Sixth arm", "Seventh arm", "Eighth arm"],
+            "upgrades": [
+              {
+                "id": "chalk",
+                "name": "Chalk",
+                "effect": "grip",
+                "amount": 0.25,
+                "costs": [["hardwood", 88], ["bottled-honey", 7], ["ironwood", 62]]
+              },
+              {
+                "id": "biceps",
+                "name": "Biceps",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["ironwood", 34], ["lens", 6], ["ironwood", 70], ["bottled-honey", 13]]
+              },
+              {
+                "id": "bets",
+                "name": "Side bets",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 92], ["ironwood", 56], ["lens", 8]]
+              }
+            ],
+            "tally": ["arm beaten", "arms beaten"]
+          },
+          "kind": "fishing_training",
+          "area": "stormy_sea"
+        },
+        {
+          "id": "net-a-falling-star",
+          "tier": 26,
+          "name": "Net A Falling Star",
+          "unlock": 94,
+          "sort_unlock": 94,
+          "stamina": 8,
+          "seconds": 4.0,
+          "xp": 118,
+          "success": 46,
+          "rewards": { "xp": 118, "fish_min": 0, "fish_max": 0 },
+          "costs": { "stamina": 8 },
+          "art": "assets/content/fishing/actions/net-a-falling-star.png",
+          "background": "assets/content/fishing/backgrounds/11-cosmic-dream-sea.png",
+          "kind": "fishing_training",
+          "area": "space"
+        },
+        {
           "id": "reflection",
           "tier": 23,
           "name": "Reflection",
@@ -9035,6 +11450,91 @@
           },
           "background": "assets/content/fishing/backgrounds/11-cosmic-dream-sea.png",
           "area": "space"
+        },
+        {
+          "id": "fish-in-a-black-hole",
+          "tier": 27,
+          "name": "Fish In A Black Hole",
+          "unlock": 97,
+          "sort_unlock": 97,
+          "stamina": 9,
+          "seconds": 4.0,
+          "xp": 126,
+          "success": 44,
+          "rewards": { "xp": 126, "fish_min": 0, "fish_max": 0 },
+          "costs": { "stamina": 9 },
+          "art": "assets/content/fishing/actions/fish-in-a-black-hole.png",
+          "background": "assets/content/fishing/backgrounds/11-cosmic-dream-sea.png",
+          "kind": "fishing_training",
+          "area": "space"
+        },
+        {
+          "id": "fish-for-compliments",
+          "tier": 28,
+          "name": "Fish For Compliments",
+          "unlock": 99,
+          "sort_unlock": 99,
+          "stamina": 9,
+          "seconds": 4.0,
+          "xp": 140,
+          "success": 50,
+          "rewards": { "xp": 140, "fish_min": 0, "fish_max": 0 },
+          "costs": { "stamina": 9 },
+          "art": "assets/content/fishing/actions/fish-for-compliments.png",
+          "background": "assets/content/scenes/backdrops/pond.png",
+          "presentation": { "stage": "scene", "height": 860 },
+          "scene": {
+            "kind": "praise",
+            "mode": "praise",
+            "steps": 20,
+            "bonus_xp": 4.5,
+            "round_xp": 0.01,
+            "payout": { "ironwood": 9, "lens": 2, "bottled-honey": 2 },
+            "names": [
+              "Nice hat!",
+              "Great form!",
+              "You look tall!",
+              "So blue!",
+              "What a cast!",
+              "Marry me!",
+              "My hero!",
+              "Best human!",
+              "Love the arms!",
+              "Such patience!",
+              "You smell fine!",
+              "Iconic!",
+              "Great posture!",
+              "Five stars!",
+              "Wow!",
+              "Teach me!"
+            ],
+            "upgrades": [
+              {
+                "id": "smile",
+                "name": "Big smile",
+                "effect": "step",
+                "amount": 0.2,
+                "costs": [["ironwood", 42], ["lens", 8], ["bottled-honey", 14]]
+              },
+              {
+                "id": "mirror",
+                "name": "Mirror",
+                "effect": "xp",
+                "amount": 0.05,
+                "costs": [["hardwood", 95], ["ironwood", 52], ["lens", 7], ["bottled-honey", 15]]
+              },
+              {
+                "id": "fanclub",
+                "name": "Fan club",
+                "effect": "payout",
+                "amount": 0.25,
+                "costs": [["hardwood", 112], ["ironwood", 80], ["lens", 11]]
+              }
+            ],
+            "tally": ["party earned", "parties earned"]
+          },
+          "kind": "fishing_training",
+          "area": "river"
         }
       ],
       "areas": [

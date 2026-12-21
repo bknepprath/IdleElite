@@ -593,7 +593,7 @@ static func root_height_for_action(action: Dictionary, expanded: bool, uses_diam
 	if uses_diamond_arena:
 		return float(diamond_height) + depth_offset_y
 	var wisdom_height := WISDOM_REQUIREMENT_LAYOUT_HEIGHT if int(action.get("wisdom_required", 0)) > 0 else 0.0
-	var actual_depth := RECOVERY_ACTIVITY_CARD_DEPTH_OFFSET.y if RecoveryModules.has_recovery(action) else depth_offset_y
+	var actual_depth := RECOVERY_ACTIVITY_CARD_DEPTH_OFFSET.y if RecoveryModules.uses_rest_card(action) else depth_offset_y
 	var base := expanded_height if expanded else action_card_height
 	return face_height_for_action(action, base, host) + actual_depth + wisdom_height + (preload("res://scripts/ui/timed_event_header.gd").HEIGHT if action.get("kind") == "event_activity" else 0.0)
 
@@ -603,7 +603,7 @@ static func face_height_for_action(action: Dictionary, base_height: float, host:
 		if action.presentation.has("built_height") and host != null and host._production_runtime().state.wheel_built:
 			return maxf(base_height, float(action.presentation.built_height))
 		return maxf(base_height,float(action.presentation.get("height",520)))
-	return base_height + (RECOVERY_ACTIVITY_CONTENT_EXTRA_HEIGHT if RecoveryModules.has_recovery(action) else 0.0)
+	return base_height + (RECOVERY_ACTIVITY_CONTENT_EXTRA_HEIGHT if RecoveryModules.uses_rest_card(action) else 0.0)
 
 
 # On an activity with a Wisdom row the progress bar stays under the picture and
@@ -612,7 +612,7 @@ static func face_height_for_action(action: Dictionary, base_height: float, host:
 # the card, and its Wisdom note opens above the bar. Left under the picture, the
 # bar and the card's own curved foot showed as two curved bars.
 static func wisdom_opens_above_bar(action: Dictionary) -> bool:
-	return RecoveryModules.has_recovery(action) and int(action.get("wisdom_required", 0)) == 0
+	return RecoveryModules.uses_rest_card(action) and int(action.get("wisdom_required", 0)) == 0
 
 
 static func mat_collection_layout_height(skill_id: String, action: Dictionary, has_mat_rewards: bool, running_skill_id: String, running_action_id: String, mat_collection_area_height: float) -> float:
@@ -822,7 +822,7 @@ static func button_face(fill: Color, radius: float) -> StyleBoxFlat:
 
 
 static func apply_recovery_progress_rail_shape(host, bar: ActivityProgressRail, action: Dictionary) -> void:
-	if bar == null or not RecoveryModules.has_recovery(action): return
+	if bar == null or not RecoveryModules.uses_rest_card(action): return
 	bar.offset_top = -RECOVERY_WIDE_U_RAIL_HEIGHT
 	bar.offset_bottom = -host.ACTION_PROGRESS_RAIL_INSET
 	bar.bottom_radius = host.ACTION_CARD_FACE_RADIUS
@@ -834,7 +834,7 @@ static func apply_recovery_progress_rail_shape(host, bar: ActivityProgressRail, 
 
 
 static func apply_recovery_card_depth_shape(depth: ActivityCardDepth, action: Dictionary) -> void:
-	if depth == null or not RecoveryModules.has_recovery(action): return
+	if depth == null or not RecoveryModules.uses_rest_card(action): return
 	depth.bottom_shape = "wide_u"
 	depth.draw_lip_lines = true
 	depth.wide_u_bottom_rise = RECOVERY_WIDE_U_BOTTOM_RISE
@@ -843,7 +843,7 @@ static func apply_recovery_card_depth_shape(depth: ActivityCardDepth, action: Di
 
 
 static func apply_recovery_card_background_shape(bg: Control, action: Dictionary) -> void:
-	if bg == null or not RecoveryModules.has_recovery(action): return
+	if bg == null or not RecoveryModules.uses_rest_card(action): return
 	var rounded_bg := bg as RoundedTextureRect
 	if rounded_bg == null: return
 	rounded_bg.bottom_shape = "wide_u"

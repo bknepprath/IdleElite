@@ -30,7 +30,7 @@ var elapsed := 0.0
 static func height_for(data: Dictionary, _focused := true) -> float:
 	var material := str((data.get("unlock_project", {}) as Dictionary).get("material", "timber"))
 	var cover_clearance := 0.0 if material in ["timber", "stone"] else 96.0
-	return cover_clearance + Styles.face_height_for_action(data, 360.0) + (Styles.RECOVERY_ACTIVITY_CARD_DEPTH_OFFSET.y if Recovery.has_recovery(data) else Styles.NORMAL_ACTIVITY_CARD_DEPTH_OFFSET.y)
+	return cover_clearance + Styles.face_height_for_action(data, 360.0) + (Styles.RECOVERY_ACTIVITY_CARD_DEPTH_OFFSET.y if Recovery.uses_rest_card(data) else Styles.NORMAL_ACTIVITY_CARD_DEPTH_OFFSET.y)
 
 func setup(host_ref, owner_skill: String, data: Dictionary, width: float, _focused := true) -> void:
 	host = host_ref

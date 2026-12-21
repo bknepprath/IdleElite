@@ -88,11 +88,27 @@ The rim fills once per rank. Use the remainder after completed ranks and keep th
 
 The first three ranks improve the next tier by 12 percentage points of success, 6% less stamina cost (6% more food in Fishing) and 5% less action time, in that order. Ranks 4 through 20 repeat that order using `post_gold_basis_points`. One basis point is 0.01 percentage points. At rank 10 the increase is 0.15 points of success. At rank 20 the final totals are 16.8 points of success, 9.34% less stamina cost or more food, and 7.26% less time. For groves apply the success increase proportionally to the chance of felling a tree. Use the same action time bonus for the swing or shot timer and its preview.
 
-On the last banner, replace success with 5% skill-wide medal XP at Bronze, then apply later success increments to medal XP. Silver and Gold benefit that tier. Preserve the next-tier perks on later arenas without a banner. Independently, each medal above Gold adds its share of 1% skill-wide medal XP per rank up to rank 20. Keep fractional rewards through saves and offline play. Test all skills with `scripts/tests/tier_support_goals.gd`.
+On the last banner, replace success with 5% skill-wide medal XP at Bronze, then apply later success increments to medal XP. Silver and Gold benefit that tier. Preserve the next-tier perks on later arenas without a banner. When higher banners are added, name the old last one in `global_rules.tier_medals.former_last_tier`. It keeps paying as a last banner, supports the banner after it and still supports every arena above it, so nobody loses a reward they earned. Independently, each medal above Gold adds its share of 1% skill-wide medal XP per rank up to rank 20. Keep fractional rewards through saves and offline play. Test all skills with `scripts/tests/tier_support_goals.gd`.
 
 `global_rules.production.medal_lens` sets the optional 25% medal XP boost and its 900 training seconds. Spend one Polished Lens on an explicit skill choice in Inventory or an open banner. Multiply the permanent medal XP reward once. Ordinary XP, drop rates and the banner count stay unchanged until the player earns medals. Save remaining time by skill in `production.medal_lens`. Count eligible training time including simulated offline work. Pause on other skills, blocked recipes, maxed activities and activities without mastery. Reject a second lens on an active skill. No automatic renewal.
 
 Validate with `scripts/tests/tier_support_goals.gd`, `scripts/tests/tier_banner_events.gd` and `scripts/tests/medal_lens.gd`.
+
+## Living scenes
+
+`scene` turns a normal activity into a living scene. It needs `"presentation": { "stage": "scene", "height": 860 }`, or a height of 560 for a rest place. The standard cycle still owns XP, stamina, success, medals, berries, missions, the queue and time away. [Living scenes](living-scenes.md) explains the modes, the files and the rule about plain activities in a row.
+
+- `kind` names the drawing in `scripts/scenes/stages/`, `mode` the rules in `scripts/scenes/scene_rules.gd`.
+- `steps`, `growth` and `steps_cap` set the size of a round. `mark` sets the distance between checkpoints of a climb. `slots` and `fill` set how many places fill by themselves and how many seconds each takes.
+- `bonus_xp` multiplies the finishing success: 2 pays three times its XP. `round_xp` adds that share for every finished round, up to `round_xp_cap`. A climb uses `mark_xp` and `mark_xp_cap` for its checkpoints instead.
+- `slip` is the ground a miss costs in a duel or a climb, as a share of one step. An upgrade with the effect `grip` takes its share off.
+- `tap` holds the part of the cycle in which a tap counts, and what it adds to the next step.
+- `payout` lists materials for a finished goal, `finds` what a search can turn up. The id `fish` pays food. Never use a tool or a hidden material.
+- `upgrades` holds two or three entries with `effect`, `amount` per level and one `costs` pair per level. Names fit one line of a third of the card. Every `xp` level raises the XP on the card by at least one.
+- `tally` holds the words for the summary after time away, for one and for many.
+- `background` is the picture behind the scene. Kinds that paint their own world leave it covered.
+
+A new module between older activities uses `production_tier_perks_exempt: true` and `mastery_enabled: false`, like the groves, so medal goals of its tier stay as they were. Players who are already past its level find it open.
 
 ## Orchard and Waterwheel
 

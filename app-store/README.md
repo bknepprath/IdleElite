@@ -4,7 +4,7 @@ Part 1 is done once. Parts 2 to 4 are the first release. Part 5 is every update 
 
 - [listing.md](listing.md): text to paste into App Store Connect
 - [answers.md](answers.md): answers to Apple's privacy, age and country questions
-- [screenshots](screenshots): ready to upload, eight for each of two iPhone sizes
+- [screenshots](screenshots): ready to upload, ten for each of two iPhone sizes
 
 `scripts/ios/build.sh check` lists what is still missing at any point.
 

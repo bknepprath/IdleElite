@@ -108,6 +108,7 @@ func load_activity_database(host) -> bool:
 	host._production_runtime().configure(activity_database)
 	host._fighting_runtime().gear.configure(activity_database.global_rules.arena_gear)
 	host._grove_runtime().configure(activity_database)
+	host._scene_runtime().configure(activity_database)
 	host.christmas.configure(activity_database.get("seasonal_events", {}))
 	host._halloween_runtime().configure(activity_database.get("seasonal_events", {}))
 	var loaded_skills = activity_database.get("skills", [])
@@ -232,6 +233,7 @@ static func _action_for_load(source: Dictionary, owner_skill_id: String, databas
 	action_data["presentation"] = (source.get("presentation", {}) as Dictionary).duplicate(true)
 	action_data["rockslide"] = (source.get("rockslide", {}) as Dictionary).duplicate(true)
 	for system in ["grove","slingshot_range"]: action_data[system] = (source.get(system,{}) as Dictionary).duplicate(true)
+	if source.get("scene") is Dictionary: action_data["scene"] = source.scene.duplicate(true)
 	action_data["rewards"]["xp"] = xp_value
 	if source.get("unlock_project", {}) is Dictionary and not (source.get("unlock_project", {}) as Dictionary).is_empty():
 		action_data["unlock_project"] = source.unlock_project.duplicate(true)

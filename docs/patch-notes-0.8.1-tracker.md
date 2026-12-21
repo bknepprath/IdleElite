@@ -20,6 +20,38 @@ The level 13 orchard starts with one berry at a time. Basket upgrades increase t
 
 The repaired Waterwheel can keep 10, 25 or 50 Glass, Bottles, Lenses, Wooden Parts or Bait in stock. Targets start off. Each order uses real materials and completes a full batch. Manual orders go first. Old saves keep paid jobs. The picker and wheel advance together during offline progress.
 
+## Living activities
+
+No skill shows more than two plain activities in a row. The longest runs used to be 27 in Thieving, 19 in Building, 8 in Woodcutting and 5 in Fighting. Fighting keeps three at levels 1 to 3, while new players learn the card. [The scene guide](living-scenes.md) explains the rule, how scenes work and how to add one.
+
+Forty-seven existing activities are now small scenes with a worker, props that change with every success, three upgrades to buy and a goal. A finished goal pays bonus XP and materials and usually adds 1% XP for good, up to 25%. In many scenes a tap at the right moment counts twice. Levels, medals and Build projects stay the same. A scene still trains, queues, pins and runs during offline progress like any other activity.
+
+Thirty-two activities are new. Every skill gets five of them between level 82 and 99, and the seven others fill long plain stretches further down.
+
+- Fighting: Barn Dojo at 21, then Headbutt A Grumpy Ram, Climb The Endless Stairs, Outstare The Ancient Tortoise, Beat Your Own Shadow and Punch The Level Cap.
+- Thieving: Thieves' Hideout at 14, then Steal The Moon, Walk Off With A Bear, Tunnel To The World's Vault, Steal Someone's Thunder and Steal This Activity.
+- Building: Tiny Town at 46, then Build A Spare Moon, Elevator Past The Clouds, Install A Door To Yesterday, Build A Bigger Hammer and Build Level 100.
+- Woodcutting: Sugar Maples at 27, then Chop A Tree That Chops Back, Climb The World Tree, Fell The Upside Down Tree, Plant The Last Forest and Chop The Progress Bar.
+- Fishing: Crab Pots at 5, Fill The Aquarium at 20 and Drifting Bottles at 76, then Dive Below The Map, Arm Wrestle The Kraken, Net A Falling Star, Fish In A Black Hole and Fish For Compliments.
+
+Six places work on their own, like the Firepit: Crab Pots, Thieves' Hideout, Barn Dojo, Sugar Maples, Anchor Tiny Boat Dock and Tiny Town. Pots, crews and houses fill up while another activity runs or the game is closed. A success empties a full one.
+
+The 20 rest activities can be furnished. Every piece restores more stamina, and resting there builds comfort. At full comfort a visitor joins. Comfort fades slowly when nobody rests.
+
+The five climbs have no end. Every mark counts as a goal and adds 0.5% XP for good, up to 50%. A miss slips back, but never past the last mark. The card shows the best height.
+
+The XP panel of a card names what its scene adds, for example "Your progress here: +12% XP".
+
+The summary after time away names the goals that were finished, for example "602 safes opened".
+
+A miss in the Practice Pool and the other Fishing training cards now counts towards their medals while away too, as it already did while playing.
+
+Tiers 9 and 10 cover levels 80 to 99. The sign shows how many medals the next rank needs. Tier rewards that were already earned stay.
+
+Players with an older save find a new activity open when they already unlocked something after it. Everybody else unlocks it like any other.
+
+In the wide desktop layout the scenery goes on at both sides of the card.
+
 ## Progression and layout
 
 Tap a barrier to work on it or pause. The relevant skill affects both speed and progress per hit. Unrevealed activities stay hidden until the first intact barrier clears. Earlier partial work and previously opened activities carry forward. The worker slides in from one side when work starts and slides away when it stops. The title and progress remain visible without tap prompts. Outlined pieces fall past the old row when it breaks.
@@ -70,6 +102,24 @@ Eight changes also reach Android and the browser:
 Publish the database rules and web pages before the iPhone release. The next Android release check also compares the live rules with this version.
 
 ## Validation
+
+### December 21, living activities
+
+These checks ran on a Mac with Godot 4.7.1, next to an untouched copy of commit `0b86fb57`.
+
+Three new tests cover the scenes. `living_scene_rules.gd` checks the rules behind every kind of goal. `scene_rule.gd` counts the plain activities in a row and works out how long goals take. `living_scenes.gd` plays all 67 scenes in the real game. It taps, misses, buys every upgrade, finishes goals, scrolls away and back, covers the cards with the jail bars and the queue, saves, loads and stays away for eight hours. All three pass. On the version before the last review, `living_scenes.gd` found 483 mistakes, so it does notice them.
+
+The 161 older tests end the same way with and without the changes, except for two that fail on the untouched copy and pass now. `wisdom_feedback.gd` is one. The other is `grove_leaf_clearance.gd`, which could not read compressed pictures on a Mac and filled the disk with an error log of more than 1 GB. `run-godot-safe.sh` now stops a headless run that writes a file of more than 200 MB.
+
+Of the other older tests, 128 pass on both copies, 27 fail on both and 4 run into the time limit on both. 26 of the 27 fail with the same messages. `beta_notice_unlock.gd` gets past the step where the untouched copy stops, then ends at a Build project that it leaves unfinished. The 13 static project checks also gave the same results on both copies. 8 passed, and the other 5 need private files or a Windows library that this Mac does not have.
+
+Every scene was captured in the visible game at 1080x1920. The captures, a finished goal from before to after, the tier signs and the summary after eight hours away are in `.codex-tmp/living-activities-1221`. The wide desktop layout and the iPhone simulators were checked before the last small fixes.
+
+A run of a scene takes about as long to simulate as a run of a plain activity, 0.28 ms and 0.25 ms on average. Eight hours in the slowest scene take less than two seconds when the game opens. On this Mac, a skill page with scenes needed 100 to 150 MB more memory for pictures, so a phone with little memory deserves a look.
+
+One headless run crashed inside Godot's sound mixer. A crash report from December 20, before the scenes existed, shows the same place. The engine deletes a volume record two frames after replacing it, even if the mixer still reads it. Without a window two frames take less than a millisecond, but at 60 frames per second they take 33. The visible game never did it.
+
+A real iPhone and a real Android phone are untested.
 
 ### December 20, iPhone app
 

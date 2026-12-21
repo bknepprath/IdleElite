@@ -190,10 +190,10 @@ func _apply_action_card_medal_layout(card: Dictionary, medal: TextureRect, maste
 	# and the tap animation inside the 54px scroll margin.
 	if card.get("is_fishing_method", false) and is_instance_valid(card.get("art_panel")):
 		destination.x = maxf(destination.x, -40.0)
-	if card.has("production_stage") and not bool(card.production_stage.regular_layout):
+	if card.has("scene_stage") or (card.has("production_stage") and not bool(card.production_stage.regular_layout)):
 		medal.size = ACTION_CARD_MEDAL_COMPACT_SIZE
 		destination = Vector2(26,108)
-	if card.has("street_stage"):
+	if card.has("street_stage") or card.has("scene_stage"):
 		destination = Vector2(28, 18)
 	if card.has("slingshot_range_stage"):
 		medal.size = ACTION_CARD_MEDAL_COMPACT_SIZE

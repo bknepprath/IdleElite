@@ -25,6 +25,7 @@ const NavigationShell = preload("res://scripts/ui/navigation_shell.gd")
 const OnboardingRuntime = preload("res://scripts/tutorial/onboarding_runtime.gd")
 const Orchard = preload("res://scripts/production/orchard.gd")
 const OrchardStage = preload("res://scripts/production/orchard_stage.gd")
+const SceneStage = preload("res://scripts/scenes/scene_stage.gd")
 const ProfileChatOverlaySurface = preload("res://scripts/ui/profile_chat_overlay_surface.gd")
 const MasteryState = preload("res://scripts/progression/mastery_state.gd")
 const AchievementPresentation = preload("res://scripts/achievements/presentation.gd")
@@ -632,6 +633,7 @@ func _detail_card_texture_paths_for_skill(skill_id: String) -> Array:
 		if action.is_empty(): continue
 		if action.get("id") == Orchard.ACTION:
 			paths.append_array(OrchardStage.texture_paths(host))
+		paths.append_array(SceneStage.texture_paths(action))
 		if action.get("id") == host.christmas.ACTION_ID:
 			for path in host.christmas.WORKSHOP_TEXTURES.values():
 				boot_warmup._add_boot_warmup_texture_path(paths, path)
@@ -651,6 +653,9 @@ func _queue_landing_textures(skill_id: String) -> void:
 	var landing := _latest_unlocked_action_id(skill_id)
 	if skill_id == "fishing":
 		host._fishing_ui_surface()._add_fishing_landing_textures(paths, landing)
+		var landing_action: Dictionary = host._action_data(skill_id, landing)
+		paths.append(landing_action.get("bg", ""))
+		paths.append_array(SceneStage.texture_paths(landing_action))
 	else:
 		var actions: Array = host.actions_by_skill.get(skill_id, [])
 		var center := 0
@@ -666,6 +671,7 @@ func _queue_landing_textures(skill_id: String) -> void:
 				host._boot_warmup_runtime()._add_boot_warmup_texture_path(paths, str(action.get(key, "")))
 			if action.get("id") == Orchard.ACTION:
 				paths.append_array(OrchardStage.texture_paths(host))
+			paths.append_array(SceneStage.texture_paths(action))
 			if action.get("id") == host.christmas.ACTION_ID:
 				paths.append_array(host.christmas.WORKSHOP_TEXTURES.values())
 	if skill_id == "fight" or selected_skill_id == "fight":
@@ -1205,6 +1211,11 @@ func _queue_visible_stage_textures() -> void:
 			paths.append_array(OrchardStage.texture_paths(host))
 			var action: Dictionary = entry.entry.action
 			paths.append_array([action.get("art", ""), action.get("bg", "")])
+		else:
+			var scene_action: Dictionary = entry.get("entry", {}).get("action", {})
+			if scene_action.has("scene"):
+				paths.append(scene_action.bg)
+				paths.append_array(SceneStage.texture_paths(scene_action))
 	if paths.is_empty():
 		_cancel_detail_card_texture_prewarm()
 	else:
@@ -3694,7 +3705,7 @@ func _build_detail_interactive_action_card(skill_id: String, action: Dictionary,
 		card.build_module_title = body.title
 
 	var border: ActivityCardBorder = null
-	if host.ACTION_CARD_FACE_BORDER_ENABLED and RecoveryModules.has_recovery(action) and not host._fighting_runtime().action_uses_diamond_combat_arena(action):
+	if host.ACTION_CARD_FACE_BORDER_ENABLED and RecoveryModules.uses_rest_card(action) and not host._fighting_runtime().action_uses_diamond_combat_arena(action):
 		border = ActivityCardStyles.add_recovery_border(pop_card, host.ACTION_CARD_FACE_BORDER_Z_INDEX)
 	var lock_overlay = _activity_lock_overlay(pop_card, int(action.get("unlock", 1)), skill_id, _lock_requirements_for_overlay(skill_id, action)) if card.build_overlay == null and not host._activity_unlock_runtime()._is_action_unlocked(skill_id, action) else {}
 	if not lock_overlay.is_empty():
@@ -4924,7 +4935,7 @@ func _action_card_background(skill_id: String, action: Dictionary) -> Control:
 
 func _detail_action_card_shell(skill_id: String, action: Dictionary, content_width: float, uses_blue_guy_chicken_brawl_stage: bool) -> Dictionary:
 	var uses_diamond_arena: bool = host._fighting_runtime().action_uses_diamond_combat_arena(action)
-	var uses_recovery_card := RecoveryModules.has_recovery(action)
+	var uses_recovery_card := RecoveryModules.uses_rest_card(action)
 	var uses_flat_normal_card := not uses_recovery_card and not uses_diamond_arena
 	var uses_rooster_stage: bool = host._fighting_runtime().action_uses_rooster_punch_out_stage(action)
 	var card_depth_offset: Vector2 = host.ACTION_CARD_3D_DEPTH_OFFSET if uses_diamond_arena else (ActivityCardStyles.RECOVERY_ACTIVITY_CARD_DEPTH_OFFSET if uses_recovery_card else ActivityCardStyles.NORMAL_ACTIVITY_CARD_DEPTH_OFFSET)
@@ -5270,7 +5281,7 @@ func _detail_action_stat_widgets(copy: VBoxContainer, skill_id: String, action: 
 	widgets["stat_boxes"] = boxes
 	# These stages replace the entire card face. Keep the value labels for
 	# shared state updates, without building invisible icons and input targets.
-	if not preview and str(action.get("presentation", {}).get("stage", "")) in ["tree-grove", "rockslide", "slingshot-range", "street"]:
+	if not preview and str(action.get("presentation", {}).get("stage", "")) in ["tree-grove", "rockslide", "slingshot-range", "street", "scene"]:
 		stat_row.hide()
 		for label in [xp_label, stamina_label, time_label, success_label]:
 			stat_row.add_child(label)
@@ -5393,11 +5404,11 @@ func _detail_action_progress_widgets(card_root: Control, pop_card: Control, skil
 		progress.offset_left = 0.0
 		progress.offset_right = 0.0
 		var normal_progress_bottom_margin := 0.0
-		progress.offset_top = -host.ACTION_PROGRESS_RAIL_HEIGHT if RecoveryModules.has_recovery(action) else -ActivityCardStyles.NORMAL_ACTIVITY_CARD_DEPTH_OFFSET.y - normal_progress_bottom_margin - NORMAL_ACTIVITY_PROGRESS_HEIGHT
-		progress.offset_bottom = -host.ACTION_PROGRESS_RAIL_INSET if RecoveryModules.has_recovery(action) else -ActivityCardStyles.NORMAL_ACTIVITY_CARD_DEPTH_OFFSET.y - normal_progress_bottom_margin
+		progress.offset_top = -host.ACTION_PROGRESS_RAIL_HEIGHT if RecoveryModules.uses_rest_card(action) else -ActivityCardStyles.NORMAL_ACTIVITY_CARD_DEPTH_OFFSET.y - normal_progress_bottom_margin - NORMAL_ACTIVITY_PROGRESS_HEIGHT
+		progress.offset_bottom = -host.ACTION_PROGRESS_RAIL_INSET if RecoveryModules.uses_rest_card(action) else -ActivityCardStyles.NORMAL_ACTIVITY_CARD_DEPTH_OFFSET.y - normal_progress_bottom_margin
 		progress.top_lip_height = ActivityCardStyles.ACTION_CARD_STROKE_WIDTH
 		progress.edge_inset = ActivityCardStyles.ACTION_CARD_STROKE_WIDTH
-		if not RecoveryModules.has_recovery(action):
+		if not RecoveryModules.uses_rest_card(action):
 			progress.bottom_radius = host.ACTION_CARD_FACE_RADIUS
 		if skill_id == host.running_skill_id and str(action.get("id", "")) == host.running_action_id:
 			progress.set_value(clampf(host.action_progress, 0.0, 1.0) * 100.0)
@@ -6262,7 +6273,7 @@ func _set_activity_card_expanded(card: Dictionary, root: Control, expanded: bool
 			art_divider.offset_top = information.offset_top - 8.0
 			art_divider.offset_bottom = information.offset_top
 	target_height += float(card.get("wisdom_help_height", 0.0))
-	var panel_surround := ActivityCardStyles.RECOVERY_INFORMATION_SURROUND if RecoveryModules.has_recovery(action) else 92.0
+	var panel_surround := ActivityCardStyles.RECOVERY_INFORMATION_SURROUND if RecoveryModules.uses_rest_card(action) else 92.0
 	# The card height at which the first of the stat panel shows.
 	card["bonus_panel_floor"] = target_height + panel_surround
 	if expanded:
@@ -6469,7 +6480,7 @@ func _update_activity_stat_bonus_panel(card: Dictionary, skill_id: String, actio
 		bonuses.text = "Double XP and loot for 1 berry per successful attempt.\nTap Berries to choose activities."
 		return
 	if recovery_info:
-		var recovery := RecoveryModules.contract(action)
+		var recovery := RecoveryModules.contract(host._scene_runtime().rest_action(skill_id, action))
 		var target := str(recovery.get("target", "self"))
 		var target_name := "the skill with the lowest stamina percentage" if target == "lowest" else SkillState.skill_name(host.skill_defs, skill_id if target == "self" else target)
 		title.text = "Stamina recovery"
@@ -6611,6 +6622,9 @@ func _activity_xp_bonus_lines_for_rewards(owner_skill_id: String, action: Dictio
 		lines.append("Planks: +5% Building XP")
 	if rewards.has(owner_skill_id) and host._hub_runtime().mission_bonus_applies(owner_skill_id, action):
 		lines.append("Mission Board: +%s%% XP" % GameFormatting.percent_points(host._hub_runtime().mission_xp_bonus() * 100.0))
+	var grown: float = host._scene_runtime().xp_multiplier(owner_skill_id, action) - 1.0
+	if grown > 0.0:
+		lines.append("Your progress here: +%s%% XP" % GameFormatting.percent_points(grown * 100.0))
 	if lines.is_empty():
 		lines.append("None active")
 	return lines
@@ -6659,7 +6673,7 @@ func _activity_stat_bonus_details(skill_id: String, action: Dictionary, stat_kin
 			}
 		"stamina":
 			if RecoveryModules.has_recovery(action):
-				var recovery := RecoveryModules.contract(action)
+				var recovery := RecoveryModules.contract(host._scene_runtime().rest_action(skill_id, action))
 				var recovered := "+%s STAM" % GameFormatting.stamina_cost_detail(float(recovery.get("stamina", 0.0)))
 				var target := str(recovery.get("target", "self"))
 				var target_name := "the skill with the lowest stamina percentage" if target == "lowest" else SkillState.skill_name(host.skill_defs, skill_id if target == "self" else target)
@@ -7151,7 +7165,7 @@ func open_activity_stat_panel_room(skill_id: String, action: Dictionary) -> floa
 	var key: String = host._action_key(skill_id, str(action.get("id", "")))
 	if expanded_activity_stat_key != key or expanded_activity_stat_panel_height_owner != "%s:%s" % [key, expanded_activity_stat_kind]:
 		return 0.0
-	return expanded_activity_stat_panel_height + (ActivityCardStyles.RECOVERY_INFORMATION_SURROUND if RecoveryModules.has_recovery(action) else 92.0)
+	return expanded_activity_stat_panel_height + (ActivityCardStyles.RECOVERY_INFORMATION_SURROUND if RecoveryModules.uses_rest_card(action) else 92.0)
 
 
 func _detail_lazy_track_id_for_entry(entry_data: Dictionary) -> String:

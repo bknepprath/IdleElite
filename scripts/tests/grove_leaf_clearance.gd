@@ -6,6 +6,9 @@ func run() -> void:
 	var stage=load("res://scripts/ui/grove_stage.gd").new()
 	var tree_image: Image=stage.TREES.get_image()
 	var leaf_image: Image=stage.GOLD_LEAVES.get_image()
+	# Some platforms import these compressed, and then every pixel read is an error.
+	for image: Image in [tree_image,leaf_image]:
+		if image.is_compressed(): image.decompress()
 	var failures: Array[String]=[]
 	var tested:=0
 	for tree_index in 6:

@@ -627,6 +627,7 @@ func _offline_summary_activity_card(active_result: Dictionary) -> Control:
 	var streets := int(active_result.get("streets", 0))
 	if streets > 0:
 		result_text = "%s %s stolen" % [GameFormatting.grouped_digits(streets), "street" if streets == 1 else "streets"]
+	if not str(active_result.get("scene", "")).is_empty(): result_text += "\n" + str(active_result.scene)
 	if not arena.is_empty():
 		# Keep the drop count and its new-item count together even at the offline cap.
 		result_text = "+%s KC\n%s %s" % [GameFormatting.grouped_digits(arena.kills), GameFormatting.grouped_digits(arena.drops), "drop" if arena.drops == 1 else "drops"]

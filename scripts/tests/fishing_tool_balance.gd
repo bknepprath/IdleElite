@@ -215,9 +215,15 @@ func check_long_run_rates() -> void:
 		check(absf(actual_xp-float(rates.xp_per_min))/maxf(0.01,float(rates.xp_per_min))<0.05,"Long-run XP prediction: " + str(pair))
 		print("RATE_CHECK ",pair," predicted=",rates," actual_food=",actual_food," actual_xp=",actual_xp)
 
-func prepare_parity_attempt(tool: String, action_id: String) -> void:
+func prepare_parity_attempt(tool: String, action_id: String, attempt := 0) -> void:
 	game.fishing_runtime.equipped_tool_id = tool
 	clear_batches()
+	# A living scene remembers every attempt. Both runs start at the same place,
+	# and every other one is a single success away from its goal.
+	var scene = game._scene_runtime().scene("fishing", action_id)
+	if scene != null:
+		scene.reset()
+		scene.step = scene.need() - 1.0 if attempt % 2 == 0 else 1.0
 	game.fishing_runtime.net_stored_fish = 9
 	game.fishing_runtime.boat_stored_fish = 199
 	game.running_skill_id = "fishing"
@@ -234,14 +240,14 @@ func check_live_offline_rewards() -> void:
 	for pair in [["net","river-bend"],["star_rod","river-bend"],["boat","open-water"],["mirror","reflection"],["net","fight-rat-king"],["boat","fight-armored-catfish"]]:
 		var action: Dictionary = game._action_data("fishing",pair[1])
 		for attempt in range(50):
-			prepare_parity_attempt(pair[0],pair[1])
+			prepare_parity_attempt(pair[0],pair[1],attempt)
 			var before: float = game.fishing_runtime.fish_currency
 			seed(attempt+100)
 			game.fishing_runtime.complete_action_attempt(game,action,game._action_key("fishing",pair[1]),{})
 			var live: float = game.fishing_runtime.fish_currency-before
 			var live_xp := {}
 			for id in game.skills: live_xp[id] = int(game.skills[id].xp)-SkillState.xp_for_level(99)
-			prepare_parity_attempt(pair[0],pair[1])
+			prepare_parity_attempt(pair[0],pair[1],attempt)
 			before = game.fishing_runtime.fish_currency
 			seed(attempt+100)
 			var offline: Dictionary = game._action_runtime()._grant_offline_fishing_action_completion("fishing",pair[1],action,true)

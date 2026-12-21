@@ -188,7 +188,7 @@ func run() -> void:
 			var action: Dictionary=entry.action
 			if not action.get("presentation",{}).is_empty():
 				var workshop: bool = str(action.id) == game.christmas.ACTION_ID and action.get("seasonal_event") == "christmas-2026"
-				check(not action.get("production",{}).is_empty() or bool(action.get("production_tier_perks_exempt",false)) or workshop,"Special presentation serves a gameplay system: "+str(action.id))
+				check(not action.get("production",{}).is_empty() or bool(action.get("production_tier_perks_exempt",false)) or action.has("scene") or workshop,"Special presentation serves a gameplay system: "+str(action.id))
 			var special: bool = not action.get("presentation",{}).is_empty() or not action.get("combat",{}).is_empty() or not action.get("recovery",{}).is_empty() or str(skill)=="fishing" or game._passive_modules_runtime().is_passive_action(action)
 			run_length=0 if special else run_length+1
 			longest=maxi(longest,run_length)

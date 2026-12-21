@@ -189,7 +189,7 @@ func _check_catalog_boundaries() -> void:
 		actual.sort()
 		check(actual == expected, "%s must show each permanent mastery tier once: %s vs %s" % [skill_id, actual, expected])
 		if skill_id == "thieving":
-			check(baseline.has(8) and not baseline.has(9), "Thieving must show Tier 8 without a Tier 9")
+			check(baseline == range(1, 11), "Thieving must show its ten tiers in order")
 		var permanent := []
 		for entry in entries:
 			if str(entry.get("kind", "")) not in ["tier_banner", "beta_notice"]:
@@ -229,7 +229,7 @@ func _check_real_thieving_list() -> void:
 	await _show_tier_eight()
 	await capture("thieving-tier-8-no-event")
 	var banner_host: Control = detail._detail_lazy_entry_for_track_id("tier:thieving:8").get("stack_host")
-	check(is_instance_valid(banner_host), "Final tier must be mounted")
+	check(is_instance_valid(banner_host), "Tier 8 must be mounted")
 	if not is_instance_valid(banner_host):
 		return
 	var banner_id := banner_host.get_instance_id()
@@ -249,7 +249,7 @@ func _check_real_thieving_list() -> void:
 	await settle(1.2)
 	check(detail._detail_lazy_entry_for_track_id("tier:thieving:8").get("stack_host") == banner_host, "Event insertion must retain the existing Tier 8 control")
 	check(banner_host.get_instance_id() == banner_id, "Tier 8 must not be recreated by the event")
-	check(not detail.detail_rendered_action_ids.has("tier:thieving:9"), "No Tier 9 may be mounted")
+	check(_banner_tiers(detail._visible_detail_entries_for_skill("thieving")) == range(1, 11), "The event must not add a tier of its own")
 	await _show_tier_eight(700.0)
 	await capture("thieving-tier-8-with-event")
 	var hit := _tier_eight_hit()

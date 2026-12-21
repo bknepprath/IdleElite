@@ -644,8 +644,9 @@ static func _tier_summary(host: Node, skill_id: String) -> Dictionary:
 	var prices: Array = rules.get("medals_per_rank", {}).get(skill_id, [])
 	var tiers := {}
 	var bonuses := {}
+	var former_last := _former_last_tier(host, skill_id)
 	for i in prices.size():
-		tiers[i + 1] = {"earned": 0, "step": int(prices[i]), "target": mini(i + 2, prices.size())}
+		tiers[i + 1] = {"earned": 0, "step": int(prices[i]), "target": i + 1 if i + 1 == former_last else mini(i + 2, prices.size())}
 		bonuses[i + 1] = {}
 	var seen := {}
 	for action: Dictionary in mastery_actions_for_skill(host, skill_id):
@@ -713,6 +714,12 @@ static func _tier_goal(skill_id: String, last: bool, raw: Dictionary, extra_bp: 
 	return goal
 
 
+# The banner that was the last one before higher tiers were added. Players
+# earned its rewards as a last banner, so it stays one.
+static func _former_last_tier(host: Node, skill_id: String) -> int:
+	return int(host.activity_data_catalog.tier_medals.get("former_last_tier", {}).get(skill_id, 0))
+
+
 static func tier_medal_counts(host: Node, skill_id: String, tier: int) -> Dictionary:
 	return _tier_summary(host, skill_id).tiers.get(tier, {})
 
@@ -754,16 +761,27 @@ static func tier_support_goals(host: Node, skill_id: String, source_tier: int) -
 	return goals
 
 
+# Arenas and timed events belong to no banner. High ones keep the support they
+# always got from the former last banner.
+static func _activity_tier_support(host: Node, skill_id: String, action: Dictionary, stat: String) -> float:
+	var tier := action_tier(host, action)
+	var support := tier_support_bonus(host, skill_id, tier, stat)
+	var former_last := _former_last_tier(host, skill_id)
+	if former_last > 0 and tier > former_last + 1 and (action.has("combat") or host._is_event_action(action)):
+		support = maxf(support, tier_support_bonus(host, skill_id, former_last + 1, stat))
+	return support
+
+
 static func activity_tier_stamina_cost_reduction(host: Node, skill_id: String, action: Dictionary) -> float:
-	return clampf(tier_support_bonus(host, skill_id, action_tier(host, action), "stamina"), 0.0, 0.30)
+	return clampf(_activity_tier_support(host, skill_id, action, "stamina"), 0.0, 0.30)
 
 
 static func activity_tier_time_reduction(host: Node, skill_id: String, action: Dictionary) -> float:
-	return clampf(tier_support_bonus(host, skill_id, action_tier(host, action), "time"), 0.0, 0.25)
+	return clampf(_activity_tier_support(host, skill_id, action, "time"), 0.0, 0.25)
 
 
 static func activity_tier_accuracy_bonus(host: Node, skill_id: String, action: Dictionary) -> float:
-	return clampf(tier_support_bonus(host, skill_id, action_tier(host, action), "accuracy"), 0.0, 35.0)
+	return clampf(_activity_tier_support(host, skill_id, action, "accuracy"), 0.0, 35.0)
 
 
 static func activity_medal_buff_total(host: Node, skill_id: String, action: Dictionary, effect: String) -> float:

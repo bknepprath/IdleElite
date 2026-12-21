@@ -201,6 +201,7 @@ func _action_completion_could_change_visible_bonuses(skill_id: String, action_id
 
 func _max_action_completion_xp_reward_map(skill_id: String, action: Dictionary) -> Dictionary:
 	if host._fishing_rework_active_for_skill(skill_id) and not host._is_event_action(action):
+		if action.has("scene"): return host._action_runtime()._fishing_completion_xp_reward_map(action, skill_id)
 		return {skill_id: host.fishing_runtime.flat_xp_reward(host, action, skill_id)}
 	var force_plank_bonus: bool = host._passive_modules_runtime().plank_bonus_applies(skill_id)
 	return host._action_runtime()._completion_xp_reward_map(action, skill_id, force_plank_bonus, false, true, false)

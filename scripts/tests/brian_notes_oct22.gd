@@ -96,7 +96,7 @@ func _run() -> void:
 	runtime.invalidate_stat_cache()
 	var card := await notes_card("fight-rat-king")
 	if not card.is_empty():
-		await click((card.stat_boxes.success as Control).get_global_rect().get_center(), true)
+		await click((card.scene_stage.buttons.success as Control).get_global_rect().get_center(), true)
 		await settle(0.7)
 		await align_notes_card(card)
 		await capture("rat-king-success")
